@@ -201,29 +201,21 @@ from = ["superpowers:skills/finishing-a-development-branch"]
 # The user's local misc/ copies are byte-identical to mattpocock upstream misc/ at the pin,
 # so they are adopted from the pinned source rather than tracked as own.
 
-[[skill]]
-name = "git-guardrails-claude-code"
-job = "git-guardrails"
-mode = "adopt"
-from = ["mattpocock:skills/misc/git-guardrails-claude-code"]
+[[drop]]
+from = "mattpocock:skills/misc/git-guardrails-claude-code"
+reason = "The installed hook ~/.claude/hooks/block-dangerous-shell.sh does this job. Ryan, 2026-12-04, board card 06b1465a."
 
-[[skill]]
-name = "setup-pre-commit"
-job = "pre-commit-setup"
-mode = "adopt"
-from = ["mattpocock:skills/misc/setup-pre-commit"]
+[[drop]]
+from = "mattpocock:skills/misc/setup-pre-commit"
+reason = "Husky and lint-staged for JavaScript repos; the house repos use their own git hooks. Ryan, 2026-12-04, board card 06b1465a."
 
-[[skill]]
-name = "scaffold-exercises"
-job = "exercise-scaffold"
-mode = "adopt"
-from = ["mattpocock:skills/misc/scaffold-exercises"]
+[[drop]]
+from = "mattpocock:skills/misc/scaffold-exercises"
+reason = "Makes exercise folders for a TypeScript course repo. Ryan, 2026-12-04, board card 06b1465a."
 
-[[skill]]
-name = "migrate-to-shoehorn"
-job = "shoehorn-migration"
-mode = "adopt"
-from = ["mattpocock:skills/misc/migrate-to-shoehorn"]
+[[drop]]
+from = "mattpocock:skills/misc/migrate-to-shoehorn"
+reason = "TypeScript test helper; no house repo uses shoehorn. Ryan, 2026-12-04, board card 06b1465a."
 
 # --- sk-81s.5: writing merges ---
 
@@ -535,11 +527,9 @@ job = "apple-style-ui"
 mode = "adopt"
 from = ["emilkowalski:skills/apple-design"]
 
-[[skill]]
-name = "ask-sonner"
-job = "sonner-toasts"
-mode = "adopt"
-from = ["emilkowalski:skills/ask-sonner"]
+[[drop]]
+from = "emilkowalski:skills/ask-sonner"
+reason = "React only (Sonner toasts); the house apps are Phoenix LiveView. Ryan, 2026-12-04, board card 06b1465a."
 
 [[skill]]
 name = "break-ui"
