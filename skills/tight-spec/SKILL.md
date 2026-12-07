@@ -4,7 +4,7 @@ description: "Interview the user into a bounded, measurable spec before building
 disable-model-invocation: true
 ---
 
-<!-- house: merge; from: own:skills/tight-spec@pre-merge, mattpocock:skills/engineering/to-spec@49dd158, mattpocock:skills/productivity/grilling@49dd158, mattpocock:skills/engineering/grill-with-docs@49dd158, superpowers:skills/brainstorming@bb92a77, pstack:pstack/skills/sharpen@850d7f2, pstack:pstack/skills/figure-it-out@850d7f2; not taken (catalog drops): pstack interrogate, pstack how, mattpocock grill-me; house edit 2026-10-16: state table in Decisions; 2026-10-29 (sk-fip): state rules for statechart, UI states, IA prompt -->
+<!-- house: merge; from: own:skills/tight-spec@pre-merge, mattpocock:skills/engineering/to-spec@49dd158, mattpocock:skills/productivity/grilling@49dd158, mattpocock:skills/engineering/grill-with-docs@49dd158, superpowers:skills/brainstorming@bb92a77, pstack:pstack/skills/sharpen@850d7f2, pstack:pstack/skills/figure-it-out@850d7f2; not taken (catalog drops): pstack interrogate, pstack how, mattpocock grill-me; house edit 2026-10-16: state table in Decisions; 2026-10-29 (sk-fip): state rules for statechart, UI states, IA prompt; 2026-12-07: interview questions as board cards -->
 
 # Tight Spec
 
@@ -48,8 +48,11 @@ Use the `foreman` skill to send `epic spec` (`start_spec`) for the project draft
 config, docs, tool output). Explore yourself, or dispatch a read-only subagent for wide searches; ask
 the questions that don't depend on the answer while it runs.
 
-**One question at a time.** Each question gets a short title, the context needed to answer it, and your
-recommended answer, worded so "yes" accepts it:
+**One question, one card.** Each question gets a short title, the context needed to answer it, and your
+recommended answer, worded so "yes" accepts it. When the repo has a foreman board, post each question
+as its own decision card (the `foreman` skill's **Interview questions** rule): never a list of questions
+in chat, and never one card that points at the session. Post the questions that do not depend on an open
+answer together; post a dependent question after its answer. Without a board, ask in chat, one at a time:
 
 ```
 **Q: <title>** — <question; options only if the user is stuck or the fork is real>
@@ -79,7 +82,7 @@ manufacture forks where the path is obvious.
 
 **Play back as you go.** When one part is clear, describe it back in a few lines, marking your guesses and
 defaults as yours — a default the user never heard is one they couldn't reject. Ask what's wrong or
-missing.
+missing (with a board: one card, the play-back in its What).
 
 When a term gets sharpened or a hard-to-reverse decision is made, offer to record it with the
 `domain-modeling` skill (glossary/ADR) if the repo keeps them.

@@ -4,7 +4,7 @@ description: Plan a huge chunk of work (more than one agent session can hold) as
 disable-model-invocation: true
 ---
 
-<!-- house: adapt; from: mattpocock:skills/engineering/wayfinder@49dd158. Edits: per-repo tracker operations; research branches stay local (agents never push); "call the Skill tool with X" -> run the `X` skill; map invoked by ticket id. -->
+<!-- house: adapt; from: mattpocock:skills/engineering/wayfinder@49dd158. Edits: per-repo tracker operations; research branches stay local (agents never push); "call the Skill tool with X" -> run the `X` skill; map invoked by ticket id; with a board, grilling questions go out as decision cards (2026-12-07). -->
 
 A loose idea has arrived, too big for one agent session, and wrapped in fog: the way from here to the **destination** isn't visible yet. Wayfinding is about finding that way, not charging at the destination. This skill charts the way as a **shared map** on the repo's issue tracker, then works its **decision tickets** (questions whose resolution is a decision, not slices of a build to execute) one at a time until the route is clear.
 
@@ -101,7 +101,7 @@ Every ticket is either **HITL** (human in the loop, worked _with_ a human who sp
 
 - **Research** (AFK): Reading documentation, third-party APIs, or local resources like knowledge bases to surface a fact a decision waits on. Resolved by a subagent that runs the `research` skill. Use when knowledge outside the current working directory is required.
 - **Prototype** (HITL): Raise the fidelity of the discussion by making a cheap, rough, concrete artifact to react to (an outline, a rough take, a stub, or UI/logic code) by running the `prototype` skill. Links the prototype as an asset. Use when "how should it look" or "how should it behave" is the key question. When the question is a data shape or a state model, a diagram drawn from the current code (the `design-pack` skill's rules: "Now" from code, "Proposed" with changes marked) is often the cheapest prototype. For a state model or a multi-step app flow whose rules are in question, a `statechart` model is the prototype: the user reacts to the chart and to each rule that breaks. For a screen, build the variants from the app's real CSS and markup and run `ux-critique` on them before the user reacts; record the chosen variant and its states (empty, loading, error, success, per `ui-patterns`) in the resolution.
-- **Grilling** (HITL): Conversation. The default case. Always run the `grilling` and `domain-modeling` skills.
+- **Grilling** (HITL): Conversation. The default case. Always run the `grilling` and `domain-modeling` skills. With a foreman board, each question of a round goes to the human as its own decision card on this ticket (the `foreman` skill's **Interview questions** rule), not as a list in the session; the round's format in `grilling` is for a session with no board.
 - **Task** (HITL or AFK): Manual work that must happen before a _decision_ can be made: nothing to decide, prototype, or research, but the discussion is blocked until it's done. Signing up for a service so its API can be judged, provisioning access, moving data so its shape can be seen. This is the one type that _does_ rather than decides, and it earns its place by unblocking a decision, not by delivering the destination. The agent drives it alone where it can (AFK); otherwise it hands the human a precise checklist (HITL). Resolved when the work is done; the answer records what was done and any resulting facts (credentials location, new URLs, row counts) later tickets depend on.
 
 ## Fog of war
@@ -133,7 +133,7 @@ Two modes. Either way, **never resolve more than one ticket per session**, with 
 
 User invokes with a loose idea.
 
-1. **Name the destination.** Run the `grilling` and `domain-modeling` skills to pin down what this map is finding its way to: the spec, decision, or change. The destination fixes the scope, so it's settled first.
+1. **Name the destination.** Run the `grilling` and `domain-modeling` skills (questions as board cards, see Grilling under [Ticket Types](#ticket-types)) to pin down what this map is finding its way to: the spec, decision, or change. The destination fixes the scope, so it's settled first.
 2. **Map the frontier.** Grill again, **breadth-first** this time: fan out across the whole space rather than deep on any one thread, surfacing the open decisions and the first steps takeable now. **If this surfaces no fog** (the way to the destination is already clear, the whole journey small enough for one session), you don't need a map. Stop and ask the user how they'd like to proceed.
 3. **Create the map** (label `wayfinder:map`): Destination and Notes filled in, Decisions-so-far empty, the fog sketched into **Not yet specified**.
 4. **Create the tickets you can specify now** as child issues of the map, then wire blocking edges in a **second pass** (issues need ids before they can reference each other). Write cross-references in that pass too, with real ids: a placeholder `#<n>` auto-links to an unrelated issue. Wiring sorts them into the frontier and the blocked; everything you can't yet specify stays in the fog: the **Not yet specified** section.
