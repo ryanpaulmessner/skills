@@ -220,6 +220,26 @@ response carries `standing_answer` (plain output prints JSON then): if it alread
 withdraw the new card. Withdraw your own stale card with
 `foreman withdraw <request-id> --reason "<why>"`; never leave Ryan a question that no longer applies.
 
+**Interview questions** (`tight-spec`, `wayfinder`, `grilling`, or any round of questions for Ryan).
+Each question is its own decision card. Never post one card that sends Ryan to the session to answer
+a list, and never leave a question only in chat: he cannot find it again in the session text.
+- One `foreman ask decision` per question, on the draft epic (`draft:<slug>` with `--project`), the
+  map ticket or the ticket under discussion; with none, create the ticket first.
+- `--question`: the question itself, in full. `--text`: What = the context needed to answer without
+  opening the session; Part of = the spec or map name and "question <n> of <total> in this round";
+  From = the skill's interview; Why now = what the answer unblocks.
+- The first option is your recommended answer, worded as an answer ("Yes: <recommendation>"), and
+  `--recommendation` names it. Add an option for each real alternative, each with `--option-detail`.
+  For an open question, give only the recommended answer; Ryan types another answer in the card's
+  note, and it comes back as `outcome.answer`.
+- Post every question of the round that does not depend on an open answer, then `foreman wait` on
+  each id in the background. A question that depends on an answer is posted after that answer.
+- In chat, say one line: how many questions are on the board, and for what. Do not repeat them.
+- A play-back that needs his "yes" is a card too. Record each answer where the skill says
+  (spec Decisions, the map's resolution note) with the card's request id.
+- `wrong_question`: fix the premise and ask one corrected card. Withdraw a card that an earlier
+  answer made pointless.
+
 **Note to every coordinator** (coordinators only): `FOREMAN_ACTOR=claude FOREMAN_SESSION=<you> foreman note --all-coordinators "<text>" --json`. Read `delivered` and `skipped` (busy, ended or gone panes are skipped, never queued). It is a broadcast: every registered session gets it, and `FOREMAN_SESSION` names only the sender. Use it only for news every coordinator must act on; to reply to one coordinator, send a cross-session message (SendMessage) to that session instead.
 
 **Card questions.** Ryan can ask about a pending card from the board. The question arrives in your
