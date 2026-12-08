@@ -50,6 +50,7 @@ Reproduce the bug as the smallest failing test at the nearest existing seam firs
 - Assert the literal result a user sees. A test that would pass if every import returned `undefined` gets rewritten or deleted; weak assertion shapes and fixes: [references/test-behavior-not-implementation.md](references/test-behavior-not-implementation.md).
 - Reads like a spec: the name says what, not how. "and" in the name → split it.
 - Mock only at system boundaries (network, clock, randomness, hardware, sometimes fs/db), never your own modules. Never assert on the mock itself.
+- A feature with states is tested through its machine (house rule, principles skill's `state-machine-skeleton`): each transition through the pure step function, an event the table lacks is refused, each state has a way out, and one test over random event sequences. Browser: the same on the XState machine, without the DOM.
 - No test-only methods in production code; put them in test helpers.
 - Mutation check before finishing: wrong constant, wrong branch, missing side effect, default return, missing validation. Each realistic mutation should fail some test.
 

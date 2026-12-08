@@ -44,6 +44,7 @@ With neither tracker directory, ask for user-approved `foreman adopt`; dispatch 
 
    ## Rules
    <what is off limits: commits, pushes, deploys, paths outside the repo, harness dirs>
+   A feature with states (a status, a mode, a flow with steps, a draft and published pair) is built on a declared state machine: read the `principles` skill's `state-machine-skeleton` before you write state logic. Server: a transition table as data and a pure step function. Browser JavaScript: an XState v6 machine on the newest beta (`npm view xstate dist-tags.beta`). A state decided by `if`/`case` outside the machine is a review finding.
 
    ## Browser checks
    <coordinator: check devserve registration before dispatch; fill this slot with the registered-app instructions below, or the existing separate-port/own-databases guidance for an unregistered app>
