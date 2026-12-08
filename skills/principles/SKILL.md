@@ -23,7 +23,7 @@ Match the decision to the lines below. Before you apply or cite a principle, rea
 **Architecture**
 
 - `model-the-domain`: stateful logic, heavy branching, repeated shape assumptions → encode the domain in a structure, not conditionals.
-- `state-machine-skeleton`: modes, lifecycles, multi-step flows, input handling, status fields → declare the state machine as a table first, pure `step`, effects as data.
+- `state-machine-skeleton`: modes, lifecycles, multi-step flows, input handling, status fields → declare the state machine as a table first, pure `step`, effects as data. **Binding house rule** for every stateful feature; browser JavaScript uses XState v6 on the newest beta.
 - `boundary-discipline`: wiring validation, errors, adapters → guards at system boundaries, trust internal types, pure core.
 - `type-system-discipline`: designing types or signatures → illegal states unrepresentable, brand primitives, no lying casts.
 - `make-operations-idempotent`: commands or loops that face crashes and retries → converge to one end state on rerun.
