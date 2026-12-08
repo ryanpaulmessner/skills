@@ -44,6 +44,7 @@ With neither tracker directory, ask for user-approved `foreman adopt`; dispatch 
 
    ## Rules
    <what is off limits: commits, pushes, deploys, paths outside the repo, harness dirs>
+   Stop only processes you started, by PID. Never `pkill`, `killall` or any kill by name or pattern (`pkill -f "mix phx.server"` stops every server on the machine, the foreman board and other sessions' previews too).
    A feature with states (a status, a mode, a flow with steps, a draft and published pair) is built on a declared state machine: read the `principles` skill's `state-machine-skeleton` before you write state logic. Server: a transition table as data and a pure step function. Browser JavaScript: an XState v6 machine on the newest beta (`npm view xstate dist-tags.beta`). A state decided by `if`/`case` outside the machine is a review finding.
 
    ## Browser checks
