@@ -32,13 +32,23 @@ Do not skip it.
   each diagram ("from: `transitions/0` of <module>, at <short sha>").
 - **Mark every change.** Proposed diagrams show what is new, changed or removed, with a legend. Use
   Mermaid `classDef` styles (`added`, `changed`, `removed`) on nodes and labels like `+ column`,
-  `~ column`, `- column` in ER entities. A reader must see the delta without comparing two pictures.
+  `changed column`, `- column` in ER entities (never `~`: see the Mermaid rule below).
+  A reader must see the delta without comparing two pictures.
 - **Only what the feature touches**, plus one hop of context (a table it joins, a machine whose event it
   fires). A pack is not a schema dump.
 - **Facts only.** A table, column, state or event that does not exist yet is marked as proposed. If you
   could not read something, say so in the pack; do not draw a guess.
-- Mermaid must parse: put labels with punctuation in double quotes, and keep `;` and `{}` out of labels.
-  Check each block with the Mermaid CLI if it is installed; otherwise read it once more for syntax.
+- **Every Mermaid block must draw in the reader's Mermaid, and you must prove it before the pack is
+  saved, linked or put on a card.** Run `node <skill dir>/scripts/check-mermaid.cjs <pack.md>`. It draws
+  each block headless with the Mermaid build the foreman board uses (`--mermaid <file>` for another
+  reader) and a time limit for each block. Exit 0 is the only pass. A block that does not parse shows
+  as text on the board; a block that hangs freezes the reader's browser tab (2026-12-10). The Mermaid
+  CLI is not a substitute: it has a newer Mermaid and passed two blocks that the board could not draw.
+  If the script cannot run, post a `chore` card for the missing tool and wait. Never fall back to
+  reading the block.
+- Known faults in the board's Mermaid 11.4.1: a `~` anywhere in an `erDiagram` attribute comment hangs
+  it; a second `:` in a `stateDiagram-v2` transition label is a parse error. Put labels with
+  punctuation in double quotes, and keep `;` and `{}` out of labels.
 
 ## The file
 
@@ -92,5 +102,5 @@ Spec: <spec path> · Drawn at: <repo> <short sha> · Legend: green = added, ambe
    `foreman` skill). Tell the user the board's draft epic page shows the pack.
 6. Present it with the spec: one line per part on what changes, and any spec fix the pack forced.
 
-Done when every part has diagrams or a passed skip test, each "Now" diagram names its source, and the
+Done when every part has diagrams or a passed skip test, `check-mermaid` exits 0 on the pack, each "Now" diagram names its source, and the
 user has the pack in front of them before approving the spec.
