@@ -1,0 +1,15 @@
+{
+  "id": "sk-s-ee7eec9cc0cd1428",
+  "repo": "sk",
+  "ticket": "sk-nda.11",
+  "instruction": "In a hand-made Herdr space titled exactly like a repo with no live coordinator, run coordinator-start from a shell in that repo; say whether the coordinator opened as a new tab in that same space and the space list shows one space with that title.",
+  "then": "Check herdr-app ls for one space with that title holding both terminals, then close sk-nda.11",
+  "copy": "coordinator-start --focus .",
+  "evidence": [],
+  "result": "I\"ve started a coordinator in teh we go next dev folder in dev games wow-addons",
+  "asked_by": "t75",
+  "created": "2026-12-14T01:57:24.995365983Z",
+  "state": "done",
+  "reason": null,
+  "resolved": "2026-12-14T01:58:45.289834117Z"
+}

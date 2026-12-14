@@ -2,11 +2,12 @@
 id: sk-i4k
 title: "Explore training house skills with SkillOpt"
 type: epic
-status: open
+status: deferred
 priority: 2
 parent: null
 blocked_by: []
 related: []
+supersedes: []
 discovered_from: null
 labels: ["initiative"]
 created: 2026-10-18
@@ -34,3 +35,4 @@ A spike verdict on one skill: benchmark built, a baseline score, an optimized sk
 
 ## Notes
 2026-10-18 research: research/skillopt.md (SkillOpt source pinned). Verdict: spec a manual one-step code-review experiment (12 seeded fixtures 4/4/4, one candidate, gate on, slow/meta off, ~20 Claude CLI episodes, est. $2-5 conditional, $10 ceiling), not nightly Sleep. pi is not a main-loop exec backend (custom runner needed); PyPI 0.2.0 lags the source. Needs: a scorer/dataset spec, a confined hooks-on runner (Claude defaults to bypassPermissions), pinned deps, and a user-approved paid run. Output re-enters only as a reviewed SKILL.md diff with a house-edit note.
+- 2026-12-13 user: Deferred 2026-12-13 at board realignment: research only (research/skillopt.md); no fixtures, scorer spec or approved paid run. Reopen when the owner wants the one-skill spike.

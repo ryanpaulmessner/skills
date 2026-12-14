@@ -1,0 +1,13 @@
+{
+  "id": "sk-s-hold-sk-d3m-1797208802538983485",
+  "repo": "sk",
+  "ticket": "sk-d3m",
+  "instruction": "Run 'coordinator-start --focus .' in a docket repo that has no coordinator, then say whether a coordinator started and picked up its Go queue.",
+  "then": "Resume sk-d3m",
+  "copy": null,
+  "asked_by": "t75",
+  "created": "2026-12-14T00:40:02.538983485Z",
+  "state": "done",
+  "reason": null,
+  "resolved": "2026-12-14T01:39:24.489575546Z"
+}

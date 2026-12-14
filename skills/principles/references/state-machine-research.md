@@ -65,7 +65,7 @@ Research for the AGENTS.md rule "complex state → state machine skeleton". Chec
 | Quantum Leaps QP/C + QM | qpc pushed 2026-10-13 | active | Skip. A full active-object RTOS framework, dual GPL/commercial. Its fastest QMsm strategy "requires the use of the QM Model-Based Design tool" and is not hand-maintainable. Too much for one sans-IO core. |
 | SMC (State Machine Compiler, Rapp) | old, SourceForge | dormant | Skip. Generates OO State-pattern classes. Java toolchain. |
 
-The form-engine repo has no code yet (beads epic `fe-lwp`: Launchkey driver `fe-lwp.4`, MIDI probe `fe-lwp.3`), so the shape can be set before the first machine exists.
+The form-engine repo has no code yet (tickets epic `fe-lwp`: Launchkey driver `fe-lwp.4`, MIDI probe `fe-lwp.3`), so the shape can be set before the first machine exists.
 
 ### TypeScript (for completeness)
 
@@ -296,4 +296,4 @@ A cross-repo lint worth a hook or CI step: flag new `@statuses ~w(...)`/`Ecto.En
 - W3C SCXML Recommendation (2015): https://www.w3.org/TR/scxml/
 - Mermaid state diagrams: https://mermaid.js.org/syntax/stateDiagram.html
 - GCC `-Wswitch-enum`: https://gcc.gnu.org/onlinedocs/gcc/Warning-Options.html
-- Local: `~/dev/AGENTS.md` (Design preferences), `utils/agent-hub/lib/hub/fleet/{worker,workers}.ex`, `music/waveform/lib/waveform/midi/clock.ex`, `games/wow-addons/AGENTS.md`, `games/wow-addons/ui-o-matic/modules/cooldowns/retail/RegionEditor.lua`, `ui-o-matic/.github/workflows/check.yml`, form-engine beads `fe-lwp.*`
+- Local: `~/dev/AGENTS.md` (Design preferences), `utils/agent-hub/lib/hub/fleet/{worker,workers}.ex`, `music/waveform/lib/waveform/midi/clock.ex`, `games/wow-addons/AGENTS.md`, `games/wow-addons/ui-o-matic/modules/cooldowns/retail/RegionEditor.lua`, `ui-o-matic/.github/workflows/check.yml`, form-engine tickets `fe-lwp.*`

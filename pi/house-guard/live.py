@@ -1,0 +1,76 @@
+"""Exercise real Pi writes with two deterministic tool calls from a loopback-only model fixture."""
+import json
+import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+
+
+class Fixture(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def chunk(self, delta, finish=None):
+        choice = dict(index=0, delta=delta, finish_reason=finish)
+        chunk = dict(id="fixture", object="chat.completion.chunk", model="smoke", choices=[choice])
+        self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+
+    def do_POST(self):
+        request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        if any(m["role"] == "tool" for m in request["messages"]):
+            self.chunk({"role": "assistant", "content": "done"}, "stop")
+        else:
+            for i, path in enumerate(self.server.targets):
+                args = json.dumps({"path": str(path), "content": "fixture"})
+                call = dict(index=i, type="function", id=f"call_{i}", function=dict(name="write", arguments=args))
+                self.chunk({"role": "assistant", "tool_calls": [call]})
+            self.chunk({}, "tool_calls")
+        self.wfile.write(b"data: [DONE]\n\n")
+
+
+def smoke(root, server):
+    repo = root / "repo"
+    agent = root / "agent"
+    config = root / "config"
+    env = dict(PATH=os.environ["PATH"], HOME=str(root), TMPDIR=str(root), GIT_CONFIG_NOSYSTEM="1",
+               XDG_CONFIG_HOME=str(config), PI_CODING_AGENT_DIR=str(agent),
+               HOUSE_GUARD_HOOKS_DIR=str(Path.home() / ".claude/hooks"))
+    subprocess.run(["git", "init", "-q", repo], env=env, cwd=root, check=True)
+    mark, note = repo / ".git/docket/go/demo-1", repo / "notes.md"
+    for target in (mark, note, agent, config):
+        if not target.resolve().is_relative_to(root):
+            raise SystemExit(f"Refusing target outside scratch directory: {target}")
+    server.targets = (mark, note)
+    (config / "docket").mkdir(parents=True)
+    (config / "docket/config.toml").write_text(f'repos = [{json.dumps(str(repo))}]\n')
+    provider = dict(baseUrl=f"http://127.0.0.1:{server.server_port}/v1", api="openai-completions",
+                    apiKey="fixture", models=[dict(id="smoke")])
+    agent.mkdir()
+    (agent / "models.json").write_text(json.dumps(dict(providers=dict(fixture=provider))))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        result = subprocess.run(["pi", "-e", Path(__file__).resolve().parent, "--offline", "--no-session",
+                                 "--mode", "json", "--model", "fixture/smoke", "--tools", "write", "-p", "fixture"],
+                                cwd=repo, env=env, text=True, stdout=subprocess.PIPE, timeout=35, check=True)
+    finally:
+        server.shutdown()
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    writes = {e["toolCallId"]: e for e in events if e["type"] == "tool_execution_end" and e["toolName"] == "write"}
+    for i, target in enumerate(server.targets):
+        event = writes[f"call_{i}"]
+        text = event["result"]["content"][0]["text"].replace(str(repo) + "/", "")
+        print(f'{"refused" if event["isError"] else "allowed"} {target.relative_to(repo)}: {text}')
+        if i == 0 and (not event["isError"] or "ask the owner through a docket question" not in text or mark.exists()):
+            raise SystemExit("Expected a docket-owner refusal and no go mark")
+        if i == 1 and (event["isError"] or note.read_text() != "fixture"):
+            raise SystemExit("Expected a successful ordinary write")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Fixture) as server:
+        smoke(Path(tmp).resolve(), server)

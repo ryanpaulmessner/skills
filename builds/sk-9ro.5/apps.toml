@@ -1,0 +1,22 @@
+[[apps]]
+name = "we_go_next"
+path = "~/dev/games/wow-addons/we_go_next_dev/we_go_next"
+ports = [4120, 4129]
+start = ["mix", "phx.server"]
+env_file = "~/.local/share/devserve/pg.env"
+env = { MISE_ZIG_VERSION = "0.15.2" }
+data = "fresh"
+migrate = ["mix", "ecto.migrate"]
+# No seed script in We Go Next.
+seed = ["/usr/bin/true"]
+
+# Proposed only: needs a first commit and dev DATABASE_URL support before use.
+[[apps]]
+name = "gw2"
+path = "~/dev/games/gw2"
+ports = [4130, 4139]
+start = ["mix", "phx.server"]
+env_file = "~/.local/share/devserve/pg.env"
+data = "fresh"
+migrate = ["mix", "ecto.migrate"]
+seed = ["mix", "run", "priv/repo/seeds.exs"]

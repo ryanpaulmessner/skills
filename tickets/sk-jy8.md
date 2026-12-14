@@ -2,7 +2,7 @@
 id: sk-jy8
 title: "dispatch and foreman skills write ticket summaries (for foreman This week)"
 type: task
-status: open
+status: closed
 priority: 2
 parent: null
 blocked_by: []
@@ -11,9 +11,8 @@ supersedes: []
 discovered_from: null
 labels: []
 created: 2026-10-21
-closed: null
-close_reason: null
-kind: internal
+closed: 2026-12-13
+close_reason: "this-week projection parked; no summary writes for an inactive consumer (sk-q-252527b87a750eb5)"
 ---
 
 ## What to build

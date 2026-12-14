@@ -3,7 +3,7 @@ name: principles
 description: Index of 18 one-rule engineering principles. Use when making or reviewing a nontrivial design or implementation decision, or when the user names a principle or asks which one applies.
 ---
 
-<!-- house: merge; from: pstack:pstack/skills/principle-*@850d7f2 (17 kept; encode-lessons-in-structure and laziness-protocol restored from ea32d95, pre-#571). sk-81s.10: cut never-block-on-the-human, exhaust-the-design-space, guard-the-context-window; prove-it-works -> verify-before-claiming, fix-root-causes -> diagnosing-bugs, test-behavior-not-implementation -> tdd/references, subtract-before-you-add -> laziness-protocol. 2026-10-16: added own state-machine-skeleton. -->
+<!-- house: merge; from: pstack:pstack/skills/principle-*@850d7f2 (17 kept; encode-lessons-in-structure and laziness-protocol restored from ea32d95, pre-#571). Ports: attack-the-premise@e5136d8, explain-the-number@ab1f702. sk-81s.10: cut never-block-on-the-human, exhaust-the-design-space, guard-the-context-window; prove-it-works -> verify-before-claiming, fix-root-causes -> diagnosing-bugs, test-behavior-not-implementation -> tdd/references, subtract-before-you-add -> laziness-protocol. 2026-10-16: added own state-machine-skeleton. -->
 
 # Principles
 
@@ -14,7 +14,7 @@ Match the decision to the lines below. Before you apply or cite a principle, rea
 - `laziness-protocol`: refactoring, sizing a diff, sequencing an addition, tempted to add layers or thread a signal → delete first, remove dead weight before building, smallest change that works.
 - `foundational-thinking`: before writing logic → data shapes and scaffold first, ask what concurrent actors share.
 - `redesign-from-first-principles`: integrating a new requirement → redesign as if it were there from day one, don't bolt on.
-- `attack-the-premise`: two+ fixes sharing one premise failed the same gate → write the premise down, census the actors, question it.
+- `attack-the-premise`: two+ fixes sharing one premise failed the same gate → write down the premise and test a prediction before the next fix.
 - `minimize-reader-load`: code is hard to trace → count layers and hidden state, collapse one-caller wrappers, shrink mutable scope.
 - `outcome-oriented-execution`: planned rewrite or migration with phase boundaries → converge on the target, no throwaway compat states.
 - `experience-first`: product, UX, or scope tradeoff → user delight over implementation convenience, fewer polished features.
@@ -33,7 +33,7 @@ Match the decision to the lines below. Before you apply or cite a principle, rea
 **Verification**
 
 - `sequence-verifiable-units`: multi-step work, commit and PR stacking → small units each ending green, ordered as proof.
-- `explain-the-number`: trusting or reporting a measured number → name the limiter, rule out what else it measured.
+- `explain-the-number`: planning a measurement or judging a result → name the limiter, rule out what else it measured.
 
 **Meta**
 

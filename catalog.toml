@@ -4,6 +4,17 @@
 # Approximate always-on tokens (name + description, chars/4) across model-invocable skills.
 always_on_tokens = 2500
 
+[sources.cloudflare]
+repo = "https://github.com/cloudflare/security-audit-skill"
+path = "~/dev/utils/skill-sources/cloudflare-security-audit"
+pin = "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8"
+
+[[skill]]
+name = "security-audit"
+job = "security-audit"
+mode = "adopt"
+from = ["cloudflare:skills/security-audit"]
+
 [sources.mattpocock]
 repo = "https://github.com/mattpocock/skills"
 path = "~/dev/utils/skill-sources/mattpocock-upstream"
@@ -43,6 +54,12 @@ from = []
 [[skill]]
 name = "foreman"
 job = "keep-foreman-current"
+mode = "own"
+from = []
+
+[[skill]]
+name = "tickets"
+job = "repo-tickets-and-documents"
 mode = "own"
 from = []
 

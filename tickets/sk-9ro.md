@@ -2,16 +2,17 @@
 id: sk-9ro
 title: "devserve: stable and per-worktree app servers as systemd user services"
 type: epic
-status: open
-priority: 2
+status: closed
+priority: 1
 parent: null
 blocked_by: []
 related: []
+supersedes: []
 discovered_from: null
 labels: ["initiative"]
 created: 2026-10-18
-closed: null
-close_reason: null
+closed: 2026-12-13
+close_reason: "All nine children closed. Builds run browser checks on devserve previews and close-out removes them; We Go Next (4120-4129) and GW2 (4130-4139) are registered by following the recipe in skills/devserve/configuration.md, each proven with a real up and down. README reviewed: it already names devserve in the workflow table (Try it) and the skill index, and registration detail belongs in the skill's configuration.md, so no README change is needed for a reader."
 ---
 
 ## Idea (not yet specced)

@@ -120,6 +120,18 @@ def main():
             for d in unmapped(catalog, sname, upstream_skill_dirs(src)):
                 errors.append(f"upstream: {sname}:{d} has no [[skill]] or [[drop]] entry")
 
+    readme = os.path.join(ROOT, "README.md")
+    if not os.path.isfile(readme):
+        errors.append("README.md: missing skill index")
+    else:
+        with open(readme, encoding="utf-8") as f:
+            index = re.findall(r"^- \[([^]]+)\]\(skills/\1/SKILL\.md\) .+", f.read(), re.M)
+        for name in sorted(set(names) | set(index)):
+            if name not in names:
+                errors.append(f"README.md: unknown skill '{name}'")
+            elif index.count(name) != 1:
+                errors.append(f"README.md: expected one '- [{name}](skills/{name}/SKILL.md) ...' entry")
+
     skills_dir = os.path.join(ROOT, "skills")
     dirs = sorted(d for d in os.listdir(skills_dir) if os.path.isdir(os.path.join(skills_dir, d)))
     for d in sorted(set(dirs) - set(names)):

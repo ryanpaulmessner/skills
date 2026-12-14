@@ -2,7 +2,7 @@
 id: sk-clh
 title: "Retire or fold the work repo's slice-loop skill into dispatch and the foreman close-out"
 type: decision
-status: open
+status: closed
 priority: 2
 parent: null
 blocked_by: []
@@ -11,8 +11,8 @@ supersedes: []
 discovered_from: null
 labels: []
 created: 2026-10-19
-closed: null
-close_reason: null
+closed: 2026-12-13
+close_reason: "Pruned 2026-12-13: the work repo's slice-loop skill, its reviewer agent and builder rules do not exist on this machine, and the foreman close-out it would fold into is retired. dispatch already carries a loop record, a fix-round cap and recovery. Reopen only with a surviving source to port from."
 ---
 
 ## Context

@@ -2,7 +2,7 @@
 id: sk-3iq
 title: "Track the Pi extensions and prompt templates that live only in ~/.pi/agent"
 type: task
-status: open
+status: closed
 priority: 2
 parent: null
 blocked_by: []
@@ -11,8 +11,8 @@ supersedes: []
 discovered_from: null
 labels: []
 created: 2026-10-19
-closed: null
-close_reason: null
+closed: 2026-12-13
+close_reason: "Pruned 2026-12-13: the files it names (relay.ts, initiative.ts, the prompt templates, the initiative launcher) are absent here; ~/.pi/agent/extensions holds only the Omarchy link and there is no prompts directory. Nothing left to track. pi/house-guard is the only house pi package and is in the repo."
 ---
 
 ## Problem

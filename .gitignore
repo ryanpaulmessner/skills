@@ -8,3 +8,4 @@ __pycache__/
 
 # statechart test deps (npm install in scripts/)
 skills/statechart/scripts/node_modules/
+builds/*/evidence/
