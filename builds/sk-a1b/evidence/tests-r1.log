@@ -1,0 +1,24 @@
+................F..................................................
+======================================================================
+FAIL: test_done_beats_idle (test_pi_wait.PiWaitTest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/ryanmessner/dev/skills-worktrees/try-it-closeout/skills/dispatch/scripts/test_pi_wait.py", line 114, in test_done_beats_idle
+    self.assertEqual(self.wait("BUILD DONE"), (0, ["DONE"]))
+AssertionError: Tuples differ: (7, ['IDLE']) != (0, ['DONE'])
+
+First differing element 0:
+7
+0
+
+- (7, ['IDLE'])
+?  ^    - ^
+
++ (0, ['DONE'])
+?  ^     ^^
+
+
+----------------------------------------------------------------------
+Ran 67 tests in 57.300s
+
+FAILED (failures=1)

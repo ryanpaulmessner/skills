@@ -1,0 +1,17 @@
+✔ panel collapses, changes edges and retains presentation across navigation (1168.737458ms)
+✔ collapse and edge persist through steps, failures, retries and Back (0.594833ms)
+✔ player guards duplicate Next, retries failures, completes and revisits narration (0.155667ms)
+✔ record saves video and names a missing check step with a failing exit (11778.679ms)
+✔ actions preserve CSS and fill text; reject unknown actions and external goto (1.114666ms)
+✔ only local HTTP preview bases are accepted (0.530208ms)
+✔ check CLI validates without loading Playwright (48.885083ms)
+✔ file contract rejects missing fields and empty steps (0.276667ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11813.372209
+exit=0

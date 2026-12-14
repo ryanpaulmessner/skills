@@ -36,6 +36,8 @@ Use this template for writing the PR body:
 <optional: potential ramifications of merge>
 ```
 
+If the repo's builder rules or AGENTS.md ask for more sections (for example `## Staging check`), add them after Evidence, in the form those rules give.
+
 ## Sections
 
 Skip all preambles and keep prose brief. Use the user's domain language from `GLOSSARY.md`.

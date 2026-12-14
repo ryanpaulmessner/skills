@@ -1,0 +1,49 @@
+owner-match
+F
+======================================================================
+FAIL: test_build_cleanup_preserves_try_it_until_explicit_cleanup (cleanup_tests.PreviewCleanupTest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/ryanmessner/dev/skills-worktrees/try-it-closeout/skills/dispatch/scripts/test_preview_cleanup.py", line 69, in test_build_cleanup_preserves_try_it_until_explicit_cleanup
+    self.assertEqual(json.loads(self.state.read_text())["previews"], [preview])
+AssertionError: Lists differ: [] != [{'unit': 'devserve-try.service', 'owner': 'try-it-sk-a1b'}]
+
+Second list contains 1 additional elements.
+First extra element 0:
+{'unit': 'devserve-try.service', 'owner': 'try-it-sk-a1b'}
+
+- []
++ [{'owner': 'try-it-sk-a1b', 'unit': 'devserve-try.service'}]
+
+----------------------------------------------------------------------
+Ran 1 test in 0.264s
+
+FAILED (failures=1)
+closed-status
+F
+======================================================================
+FAIL: test_list_stale_resolves_ticket_repo_and_never_removes (cleanup_tests.PreviewCleanupTest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/ryanmessner/dev/skills-worktrees/try-it-closeout/skills/dispatch/scripts/test_preview_cleanup.py", line 104, in test_list_stale_resolves_ticket_repo_and_never_removes
+    self.assertIn("devserve-sk-closed.service\ttry-it-sk-closed\tsk-closed\tticket closed", result.stdout)
+AssertionError: 'devserve-sk-closed.service\ttry-it-sk-closed\tsk-closed\tticket closed' not found in 'devserve-fm-old.service\ttry-it-fm-old\tfm-old\tboard abandoned\n'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.474s
+
+FAILED (failures=1)
+swallowed-failure
+F
+======================================================================
+FAIL: test_list_stale_read_failure_is_unknown_not_empty (cleanup_tests.PreviewCleanupTest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/ryanmessner/dev/skills-worktrees/try-it-closeout/skills/dispatch/scripts/test_preview_cleanup.py", line 127, in test_list_stale_read_failure_is_unknown_not_empty
+    self.assertEqual(result.returncode, 1)
+AssertionError: 0 != 1
+
+----------------------------------------------------------------------
+Ran 1 test in 0.347s
+
+FAILED (failures=1)

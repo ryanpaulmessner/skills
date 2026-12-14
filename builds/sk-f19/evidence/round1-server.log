@@ -1,0 +1,7 @@
+127.0.0.1 - - [13/Nov/2026 12:39:45] "GET /round1.html?light HTTP/1.1" 200 -
+127.0.0.1 - - [13/Nov/2026 12:39:45] code 404, message File not found
+127.0.0.1 - - [13/Nov/2026 12:39:45] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [13/Nov/2026 12:39:46] "GET /round1.html?light HTTP/1.1" 304 -
+127.0.0.1 - - [13/Nov/2026 12:39:47] "GET /round1.html?dark HTTP/1.1" 200 -
+127.0.0.1 - - [13/Nov/2026 12:39:47] code 404, message File not found
+127.0.0.1 - - [13/Nov/2026 12:39:47] "GET /favicon.ico HTTP/1.1" 404 -

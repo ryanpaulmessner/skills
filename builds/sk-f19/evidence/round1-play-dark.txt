@@ -1,0 +1,3 @@
+Walkthrough open. Close the browser to finish. Back shows prior narration; Next replays actions.
+PASS collapse, expand, uncovered app control, both edges, goto, Back and Next at 1440x900
+exit=0

@@ -1,0 +1,2 @@
+Valid walkthrough: 3 steps
+exit=0

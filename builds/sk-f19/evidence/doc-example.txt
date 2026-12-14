@@ -1,0 +1,2 @@
+Documented JSON example: valid, three steps, empty fill parses.
+Documented script path: resolves.

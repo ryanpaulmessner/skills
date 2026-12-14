@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/Users/ryanmessner/dev/skills-worktrees/walkthrough/scripts/check.py", line 3, in <module>
+    import fnmatch, glob, os, re, sys, tomllib
+ModuleNotFoundError: No module named 'tomllib'
+exit=1
