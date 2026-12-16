@@ -2,7 +2,7 @@
 id: sk-2f2
 title: "Skill upkeep: upstream ports, README and reports"
 type: epic
-status: open
+status: closed
 priority: 3
 parent: null
 blocked_by: []
@@ -11,8 +11,8 @@ supersedes: []
 discovered_from: null
 labels: []
 created: 2026-12-13
-closed: null
-close_reason: null
+closed: 2026-12-14
+close_reason: "All five children closed. README reviewed at close: nothing changed for a reader (devserve's one-line entry still describes it; the pr skill's screenshot rule and the README itself landed in earlier children)."
 ---
 
 ## Goal

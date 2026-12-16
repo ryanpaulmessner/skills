@@ -41,6 +41,8 @@ created by the coordinator in the main checkout; build sessions report proposals
 | Resolution | `$TICKETS note <id> "<answer>"`, then `$TICKETS close <id> --reason "<gist>"` |
 | Rewrite map | `$TICKETS update <map> --body "<full updated body>"` |
 
+On docket, follow `tickets` → Docket approval parts for every `--body`, including rewrites. Put the map or question under `## Details`, keeping `## Notes` last.
+
 On files, `--body` takes text, not a path. Read the current map before rewriting so existing Notes
 and decisions survive; inspect the result and run `$TICKETS check` after writes. Files don't inherit
 labels; set the intended labels explicitly.

@@ -60,7 +60,7 @@ def main_checkout(path):
     return Path(first[0].removeprefix('worktree ')).resolve(strict=True)
 
 
-def existing(repo, role, expected):
+def existing(repo, role, expected, headless):
     history = ['--all'] if expected is None else []
     result = subprocess.check_output(['hc', 'ls', *history, '--label', f'role={role}', '--json'],
                                      stderr=subprocess.PIPE if expected is not None else None)
@@ -69,6 +69,8 @@ def existing(repo, role, expected):
         raise ValueError('invalid hc terminal list')
     finished = []
     for terminal in terminals:
+        if headless and '/' in terminal['address']:
+            continue  # Docket addresses this machine only.
         if expected is not None and terminal['address'] != expected:
             continue
         if terminal['state'] == 'finished':
@@ -88,6 +90,18 @@ def existing(repo, role, expected):
         if cwd.resolve() == repo:
             return terminal['address'], []
     return None, finished
+
+
+def verified_address(address, repo, role):
+    if not re.fullmatch(r't[a-zA-Z0-9]+', address):
+        raise ValueError('invalid local terminal address')
+    row = json.loads(subprocess.check_output(['hc', 'get', address, '--json']))
+    cwd = Path(row.get('cwd') or '')
+    if (row.get('address') != address or row.get('state') != 'live'
+            or row.get('labels', {}).get('role') != role
+            or not cwd.is_absolute() or cwd.resolve() != repo):
+        raise ValueError(f'cannot verify {address} as a live {role} in {repo}')
+    return address
 
 
 def launch_space(repo, layout):
@@ -130,7 +144,7 @@ def resume_id(repo, terminal):
     return session, ''
 
 
-def recovery(repo, name, finished, fresh):
+def recovery(repo, name, finished, fresh, *, headless=False):
     # hc ls omits both finished_ms and labels. Never skip a newer normal exit.
     records = (json.loads(subprocess.check_output(['hc', 'get', address, '--json']))
                for address in finished)
@@ -143,6 +157,8 @@ def recovery(repo, name, finished, fresh):
     if not cause:
         return None, None
     session, reason = (None, '--fresh') if fresh else resume_id(repo, last)
+    if headless:
+        return session, last['address']
     when = datetime.fromtimestamp(last['finished_ms'] / 1000).astimezone().isoformat(timespec='seconds')
     suffix = f'; starting fresh ({reason})' if reason else ''
     print(f"{name}: last coordinator {last['address']} ended by {cause} at {when}{suffix}")
@@ -167,8 +183,9 @@ def start(repo, name, role, space, session):
     labels = ['--label', f'session={session}'] if session else []
     result = subprocess.check_output([
         'hc', 'run', '--bg', '--outlive-parent', '--json', '--name', name,
-        '--cwd', str(repo), '--label', f'role={role}', '--label', f'herdr.space={space}',
-        *labels, '--', *command])
+        '--cwd', str(repo), '--label', f'role={role}',
+        *(['--label', f'herdr.space={space}'] if space is not None else []),
+        *labels, '--', *command], stderr=subprocess.PIPE if space is None else None)
     return json.loads(result)['address']
 
 
@@ -180,8 +197,19 @@ def main():
     parser.add_argument('--focus', action='store_true', help='also focus a newly started coordinator')
     parser.add_argument('--expect', metavar='ADDRESS',
                         help='with --focus, focus only this coordinator and never start one')
-    parser.add_argument('--fresh', action='store_true', help='skip recovery when no coordinator is live')
+    recovery_flags = parser.add_mutually_exclusive_group()
+    recovery_flags.add_argument('--fresh', action='store_true', help='skip recovery when no coordinator is live')
+    recovery_flags.add_argument('--resume-from', metavar='ADDRESS',
+                                help='headless only: require recovery of this ended coordinator')
+    parser.add_argument('--headless', action='store_true', help='use hc without the Herdr window')
+    parser.add_argument('--json', action='store_true', help='return the verified headless address')
     args = parser.parse_args()
+    if args.headless != args.json:
+        parser.error('--headless and --json must be used together')
+    if args.headless and (args.focus or args.expect is not None):
+        parser.error('--headless cannot be used with --focus or --expect')
+    if args.resume_from is not None and not args.headless:
+        parser.error('--resume-from requires --headless')
     if args.expect is not None and not args.focus:
         parser.error('--expect requires --focus')
     if args.global_role and args.repo is not None:
@@ -191,7 +219,23 @@ def main():
     else:
         repo = main_checkout(args.repo if args.repo is not None else '.')
         name, role = repo.name, 'coordinator'
-    address, finished = existing(repo, role, args.expect)
+    address, finished = existing(repo, role, args.expect, args.headless)
+    if args.headless:
+        if address is not None and args.resume_from is not None:
+            raise ValueError(f'cannot resume {args.resume_from}: {name} already running at {address}')
+        if address is None:
+            session, previous = recovery(repo, name, finished, args.fresh, headless=True)
+            if args.resume_from is not None and (previous != args.resume_from or not session):
+                raise ValueError(f'{args.resume_from} is not the resumable coordinator for {name}')
+            try:
+                address = start(repo, name, role, None, session)
+            except subprocess.CalledProcessError as exc:
+                # The default exception includes the entire coordinator prompt.
+                detail = ' '.join(exc.stderr.decode(errors='replace').splitlines())
+                raise ValueError(f'hc run failed: {detail or exc.returncode}') from exc
+        print(json.dumps({'address': verified_address(address, repo, role)}, separators=(',', ':')))
+        return
+
     if args.expect is not None:
         if address is None:
             raise ValueError(f'{args.expect} is not a live coordinator for {name}')
@@ -227,5 +271,5 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError, AttributeError) as exc:
         sys.exit(f'coordinator-start: {exc}')

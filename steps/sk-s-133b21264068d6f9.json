@@ -1,0 +1,15 @@
+{
+  "id": "sk-s-133b21264068d6f9",
+  "repo": "sk",
+  "ticket": "sk-yu2",
+  "instruction": "When you are ready to replace the current docket coordinator: start the global coordinator; say whether it printed 'global: started at <address>', a terminal named global came to the front, and it read its role file and waited.",
+  "then": "Record the result on sk-yu2; close it once docket's side is installed and the old focus form is removed",
+  "copy": "coordinator-start --global --focus",
+  "evidence": [],
+  "result": "I launched it, but I\"m not stopping the docket one, maybe have ht eglobal one tell the docket one that it isnt' the global one anymore",
+  "asked_by": "t75",
+  "created": "2026-12-14T15:53:08.230903661Z",
+  "state": "done",
+  "reason": null,
+  "resolved": "2026-12-14T15:55:06.942713954Z"
+}

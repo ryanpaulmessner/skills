@@ -153,4 +153,6 @@ Review new skills and missing paths too. Record decisions in tickets and give ea
 
 ## Find a build
 
+On a far machine, `coordinator-start --headless --json [--fresh | --resume-from ADDRESS] REPO` (or `--global` instead of `REPO`) returns the live terminal’s address without opening or focusing Herdr.
+
 Start with the ticket ID in [tickets/](tickets/). The coordinator keeps the brief, builder's report, and review in `builds/<ticket-id>/`. Each build is started and finished by commands in [skills/dispatch/scripts/](skills/dispatch/scripts/): `launch.py` writes the brief from [one template](skills/dispatch/brief-template.md) and starts the session, `closeout.py` opens the PR, and after Ryan approves it retires the build, and `sync-main.py` brings the main checkout level after a merge. `coordinator-start <repo>` starts a repo's coordinator, or brings back the session of one whose terminal was closed (`--fresh` starts a new one); docket's window uses the same command. Ticket and question records reach `main` in their own PR at epic close or handoff, not in feature PRs. See [one build with review rounds](builds/sk-fol.1/). [Project specs](docs/specs/) describe the intended behavior across tickets. Older records also live in [briefs](docs/briefs/) and [sessions](docs/sessions/).

@@ -6,6 +6,10 @@ Use in a main checkout with `tickets/`. Require a configured ticket prefix. Set 
 What to build, Interfaces when needed, and Acceptance checkboxes. `--blocked-by` takes comma-separated
 ids. Create blockers first. Use direct CLI calls and inspect failures.
 
+In a docket repo every body, the epic's included, starts with the approval parts from the `tickets`
+skill (Docket approval parts); docket refuses a body without them. Put the spec or the What to build,
+Interfaces and Acceptance text under `## Details` after the parts.
+
 ```bash
 set -euo pipefail
 # Skip new epic when the source is an existing ticket; keep its body unchanged.

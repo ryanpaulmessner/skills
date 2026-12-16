@@ -13,12 +13,18 @@ metadata:
 
 Select `$TICKETS` per the `tickets` skill. Save the PR body to `$($TICKETS doc path pr <id>)`.
 
-Use this template for writing the PR body:
+If the diff changes what a user sees, name each visual change in **both the title and Summary**, including a colour sweep or restyle beyond the original scope. Embed before/after captures under **Evidence**. Never leave the change only under **Not verified**.
+
+For a marked build, include the plain lines below in their sections. List all build IDs once, copy one Design line per marked ticket from the brief and add one Visual change line and table row per change in `design_options[approved_option]`. Repeat rows for more states. Keep the body out of the reviewed commit. Omit these lines and the table for unmarked builds.
 
 ```markdown
 ## Summary
 
 <diagram, diff-sketch, or tree>
+
+Tickets: TICKET OTHER-TICKET
+Design: TICKET QUESTION PROPOSAL OPTION
+Visual change: TICKET/NAME: description
 
 ## Try it
 
@@ -29,11 +35,11 @@ Use this template for writing the PR body:
 - **Before:** <screenshot/output/failing test run>
   **After:** <screenshot/output/passing test run>
 
-<UI change: embedded captures>
+Captured: BASE HEAD
 
-| Before | After |
-| --- | --- |
-| ![before](<url at commit>) | ![after](<url at commit>) |
+| Change | Before | After |
+| --- | --- | --- |
+| TICKET/NAME | ![before](<url at commit>) | ![after](<url at commit>) |
 
 ## Merge Danger
 
@@ -178,11 +184,12 @@ Concrete evidence that the change works. Show a before and after.
 Screenshots are S-tier, and required when the change alters anything the user sees (a window, page, terminal layout, theme): the reviewer sees the change in the PR without running it (user, 2026-12-13).
 
 - Embed them; a link to a file is not a screenshot. Show before and after side by side in a two-column table, one row per screen or state that changed (rest/hover, empty/loaded, narrow/wide).
-- Captures come from the build's evidence folder. Keep them out of the main history: commit them to the repo's `pr-assets` branch (an orphan branch, never merged; one folder per ticket; create it if missing), push it, then embed by that commit's SHA: `![after](https://github.com/<owner>/<repo>/blob/<full sha>/<ticket>/<file>.png?raw=true)`. Fetch one URL after pushing and require HTTP 200 (public repo) or check the rendered PR (private).
+- Use full final base and head commit IDs for `Captured:`. Capture both revisions at the same width, theme and data, even for new UI (show the previous screen). Never reuse proposal URLs. Recapture after a push changes either revision.
+- Captures come from the build's evidence folder. Keep them out of the main history: commit them to the repo's `pr-assets` branch (an orphan branch, never merged; one folder per ticket; create it if missing), push it, then embed by that commit's SHA: `![after](https://github.com/<owner>/<repo>/blob/<full sha>/<ticket>/<name>/<file>.png?raw=true)`. Fetch every URL after pushing and require HTTP 200 (public repo) or check the rendered PR (private).
 - Crop to the part that changed, or add one full-window capture for context plus crops. Caption each with what to look at.
 - Captures of made-up data say so. Never capture the user's real private data into a public repo.
 - No "before" exists for a new screen: say "new" in that cell.
-- If no capture could be taken, say why under **Not verified**; do not substitute a text sketch silently.
+- If a required capture is missing, stop before publishing and report the blocker.
 
 Execution-based evidence is A-tier. Test results, console output. Show the exact test that now fails and passes, using pseudocode.
 

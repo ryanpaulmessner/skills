@@ -14,6 +14,7 @@ Turn approved tickets into verified code, one ticket at a time. The tickets alre
 
 1. **Approval gate.** The tickets must have been through plan → tickets → rundown → user pushback. If not, stop and give the rundown first. Never build the maximal reading of a vague ticket; use `tight-spec` if scope can still drift.
 2. **Load the work.** Select `$TICKETS` per the `tickets` skill. For each ticket: `$TICKETS show <id>`, state its title. Ambiguous reference → ask. With a spec, read it once; it is the authority the tickets argue from.
+   Before claiming visible work, require the ticket’s `design` label and current owner pick per `to-tickets`. For uncovered changes stop and have the coordinator mark and re-ask. Never change labels to bypass review.
 3. **Frontier.** Tickets form a graph, not a list. `$TICKETS ready` gives the frontier; work in dependency order.
 4. **Pick a mode.** Inline is the default. Use subagent mode only when the user asked for delegation (see below).
 5. **Commits.** Commit only if the user asked in this request or standing instructions. If they did: granular, one or more per ticket, never on main/master without consent.

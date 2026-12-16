@@ -66,7 +66,7 @@ Show counts and a one-line summary per item. Let the maintainer pick.
 4. **Grill (if needed).** If the request needs fleshing out, run the `grilling` and `domain-modeling` skills and grill it into shape a round of questions at a time, sharpening domain terms and updating `GLOSSARY.md`/ADRs inline as decisions land.
 
 5. **Apply the outcome:**
-   - `ready-for-agent`: read the brief file and add its text with `$TICKETS note <id> "<brief text>"` ([AGENT-BRIEF.md](AGENT-BRIEF.md)); include the acceptance checklist in the ticket body using `$TICKETS update <id> --body "<full body>"`, preserving existing content.
+   - `ready-for-agent`: read the brief file and add its text with `$TICKETS note <id> "<brief text>"` ([AGENT-BRIEF.md](AGENT-BRIEF.md)); include the acceptance checklist in the ticket body using `$TICKETS update <id> --body "<full body>"`, preserving existing content (in a docket repo also its approval parts, per the `tickets` skill).
    - `ready-for-human`: same structure as an agent brief, but note why it can't be delegated (judgment calls, external access, design decisions, manual testing).
    - `needs-info`: add triage notes as a comment (template below).
    - For `wontfix`, close the ticket with `$TICKETS close <id> --reason "wontfix: ..."`, with the comment depending on *why*:

@@ -41,7 +41,13 @@ if name == 'docket' and args == ['coordinator', '--json']:
 elif name == 'hc' and args == ['ls', '--json']:
     print(os.environ['LIST'])
 elif name == 'hc' and args[0] == 'get':
-    row = next(t for t in json.loads(os.environ['LIST'])['terminals'] if t['address'] == args[1])
+    launched = Path(os.environ['LOG']).with_name('launched')
+    if args[1] == 't9' and launched.exists():
+        row = json.loads(launched.read_text())
+    else:
+        row = next(t for t in json.loads(os.environ['LIST'])['terminals'] if t['address'] == args[1])
+    if row['state'] == 'live':
+        row.update(json.loads(os.environ['VERIFY']))
     print(json.dumps(row))
 elif name == 'hc' and args[0] == 'read':
     row = next(t for t in json.loads(os.environ['LIST'])['terminals'] if t['address'] == args[1])
@@ -61,6 +67,11 @@ elif name == 'hc' and args[0] == 'ls' and '--label' in args:
         listing['terminals'] = [t for t in listing['terminals'] if not t or t['state'] == 'live']
     print(json.dumps(listing))
 elif name == 'hc' and args[0] == 'run':
+    if os.environ['RUN_ERROR']:
+        sys.exit('launch failed')
+    labels = dict(args[i+1].split('=', 1) for i, arg in enumerate(args) if arg == '--label')
+    row = dict(address='t9', state='live', cwd=args[args.index('--cwd') + 1], labels=labels)
+    Path(os.environ['LOG']).with_name('launched').write_text(json.dumps(row))
     print(json.dumps({'address': 't9', 'state': 'live'}))
 elif name == 'herdr-app' and os.environ['APP'] == 'off':
     print('app unavailable', file=sys.stderr)
@@ -77,7 +88,9 @@ else:
 ''')
             stub.chmod(0o755)
 
-    def launch(self, *args, listing='{"terminals":[]}', app='on', caller=None, help_text='  --session-id <uuid>'):
+    def launch(self, *args, listing='{"terminals":[]}', app='on', caller=None,
+               help_text='  --session-id <uuid>', verify=None, run_error=''):
+        (self.root / 'launched').unlink(missing_ok=True)
         spaces = [
             {'id': 'sp1', 'name': 'demo', 'tabs': [{'terminals': [{'terminal': 't1'}]}]},
             {'id': 'sp2', 'name': 'other', 'tabs': [{'terminals': [{'terminal': 't2'}]}]},
@@ -85,6 +98,7 @@ else:
         ]
         env = dict(os.environ, PATH=str(self.root), DOCKET_REPLY=self.docket,
                    HOME=str(self.root), HELP=help_text, TZ='UTC',
+                   VERIFY=json.dumps(verify or {}), RUN_ERROR=run_error,
                    LIST=listing, LOG=str(self.log), APP=app, LAYOUT=json.dumps({'spaces': spaces}))
         env.pop('HC_TERMINAL_ID', None)
         if caller:
@@ -93,6 +107,8 @@ else:
         result = subprocess.run([sys.executable, SCRIPT, *args], cwd=self.repo,
                                 env=env, capture_output=True, text=True)
         self.calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+        if '--headless' in args:
+            self.assertFalse(any(c[0] == 'herdr-app' for c in self.calls))
         if '--expect' in args:
             self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
         return result
@@ -107,6 +123,80 @@ else:
         self.assertEqual(run[run.index('--') + 1:-1], ['claude', '--resume', SESSION])
         self.assertRegex(run[-1], r'closed.*resumed.*new terminal.*\$HC_TERMINAL_ID.*dispatch/recovery\.md'
                          r'.*docket ready --go --json.*go-state\.py.*find your builds.*each live build.*new address')
+
+    def test_headless_start_and_reuse(self):
+        for target, role, folder in [(str(self.repo), 'coordinator', self.repo),
+                                     ('--global', 'global-coordinator', self.root)]:
+            args = ('--headless', '--json', target)
+            out, run = self.after(args=args)
+            self.assertEqual(out, '{"address":"t9"}\n')
+            self.assertIn('--outlive-parent', run)
+            self.assertIn(f'role={role}', run)
+            self.assertIn(f'session={run[run.index("--session-id") + 1]}', run)
+            self.assertFalse(any(a.startswith('herdr.space=') for a in run))
+            self.assertIn(['hc', 'get', 't9', '--json'], self.calls)
+            live = dict(state='live', address='t8', cwd=str(folder), role=role, labels={'role': role})
+            for flags in [(), ('--fresh',)]:
+                result = self.launch(*args, *flags, listing=json.dumps({'terminals': [live]}))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, '{"address":"t8"}\n')
+                self.assertIn(['hc', 'get', 't8', '--json'], self.calls)
+                self.assertFalse(any('run' in c for c in self.calls))
+
+    def test_headless_verifies_live_identity(self):
+        for change in [dict(state='finished'), dict(address='t7'), dict(labels={}),
+                       dict(labels={'role': 'global-coordinator'}), dict(cwd=str(self.root))]:
+            result = self.launch('--headless', '--json', '.', verify=change)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertEqual(result.stdout, '')
+            self.assertIn('t9', result.stderr)
+
+    def test_headless_recovery_and_fresh(self):
+        last_global = dict(self.finished, role='global-coordinator', cwd=str(self.root))
+        for target, last in [('.', self.finished), ('--global', last_global)]:
+            for flags in [(), ('--resume-from', 't4'), ('--fresh',)]:
+                with self.subTest(target=target, flags=flags):
+                    out, run = self.after(last, args=('--headless', '--json', *flags, target))
+                    self.assertEqual(out, '{"address":"t9"}\n')
+                    if '--fresh' in flags:
+                        self.assertIn('--session-id', run)
+                        self.assertNotIn(SESSION, run)
+                    else:
+                        self.assertEqual(run[run.index('--') + 1:-1], ['claude', '--resume', SESSION])
+                        self.assertIn(f'session={SESSION}', run)
+
+    def test_headless_resume_refuses_stale_or_unresumable_target(self):
+        last = self.finished
+        newer = dict(last, address='t5', finished_ms=last['finished_ms'] + 1)
+        for rows in [[], [newer], [last, newer], [last, dict(newer, state='live')],
+                     [dict(last, exit_code=0)], [dict(last, cwd=str(self.root))],
+                     [dict(last, role='global-coordinator')], [dict(last, labels={'session': 'bad'})]]:
+            with self.subTest(rows=rows):
+                result = self.launch('--headless', '--json', '--resume-from', 't4', '.',
+                                     listing=json.dumps({'terminals': rows}))
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(result.stdout, '')
+                self.assertIn('t4', result.stderr)
+                self.assertFalse(any(c[1] in ('run', 'exec') for c in self.calls))
+
+    def test_headless_resume_launch_failure_never_retries_fresh(self):
+        result = self.launch('--headless', '--json', '--resume-from', 't4', '.', run_error='1',
+                             listing=json.dumps({'terminals': [self.finished]}))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout, '')
+        self.assertEqual(result.stderr, 'coordinator-start: hc run failed: launch failed\n')
+        run, = [c for c in self.calls if c[1] == 'run']
+        self.assert_resume(run)
+
+    def test_headless_usage_errors(self):
+        for args in [('--headless',), ('--json',), ('--headless', '--json', '--focus'),
+                     ('--headless', '--json', '--focus', '--expect', 't4'), ('--resume-from', 't4'),
+                     ('--headless', '--json', '--fresh', '--resume-from', 't4')]:
+            result = self.launch(*args)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, '')
+            self.assertTrue(result.stderr)
+            self.assertEqual(self.calls, [])
 
     def test_resume_latest_finished_by_time_in_callers_space(self):
         old = dict(self.finished, address='t2', finished_ms=1, exit_code=0)

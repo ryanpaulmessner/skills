@@ -2,7 +2,7 @@
 id: sk-2f2.2
 title: "devserve up from a worktree root resolves the registered app subfolder, and says which setup step failed"
 type: bug
-status: open
+status: closed
 priority: 2
 parent: sk-2f2
 blocked_by: []
@@ -11,8 +11,8 @@ supersedes: []
 discovered_from: null
 labels: []
 created: 2026-12-13
-closed: null
-close_reason: null
+closed: 2026-12-14
+close_reason: "Merged in pull request 57. Real cold start 2026-12-14 by the coordinator: 'devserve up' from the We Go Next worktree root wgn-tlaci (no preview running) printed http://127.0.0.1:4120; the unit's working directory was the app folder wgn-tlaci/we_go_next, the page answered HTTP 200, and the preview and its database were removed afterwards. Already-running case confirmed earlier by the We Go Next coordinator. The step-named failure message is covered by tests only."
 ---
 
 ## Incident

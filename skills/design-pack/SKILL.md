@@ -9,7 +9,7 @@ description: Use before spec approval to draw data, state, flow and UI views.
 
 A design pack lets the user see a feature before approving the spec: which tables change, which state
 machines change, and how the main flows move through them. Save its Markdown file and mockups using
-the `tickets` skill's Documents section, with the spec's slug.
+the `tickets` skill's Documents section, with the spec's slug; for a labelled ticket’s mockup round use `builds/<ticket>/` per `dispatch` before the pictured question, owner pick and real build.
 
 Every project-size spec needs a pack before approval. A part is skipped only when its test below holds;
 write the test under its heading ("Skipped: the spec changes no table or column"). A pack with every

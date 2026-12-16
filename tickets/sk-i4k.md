@@ -2,7 +2,7 @@
 id: sk-i4k
 title: "Explore training house skills with SkillOpt"
 type: epic
-status: deferred
+status: open
 priority: 2
 parent: null
 blocked_by: []

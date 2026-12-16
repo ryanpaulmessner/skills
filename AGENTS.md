@@ -13,6 +13,8 @@ One rationalized agent skill set for Claude Code and pi, built from pinned upstr
 
 ## Rules
 
+- House scripts require Python 3.9+. Check the minimum with `uv run --python 3.9 --no-project python -m unittest discover -s skills/dispatch/scripts`; repeat with `-s scripts`.
+
 - This repo’s coordinator treats friction in its own loop as a defect in the skills and files a lesson ticket here.
 - Sources live read-only in `~/dev/utils/skill-sources/`; never edit them, never link them into a harness.
 - Adopted skills are vendored copies, byte-identical to the pinned source except a provenance comment. Adapted and merged skills carry a provenance comment listing every source ref and pin.

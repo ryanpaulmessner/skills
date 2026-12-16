@@ -17,6 +17,28 @@ Choose in the repo that owns the tickets or documents, not necessarily the code 
 
 Across skills, `$TICKETS ready` lists unblocked work, not approval. Inspect warnings and run `$TICKETS check` after edits. The coordinator creates tickets in the main checkout and closes them after verification and any authorized commit. Builders report new work and send questions to the coordinator (`dispatch`), who raises them with the owner and waits for an answer.
 
+### Docket approval parts
+
+File every ticket, even chores and epic children, with `docket new "$title" --body "$proposal"` (see `docket new --help`). Write a specific answer below each exact heading in order, before any `## Notes`:
+
+```markdown
+## For you
+## Why now
+## Touches
+## Leaves alone
+## How to check
+## Risk or cost
+## Visual change
+```
+
+Under `## Visual change` write **one word only**, without punctuation or explanation:
+- `Yes` for visible changes including interface copy. Include `design` in `--labels`.
+- `No` otherwise. Omit `design`.
+
+Describe visible changes under `## Touches`. Put supporting material under `## Details` after the answers, before Notes.
+
+`update` and `reopen` require the same parts. Before `docket update "$id" --body "$proposal"`, read `docket show "$id"`. Preserve Notes and existing labels: `--body` and `--labels` replace rather than append. On refusal fix every named gap together before retrying.
+
 ### Onboard a repo to docket
 
 Never migrate as part of another task. Get Ryan’s approval first, by docket question in a configured repo or in chat. Then, in the target repo’s **main checkout**:
@@ -31,13 +53,15 @@ See `docket --skill` → Onboard a repo.
 
 If `docket question new`, `docket step create` or `docket hold` warns on stderr that the repo isn’t in Ryan’s config, the record won’t reach him. Request the repo as above or ask in chat.
 
+One ask, one record. An open pull request, question or step already counts as waiting on Ryan. Never add another or an owner hold. In the title and question, step or owner hold, say what to open, do and expect in plain words, without ticket shorthand.
+
 - Decision: `docket question new` with a recommendation and, for a choice, options.
-- Action only Ryan can take: from the asking Herdr terminal run `docket step create 'Run <command> and report <expected result>' --ticket <id> --copy '<command>' --then 'Resume <id>: <next action>'`. Use one line per field. Omit `--copy` if there's no command or path to copy.
-- PR approval: use the Pull requests screen (see Boundaries). If the repo isn’t listed, name the PR to Ryan in chat or request the repo. Never file a merge question; docket refuses it.
+- Something only Ryan can try or run: from the asking Herdr terminal run `docket step create 'Run <command> and report <expected result>' --ticket <id> --copy '<command>' --then 'Resume <id>: <next action>'`. Use one line per field. Omit `--copy` if there's no command or path to copy.
+- PR approval: use the Pull requests screen (see Boundaries). If the repo isn’t listed, request the repo. Never file a merge question; docket refuses it.
 
 On `[docket step <id>] done` or `cannot do`, read `docket step show <id> --json`. If done, independently check the result where possible before resuming the ticket in `then`. If the check fails, stop. For `cannot_do`, read `reason` and replan.
 
-Use `docket hold <id> --reason '<fact needed>'` for approved work waiting on a fact. Add `--waits-on <ticket-id>` for a ticket dependency. A hold ends on release, a linked owner step’s outcome or settled closure, not merely a queue refresh.
+Use `docket hold <id> --reason '<text>'` for approved work waiting on a fact. For just a fact from Ryan with no open pull request, question or step, add `--waits-on owner`. He sees the reason as an action: write his instruction, not a note to yourself. Beside an existing ask, use only `--waits-on <question-id|step-id>`. For a ticket dependency add `--waits-on <ticket-id>`. A hold ends on release, a linked owner step’s outcome or settled closure, not merely a queue refresh.
 
 ### Fallback: `tickets/` without `docket.toml`
 
@@ -97,4 +121,4 @@ the file and the `$TICKETS doc path` command for its replacement.
 
 ## Boundaries
 
-- A coordinator may push a named feature branch (`git push -u origin <branch>:<branch>`, destination spelled out; create branches with `--no-track`) and open a PR; main and master are never pushed. Send Ryan the PR link and wait. Approve on docket’s Pull requests screen records Ryan’s answer. Verify it for this PR before merging (`dispatch`, [Close out](../dispatch/closeout.md) step 6); chat approval of this PR counts only with the merge-approval rule off. Build sessions never push.
+- A coordinator may push a named feature branch (`git push -u origin <branch>:<branch>`, destination spelled out; create branches with `--no-track`) and open a PR; main and master are never pushed. Send Ryan the PR link and wait. Verify docket’s approval for the current head before merging (`dispatch`, [Close out](../dispatch/closeout.md) step 6). Chat and question answers never authorize a merge. Build sessions never push.

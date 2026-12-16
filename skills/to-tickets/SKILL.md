@@ -14,6 +14,17 @@ This skill plans; it never starts implementing.
 
 ## 0. Start gate
 
+Even a small change to layout, colour or interface copy needs **ticket-level design approval**. When publishing the tickets:
+
+1. Label each affected build ticket `design` in the main checkout. Preserve other labels. An epic label or answer does not count. On Go with mockups missing, launch a **design round** on that ticket (`dispatch` → `launch.md`, `## Design` line `Design round: mockups only`). Never drop the label or write None. The coordinator publishes only the images and retires the round per `closeout.md`.
+2. Confirm all docket readers support named sides and the repo has a single GitHub origin. File `docket question new --ticket ID --kind design` with `--title`, `--ask` naming every change and one `--option` per choice. Label mockups as mockups.
+   - `--design-options '{"Blue":{"badge":{"before":"OLD","after":"BLUE"}},"Red":{"badge":{"after":"RED"}},"Neither":{}}'`: give each change its shared `before` once, on the first option showing it. Omit `before` throughout for a new screen. Give each pictured change its own `after` in each option. Keep fixture, state, width and capture path identical on both sides.
+   - Replace placeholders with `design-pack` images from that origin’s `pr-assets`: `https://github.com/OWNER/REPO/blob/FULL_COMMIT/TICKET/NAME/FILE.png?raw=true` (40 lowercase hex digits; see `pr`). Limit the question to 16 pictures. Pass one `--evidence URL` per distinct URL in option and change order, Before then After (here: OLD, BLUE, RED).
+   - Answered questions using URL lists still publish. Never mix lists and named sides in one question.
+3. Wait for the owner to **pick a pictured option**. No separate Accept. Require `design_approved: true` from `docket question show QUESTION --json` before launching the real build in a fresh worktree. Go and merge approval are separate.
+
+Uncovered visible change? Stop. The coordinator marks the ticket and asks again. To revise, withdraw the current proposal first if unanswered, then pass `--supersedes QUESTION` on the new one. Neither builders nor coordinators may change labels to bypass review.
+
 Run this skill only when one of these is true:
 
 - The user typed `/to-tickets` in this session.
@@ -106,9 +117,11 @@ Iterate until the user approves in chat ("publish"). Do not publish before appro
 Publish from the main checkout in dependency order (blockers first), so each blocker names a real id.
 Build sessions hand ticket proposals to the coordinator rather than allocating ids in worktrees.
 
+On docket, follow `tickets` → Docket approval parts for each new epic and child. In the `references/files.md` commands pass the full proposal to `--body`, with the spec or child content below under `## Details`, not the raw spec or slice.
+
 - **Epic.** If the source is an existing ticket, it is the parent: don't close it or rewrite its body,
   but set its type to `epic` if it is not one already (`$TICKETS update <id> --type epic`). Otherwise
-  create an epic whose body is the approved spec (Goal, Non-goals, Acceptance checks, Ask-first
+  create an epic whose body contains the approved spec (Goal, Non-goals, Acceptance checks, Ask-first
   boundaries) so every ticket inherits it from one place.
 - **Files (`tickets/`).** Follow `references/files.md`: one `$TICKETS new` per ticket with `--parent`
   and `--blocked-by`, and a body with What to build, Interfaces if any, and Acceptance checkboxes.

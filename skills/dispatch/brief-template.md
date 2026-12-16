@@ -4,7 +4,8 @@ Default model: openai-codex/gpt-6.3-astra
 
 ## Standing rules
 - You are a build session. Your coordinator is the Claude Code session in Herdr terminal {coordinator}. Read `hc --skill` before driving terminals.
-- Work only in {worktree} on {branch}. One writer per worktree. Start no child agents unless this brief explicitly authorizes them.
+- Work only in {worktree} on {branch}. One writer per worktree. Start no child agents unless this brief explicitly authorizes them. Authorized without asking: the fresh test sessions this brief requires, as read-only interactive pi (`hc run --bg`, `--tools read --no-mcp --no-skills --no-context-files --no-session`) labelled `scratch=1` and `ticket={ticket}`, at most five at a time. No other child sessions.
+- Run one heavy command at a time (full suites, compiles, bundlers) under `nice -n 19`. Cap parallel jobs at about a quarter of the machine’s cores using the stack’s settings (e.g. `CARGO_BUILD_JOBS`, `RUST_TEST_THREADS`, `mix test --max-cases`, `-j`). Run focused tests while working, then the full gate once at the end.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.
 - Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout {repo} (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question`, `docket hold`, `docket release` or `docket go` on the real repo from a build. Use a scratch repo for probes.
 - Never run `hc` with `XDG_RUNTIME_DIR` changed.
@@ -14,6 +15,8 @@ Default model: openai-codex/gpt-6.3-astra
 - A feature with states (a status, a mode, a flow with steps, a draft and published pair) is built on a declared state machine: read the `principles` skill's `state-machine-skeleton` before you write state logic. Server: a transition table as data and a pure step function. Browser JavaScript: an XState v6 machine on the newest beta (`npm view xstate dist-tags.beta`). A state decided by `if`/`case` outside the machine is a review finding.
 - If a guard refuses a command, read the refusal. If it states the accepted form, use that form; otherwise do not route around it in any form, and report the exact command and refusal. Run `git commit` as its own command with `git -C <literal path>`, never chained after `cd` or other commands.
 - A question for Ryan goes to the coordinator: `hc send {coordinator} "[{ticket} question] <question, options and recommendation>"`. Then wait for the answer in your own terminal; do not guess on anything that changes what gets built. Silence is not an answer.
+- For `Design round: mockups only`, produce only `design-pack` views under {repo}/builds/{ticket}/ and throwaway prototype commits on this branch. Leave separate PNGs for every option in this worktree’s `.pi/design/TICKET/NAME/FILE.png`. Run `hc send {coordinator} "[{ticket} images] <folder and proposed option/change names>"` for the coordinator to publish images only. Wait for the `pr-assets` commit. Report the folder, option → change mapping and each pinned URL on its own `Image: https://github.com/OWNER/REPO/blob/FULL_COMMIT/TICKET/NAME/FILE.png?raw=true` line in evidence order. No product build or Try it.
+- If work would change what a user sees beyond the Design section, stop. Send the coordinator a question describing what would change. The coordinator marks the ticket and re-asks. Do not build it or change labels to bypass review.
 - Write your report to {report}, not inside this worktree. Then run `hc send {coordinator} "[{ticket} report] {report}"`.
 - If a report or question send is refused or fails, stay in this turn. Retry the same plain `hc send` every 3 minutes until delivered or 20 retries (one hour). Check `hc read` first if delivery is uncertain. Never use `--force`: it can answer the coordinator's dialog.
 - After an hour of failed retries, stop and report the blocker locally with the retained report path or question.
@@ -47,6 +50,9 @@ For an unregistered app, use separate ports and a database unique to this worktr
 
 ## Build loop
 Send material blockers to the coordinator with `hc send`. Work until every done criterion holds. Hand off early only near the context limit (above about 85%), at a clean, green point, with a precise list of what remains; a table without its executor is not a stopping point. A partial report must say partial.
+
+## Design
+<<FILL: Design>>
 
 ## Done when
 <<FILL: Done when>>

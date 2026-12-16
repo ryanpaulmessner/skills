@@ -10,6 +10,19 @@ import unittest
 SCRIPT = Path(__file__).resolve().with_name('launch.py')
 
 
+NONE = 'None: nothing a user sees changes.'
+# docket-lqi.16, with fixture IDs. Go is inherited; the listed dependency is closed.
+CLAIM = dict(id='demo-1', pickup='building', status='in_progress', stale_claim=True)
+HOLD = dict(reason='waiting for launcher', waits_on='sk-etu', by='t1fx')
+PROPOSAL = 'a' * 64
+LINE = f'demo-1 demo-q-1 {PROPOSAL} Keep colour'
+IMAGE = f'https://github.com/test/demo/blob/{"b" * 40}/demo-1/badge/view.png?raw=true'
+QUESTION = dict(id='demo-q-1', ticket='demo-1', kind='design', status='answered',
+                answer={'pick': ['Keep colour']}, design_approved=True, proposal=PROPOSAL,
+                approved_option='Keep colour', options=['Keep colour'], evidence=[IMAGE],
+                design_options={'Keep colour': {'badge': [IMAGE]}})
+
+
 class LaunchTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -36,30 +49,78 @@ name = Path(sys.argv[0]).name
 args = sys.argv[1:]
 with open(os.environ['LOG'], 'a') as log:
     print(json.dumps([name, *args]), file=log)
-if name == 'docket' and args[:2] == ['doc', 'path']:
+if name == 'docket' and args == ['branch', '--json']:
+    if 'BRANCHES' not in os.environ:
+        print("error: unknown command 'branch'. Did you mean 'docket graph'?", file=sys.stderr)
+        sys.exit(2)
+    if os.getcwd() == os.getenv('OTHER'):
+        print('{"work_branch":"integration","default_branch":"main"}')
+    else:
+        print(os.environ['BRANCHES'])
+elif name == 'docket' and args == ['doc', 'show', 'loop', 'demo-1', '--json']:
+    if 'LOOP' not in os.environ:
+        print('error: unknown command show', file=sys.stderr)
+        sys.exit(2)
+    print(os.environ['LOOP'])
+elif name == 'docket' and args[:2] == ['doc', 'path']:
     kind, ticket = args[2:4]
     assert args[4:] == ([] if kind == 'loop' else ['--next'])
-    print(Path.cwd() / 'builds' / ticket / (kind + '.md'))
+    docs = Path.cwd() / 'builds' / ticket
+    suffix = '-r2' if '--next' in args and (docs/'report.md').exists() else ''
+    print(docs / (kind + os.getenv(kind.upper() + '_SUFFIX', suffix) + '.md'))
 elif name == 'hc' and args[0] == 'ls':
     rows = []
     if '--label' in args:
+        if os.getenv('LIVE') and 'ticket=demo-1' in args:
+            rows.extend(json.loads(os.environ['TERMINALS']))
         if args[args.index('--label') + 1] == os.getenv('LABEL'):
-            rows.append({'state':'live', 'name':'other'})
+            rows.append({'state':'live', 'name':'other', 'address':'t8'})
+    elif os.getenv('TERMINALS'):
+        rows = json.loads(os.environ['TERMINALS'])
     elif os.getenv('NAME'):
         rows.append({'state':'finished', 'name':os.environ['NAME']})
     print(json.dumps({'terminals':rows}))
+elif name == 'docket' and args[:2] == ['pull', 'verify-design']:
+    if 'VERIFY' not in os.environ:
+        print('error: unknown command verify-design', file=sys.stderr)
+        sys.exit(2)
+    print(os.environ['VERIFY'])
+    sys.exit(int(os.environ['VERIFY_EXIT']))
+elif name == 'docket' and args == ['question', 'show', 'demo-q-1', '--json']:
+    print(os.environ['QUESTION'])
+    sys.exit(int(os.getenv('QUESTION_EXIT', '0')))
+elif name == 'docket' and args == ['question', 'show', 'demo-q-2', '--json']:
+    print(os.environ['SECOND'])
+elif name == 'docket' and args[0] == 'show' and args[2:] == ['--json']:
+    labels = ['design'] if args[1] in os.getenv('MARKED', '').split() else []
+    print(json.dumps(dict(id=args[1], labels=labels, status='in_progress', parent='demo-epic',
+                          go=None, blocked_by=['demo-2'])))
 elif name == 'docket' and args == ['capacity', '--json']:
     print(os.getenv('CAPACITY', '{"running":0,"next":["demo-1"]}'))
 elif name == 'docket' and args == ['ready', '--go', '--json']:
     print(os.getenv('READY', '[{"id":"demo-1","pickup":"unclaimed"}]'))
+elif name == 'docket' and args == ['stalled', '--json']:
+    print(os.getenv('STALLED', '{"tickets":[],"skipped":[]}'))
 elif name == 'docket' and args[0] == 'hold':
     sys.exit(int(os.getenv('HOLD_ERROR','0')))
+elif name == 'hc' and args[0] == 'send':
+    if os.getenv('SEND_ERROR'):
+        sys.exit(9)
+    Path('sent').touch()
+elif name == 'hc' and args[0] == 'wait' and os.getenv('LIVE'):
+    Path('waited').touch()
 elif name == 'hc' and args[0] == 'run':
     print(json.dumps({'address':os.getenv('ADDRESS','t9')}))
 elif name == 'gh' and args[:2] == ['repo','view']:
     print('trunk')
-elif name == 'hc' and args == ['get','t9','--json']:
-    print(os.getenv('GET', '{"state":"live","status":{"state":"working"},"turn":0}'))
+elif name == 'hc' and args == ['get',os.getenv('ADDRESS','t9'),'--json']:
+    if os.getenv('LIVE'):
+        status = os.environ['LIVE']
+        if Path('sent').exists() and status == 'idle':
+            status = 'working'
+        print(json.dumps(dict(state='live', status=dict(state=status), turn=5 if Path('waited').exists() else 4)))
+    else:
+        print(os.getenv('GET', '{"state":"live","status":{"state":"working"},"turn":0}'))
 else:
     sys.exit(3)
 ''')
@@ -78,8 +139,9 @@ else:
     def prepare(self, *args, branch='feat/demo-1-launch', **kwargs):
         return self.cli('prepare', 'demo-1', '--name', 'demo-build', '--branch', branch, *args, **kwargs)
 
-    def fill(self):
-        self.brief.write_text(re.sub('<<FILL: .*?>>', 'done', self.brief.read_text()))
+    def fill(self, design=NONE):
+        text = self.brief.read_text().replace('<<FILL: Design>>', design)
+        self.brief.write_text(re.sub('<<FILL: .*?>>', 'done', text))
 
     def sections(self):
         return {name: f'  {name} \\1  \n### Detail\n- test  '
@@ -90,9 +152,272 @@ else:
         source.write_text('\n'.join(f'## {key}\n{value}' for key, value in sections.items()))
         return self.cli('fill', 'demo-1', '--from', source, code=code)
 
+    def park(self, *args, design=NONE):
+        self.prepare(*args)
+        self.fill(design)
+        self.cli('start', 'demo-1')
+        self.git('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                 'commit', '-qm', 'parked', '--allow-empty', cwd=self.tree)
+        (self.docs/'report.md').write_text('first report')
+        self.env.update(ADDRESS='t10', HC_TERMINAL_ID='t76', READY=json.dumps([CLAIM]),
+                        CAPACITY='{"running":0,"next":[],"remaining":1,"status":"available"}')
+
+    def live_build(self, status):
+        self.park()
+        row = dict(address='t9', name='demo-build', state='live', cwd=str(self.tree))
+        self.env.update(ADDRESS='t9', LIVE=status, TERMINALS=json.dumps([row]),
+                        READY='[{"id":"demo-1","pickup":"turn_ended"}]',
+                        STALLED='{"tickets":[{"id":"demo-1","accounted":{"kind":"turn_ended","terminal":"t9"}}]}',
+                        CAPACITY='{"running":1,"next":[],"remaining":0,"status":"limit reached"}')
+        self.log.write_text('')
+
+    def test_round_sends_brief_to_idle_build_once(self):
+        self.live_build('idle')
+        self.brief = Path(self.cli('round', 'demo-1'))
+        self.assertEqual(self.brief, self.docs/'brief-r2.md')
+        self.fill_from(dict(self.sections(), Design=NONE))
+        self.assertEqual(self.cli('start', 'demo-1'), 't9')
+        self.unchanged('start', 'already attempted')
+        self.assertEqual([c for c in self.calls if c[:2] in (['hc', 'send'], ['hc', 'run'])],
+                         [['hc', 'send', 't9', f'Read {self.brief} and do what it says.']])
+        loop = self.loop.read_text()
+        for line in ('Terminal: t9', 'Fix rounds: 1', f'Report: {self.docs}/report-r2.md',
+                     'Startup: state=live status=working turn=4'):
+            self.assertIn(f'- {line}\n', loop)
+
+    def test_round_refuses_mid_turn_at_prepare_and_start(self):
+        self.live_build('working')
+        self.unchanged('round', 'mid-turn')
+        self.env['LIVE'] = 'idle'
+        self.brief = Path(self.cli('round', 'demo-1'))
+        self.fill()
+        self.env['LIVE'] = 'working'
+        self.unchanged('start', 'mid-turn')
+        self.assertFalse(any(c[:2] == ['hc', 'send'] for c in self.calls))
+
+    def test_failed_send_retries_same_round_and_confirms_only_new_turn(self):
+        self.live_build('done')
+        self.brief = Path(self.cli('round', 'demo-1'))
+        self.fill()
+        self.env['SEND_ERROR'] = '1'
+        self.unchanged('start', 'send')
+        del self.env['SEND_ERROR']
+        self.assertEqual(self.cli('start', 'demo-1'), 't9')
+        self.assertIn('Startup: state=live status=done turn=5', self.loop.read_text())
+        self.assertEqual(self.loop.read_text().count('Fix rounds: 1'), 1)
+
+    def test_resume_parked_build(self):
+        self.park()
+        self.env['TERMINALS'] = '[{"address":"t9","name":"demo-build","state":"finished"}]'
+        # Every pi build leaves its harness log folder at the worktree root.
+        (self.tree/'.pi').mkdir()
+        (self.tree/'.pi/jev-lens.log').touch()
+        log = self.tree/'skills/dispatch/.pi/jev-lens.log'
+        log.parent.mkdir(parents=True)
+        log.touch()
+        (self.tree/'sub/.pi').mkdir(parents=True)
+        (self.tree/'sub/.pi/x.log').touch()
+        self.assertIn('already attempted', self.cli('start', 'demo-1', code=2))
+        self.brief = self.docs/'brief-r2.md'
+        self.assertEqual(self.cli('round', 'demo-1'), str(self.brief))
+        text = self.brief.read_text()
+        self.assertIn('hc send t76', text)
+        self.assertIn(f'## Read first\n- {self.docs}/report.md', text)
+        self.assertIn(str(self.docs/'report-r2.md'), text)
+        self.assertIn('## This round\n<<FILL: This round>>', text)
+        self.fill_from(dict(self.sections(), Design=NONE))
+        self.assertEqual(self.cli('start', 'demo-1'), 't10')
+        run = [c for c in self.calls if c[:2] == ['hc', 'run']][-1]
+        self.assertEqual(run[run.index('--cwd') + 1], str(self.tree))
+        self.assertIn(str(self.brief), run[-1])
+        loop = self.loop.read_text()
+        for line in ('Previous terminal: t9', 'Terminal: t10', 'Coordinator: t76', 'Fix rounds: 1',
+                     'Base SHA: ' + self.git('rev-parse', 'HEAD'),
+                     'Round HEAD: ' + self.git('rev-parse', 'HEAD', cwd=self.tree)):
+            self.assertIn('- ' + line + '\n', loop)
+        self.assertEqual(loop.count('- Design: '), 1)
+        self.assertEqual(loop.count('- Startup: '), 2)
+        (self.docs/'report-r2.md').write_text('second report')
+        self.env.update(BRIEF_SUFFIX='-r3', REPORT_SUFFIX='-r3', TERMINALS='[]')
+        third = Path(self.cli('round', 'demo-1'))
+        self.assertIn(str(self.docs/'report-r2.md'), third.read_text())
+        loop = self.loop.read_text()
+        self.assertEqual(re.findall('^- Previous terminal: (.*)$', loop, re.M), ['t9', 't10'])
+        self.assertIn('- Fix rounds: 2\n', loop)
+        self.assertNotIn('- Terminal:', loop)
+
+    def unchanged(self, event, reason):
+        before = self.loop.read_bytes()
+        self.assertIn(reason, self.cli(event, 'demo-1', code=2))
+        self.assertEqual(self.loop.read_bytes(), before)
+
+    def test_start_uses_docket_loop_state(self):
+        self.prepare()
+        self.env['LOOP'] = json.dumps(dict(ticket='demo-1', tickets=['demo-1'], state='launched', design=[]))
+        self.unchanged('start', 'already attempted')
+        self.env['LOOP'] = 'null'
+        self.unchanged('start', 'invalid docket doc show')
+
+    def test_round_requires_launched_build(self):
+        self.prepare()
+        self.unchanged('round', 'no launched terminal')
+
+    def test_round_checks_ownership_twice(self):
+        self.park('--also', 'demo-2')
+        for ticket in ('demo-1', 'demo-2'):
+            self.env['LABEL'] = 'ticket=' + ticket
+            self.unchanged('round', ticket)
+        del self.env['LABEL']
+        for state in ('live', 'stopped'):
+            self.env['TERMINALS'] = json.dumps([dict(address='t9', state=state, cwd='/other')])
+            self.unchanged('round', 't9')
+        self.env['TERMINALS'] = '[{"address":"t9","name":"demo-build","state":"finished"}]'
+        self.brief = Path(self.cli('round', 'demo-1'))
+        self.fill()
+        self.env['TERMINALS'] = '[{"address":"t9","state":"live","cwd":"/other"}]'
+        self.unchanged('start', 't9')
+
+    def test_round_flags_only_untracked_ticket_copies(self):
+        self.park()
+        ticket = self.tree/'tickets/demo-1.md'
+        ticket.parent.mkdir(exist_ok=True)
+        ticket.write_text('local work')
+        self.unchanged('round', '?? tickets/demo-1.md. Possible stray copy: the ticket lives in '
+                       'the main checkout; the coordinator may delete this copy only if the files match.')
+        self.assertEqual(ticket.read_text(), 'local work')
+        self.git('add', 'tickets/demo-1.md', cwd=self.tree)
+        self.assertNotIn('stray copy', self.cli('round', 'demo-1', code=2))
+
+    def test_round_requires_clean_recorded_tree(self):
+        self.park()
+        log = self.tree/'skills/dispatch/.pi/jev-lens.log'
+        log.parent.mkdir(parents=True)
+        log.touch()
+        runtime = self.tree/'sub/.pi'
+        runtime.parent.mkdir()
+        runtime.symlink_to(log.parent)
+        with self.subTest('symlink'):
+            self.unchanged('round', '?? sub/.pi')
+        runtime.unlink()
+        other = self.tree/'sub/x.log'
+        other.touch()
+        with self.subTest('ordinary file'):
+            self.unchanged('round', '?? sub/x.log')
+        other.unlink()
+        runtime.mkdir()
+        (runtime/'config').touch()
+        self.git('add', 'sub/.pi/config', cwd=self.tree)
+        self.git('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                 'commit', '-qm', 'track config', cwd=self.tree)
+        (runtime/'x.log').touch()
+        self.unchanged('round', '?? sub/.pi/x.log')
+        (runtime/'x.log').unlink()
+        log.unlink()
+        self.git('branch', '-m', 'wrong', cwd=self.tree)
+        self.unchanged('round', 'expected branch')
+        self.git('worktree', 'remove', self.tree)
+        self.unchanged('round', 'worktree')
+        self.assertFalse((self.docs/'brief-r2.md').exists())
+
+    def test_round_document_collision(self):
+        self.park()
+        self.env['REPORT_SUFFIX'] = '-r3'
+        self.unchanged('round', 'mismatch')
+        del self.env['REPORT_SUFFIX']
+        existing = self.docs/'brief-r2.md'
+        existing.write_text('mine')
+        self.unchanged('round', 'existing')
+        self.assertEqual(existing.read_text(), 'mine')
+
+    def test_round_rechecks_claim_and_capacity(self):
+        self.park()
+        self.brief = Path(self.cli('round', 'demo-1'))
+        self.fill()
+        for pickup in ('held', 'needs_design', 'turn_ended', 'build_error', 'build_blocked',
+                       'building', 'waiting_on_you', 'waiting_for_slot', 'in_review'):
+            self.env['READY'] = json.dumps([dict(id='demo-1', pickup=pickup)])
+            self.unchanged('start', 'demo-1')
+        self.env['READY'] = '[]'
+        self.unchanged('start', 'in_progress')
+        for stale in (False, 1, 'true'):
+            self.env['READY'] = json.dumps([dict(CLAIM, stale_claim=stale)])
+            self.unchanged('start', 'building')
+        self.env.update(READY=json.dumps([CLAIM]), LABEL='ticket=demo-1')
+        self.unchanged('start', 'demo-1')
+        del self.env['LABEL']
+        self.env['CAPACITY'] = '{"running":1,"remaining":0,"next":[]}'
+        self.unchanged('start', 'capacity')
+        self.env.update(READY='[{"id":"demo-1","pickup":"unclaimed"}]', CAPACITY='{"running":0,"next":["demo-1"]}')
+        self.assertEqual(self.cli('start', 'demo-1'), 't10')
+
+    def test_round_rejects_holds_and_accounted_work(self):
+        self.park()
+        self.brief = Path(self.cli('round', 'demo-1'))
+        self.fill()
+        self.env['READY'] = json.dumps([dict(CLAIM, hold=HOLD)])
+        self.unchanged('start', 'docket release demo-1')
+        self.env['READY'] = json.dumps([CLAIM])
+        for kind in ('in_review', 'held', 'asked', 'turn_ended'):
+            row = dict(id='demo-1', accounted=dict(kind=kind, reason=HOLD['reason']))
+            self.env['STALLED'] = json.dumps(dict(tickets=[row], skipped=[]))
+            self.unchanged('start', 'docket release demo-1' if kind == 'held' else kind)
+
+    def test_round_checks_current_pick_and_cannot_drop_it(self):
+        self.env.update(MARKED='demo-1', QUESTION=json.dumps(QUESTION))
+        self.park(design=LINE)
+        self.brief = Path(self.cli('round', 'demo-1'))
+        self.fill(LINE)
+        self.env['QUESTION'] = json.dumps(dict(QUESTION, design_approved=False))
+        self.unchanged('start', 'current approval')
+        self.env['MARKED'] = ''
+        self.brief.write_text(self.brief.read_text().replace(LINE, NONE))
+        self.unchanged('start', 'Design')
+
+    def test_round_can_gain_an_approved_pick(self):
+        self.park()
+        self.brief = Path(self.cli('round', 'demo-1'))
+        self.env.update(MARKED='demo-1', QUESTION=json.dumps(QUESTION))
+        self.fill(LINE)
+        self.cli('start', 'demo-1')
+        self.assertEqual(re.findall('^- Design: (.*)$', self.loop.read_text(), re.M), [LINE])
+        self.assertIn('- Design replaced: ' + NONE, self.loop.read_text())
+
+    def park_without_design_line(self):
+        # Builds launched before 2026-12-14 have no Design line in loop.md.
+        self.park()
+        self.loop.write_text(re.sub('^- Design: .*\n', '', self.loop.read_text(), flags=re.M))
+        self.assertNotIn('- Design', self.loop.read_text())
+        self.brief = Path(self.cli('round', 'demo-1'))
+
+    def test_round_for_record_without_design_line(self):
+        self.park_without_design_line()
+        self.fill()
+        self.assertEqual(self.cli('start', 'demo-1'), 't10')
+        self.assertEqual(re.findall('^- Design: (.*)$', self.loop.read_text(), re.M), [NONE])
+        self.assertNotIn('- Design replaced', self.loop.read_text())
+
+    def test_round_for_record_without_design_line_checks_pick(self):
+        self.park_without_design_line()
+        self.env['MARKED'] = 'demo-1'
+        self.env['QUESTION'] = json.dumps(dict(QUESTION, design_approved=False))
+        self.fill(LINE)
+        self.unchanged('start', 'Design')
+        self.env['QUESTION'] = json.dumps(QUESTION)
+        self.cli('start', 'demo-1')
+        self.assertEqual(re.findall('^- Design: (.*)$', self.loop.read_text(), re.M), [LINE])
+        self.assertIn('- Design replaced: no line recorded', self.loop.read_text())
+
+    def test_round_rechecks_head(self):
+        self.park()
+        self.brief = Path(self.cli('round', 'demo-1'))
+        self.fill()
+        self.git('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                 'commit', '-qm', 'changed', '--allow-empty', cwd=self.tree)
+        self.unchanged('start', 'HEAD changed')
+
     def test_fill_then_start(self):
         self.prepare()
-        sections = self.sections()
+        sections = dict(self.sections(), Design=NONE)
         expected = self.brief.read_text()
         for key, value in sections.items():
             expected = expected.replace(f'<<FILL: {key}>>', value)
@@ -126,7 +451,7 @@ else:
         self.assertIn(b'first\r\nsecond\n', self.brief.read_bytes())
 
     def test_fill_self(self):
-        self.prepare('--self')
+        self.prepare('--self', '--design', 'none')
         self.assertIn('coordinator', self.fill_from({}, code=2))
         self.assertFalse(self.brief.exists())
 
@@ -155,12 +480,168 @@ else:
         self.assertNotIn('Errno', error)
 
     def test_self_cannot_start(self):
-        self.assertEqual(self.prepare('--self'), str(self.tree))
+        self.assertEqual(self.prepare('--self', '--design', 'none'), str(self.tree))
+        self.assertIn('- Design: ' + NONE, self.loop.read_text())
         self.assertFalse(self.brief.exists())
         self.assertIn('- Author: coordinator\n', self.loop.read_text())
         self.assertNotIn('Terminal:', self.loop.read_text())
+        self.unchanged('round', 'coordinator')
         self.assertIn('coordinator', self.cli('start', 'demo-1', code=2))
         self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+    def test_design_round(self):
+        self.prepare()
+        self.env.update(MARKED='demo-1', READY=json.dumps([
+            dict(id='demo-1', pickup='needs_design', why='missing')]))
+        template = self.brief.read_text()
+        self.fill()
+        self.cli('start', 'demo-1', code=2)
+        self.brief.write_text(template)
+        self.fill('Design round: mockups only')
+        for remaining in (0, None, True):
+            self.env['CAPACITY'] = json.dumps(dict(running=1, next=[], status='available', remaining=remaining))
+            self.cli('start', 'demo-1', code=2)
+        self.env['CAPACITY'] = json.dumps(dict(running=0, next=[], status='available', remaining=1))
+        self.env['READY'] = self.env['READY'].replace('missing', 'pending')
+        self.cli('start', 'demo-1', code=2)
+        self.env['READY'] = self.env['READY'].replace('pending', 'missing')
+        self.assertNotIn('Launch:', self.loop.read_text())
+        self.assertEqual(self.cli('start', 'demo-1'), 't9')
+        self.assertIn('- Design: Design round: mockups only', self.loop.read_text())
+        self.unchanged('round', 'design round')
+
+    def test_round_requires_all_labels(self):
+        self.env['MARKED'] = 'demo-1'
+        self.prepare('--also', 'demo-2')
+        self.fill('Design round: mockups only')
+        self.assertIn('demo-2', self.cli('start', 'demo-1', code=2))
+        self.assertNotIn('Launch:', self.loop.read_text())
+
+    def test_self_round(self):
+        args = ('--self', '--design', 'round')
+        self.prepare(*args, code=2)
+        self.env['MARKED'] = 'demo-1'
+        self.prepare(*args)
+        self.assertIn('- Design: Design round: mockups only', self.loop.read_text())
+        self.assertIn('- Report:', self.loop.read_text())
+
+    def test_design_required(self):
+        self.prepare()
+        self.env['MARKED'] = 'demo-1'
+        for section in ('', '## Design\nNone', '## Design\nApproved: demo-q-1', '## Design\n' + NONE):
+            with self.subTest(section=section):
+                self.brief.write_text('## Goal\nwork\n' + section + '\n## Done when\ntested')
+                error = self.cli('start', 'demo-1', code=2)
+                self.assertIn('pictured option', error)
+                if 'Approved:' in section:
+                    self.assertIn('TICKET QUESTION PROPOSAL OPTION', error)
+        self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+    def test_design_approval(self):
+        self.prepare()
+        self.fill(LINE)
+        self.env['QUESTION'] = json.dumps(QUESTION)
+        self.refuse_start()  # unmarked
+        self.env['MARKED'] = 'demo-1'
+        self.env['QUESTION_EXIT'] = '1'
+        self.refuse_start()
+        del self.env['QUESTION_EXIT']
+        for change in (dict(id='other'), dict(ticket='demo-epic'), dict(kind='choice'),
+                       dict(status='open'), dict(answer='accept'), dict(answer={'pick': ['B']}),
+                       dict(answer={'pick': ['Keep colour', 'B']}), dict(design_approved=False),
+                       dict(design_approved=1), dict(proposal='b'*64), dict(approved_option='B'), None):
+            with self.subTest(change=change):
+                record = QUESTION.copy()
+                if change:
+                    record.update(change)
+                else:
+                    del record['design_approved']
+                self.env['QUESTION'] = json.dumps(record)
+                self.assertIn('pictured option', self.cli('start', 'demo-1', code=2))
+        self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+        self.env['QUESTION'] = json.dumps(QUESTION)
+        self.assertIn('t9', self.cli('start', 'demo-1'))
+        self.assertIn('- Design: ' + LINE, self.loop.read_text())
+
+    def test_verify_design(self):
+        args = ('--self', '--design', LINE)
+        gap = dict(subject='demo-1', item='option', reason='superseded')
+        self.env.update(MARKED='demo-1', VERIFY_EXIT='1',
+                        VERIFY=json.dumps(dict(version=1, complete=False, gaps=[gap])))
+        refusal = self.prepare(*args, code=2)
+        for value in gap.values():
+            self.assertIn(value, refusal)
+        self.env['VERIFY'] = json.dumps(dict(version=1, complete=True, gaps=[]))
+        for status in ('1', '2'):
+            self.env['VERIFY_EXIT'] = status
+            self.prepare(*args, code=2)
+        self.env['VERIFY_EXIT'] = '0'
+        self.prepare(*args)
+        self.assertIn(['docket', 'pull', 'verify-design', LINE, '--json'], self.calls)
+        self.assertNotIn(['docket', 'question', 'show', 'demo-q-1', '--json'], self.calls)
+
+    def test_named_design(self):
+        question = dict(QUESTION, design_options={'Keep colour': {'badge': {'after': IMAGE}}})
+        self.env.update(MARKED='demo-1', QUESTION=json.dumps(question))
+        self.prepare('--self', '--design', LINE)
+        self.assertIn('- Design: ' + LINE, self.loop.read_text())
+
+    def test_self_design(self):
+        self.assertIn('--design', self.prepare('--self', code=2))
+        self.env.update(MARKED='demo-1 demo-2', QUESTION=json.dumps(QUESTION),
+                        SECOND=json.dumps(QUESTION).replace('demo-1', 'demo-2').replace('demo-q-1', 'demo-q-2'))
+        args = ('--self', '--also', 'demo-2', '--design')
+        for value in ('none', 'demo-q-1', LINE):
+            self.assertIn('pictured option', self.prepare(*args, value, code=2))
+        self.assertFalse(self.tree.exists())
+        second = LINE.replace('demo-1', 'demo-2').replace('demo-q-1', 'demo-q-2')
+        self.prepare(*args, LINE, '--design', second)
+        for line in (LINE, second):
+            self.assertIn('- Design: ' + line, self.loop.read_text())
+
+    def test_design_recorded_for_a_running_build(self):
+        """A build launched as None whose ticket turns out visible takes the owner's pick."""
+        self.prepare()
+        self.fill()
+        self.cli('start', 'demo-1')
+        launched = self.loop.read_text()
+        self.assertIn('- Design: ' + NONE, launched)
+        self.env['QUESTION'] = json.dumps(QUESTION)
+        # Unlabelled ticket, then every way the pick can fail to be the owner's current one.
+        self.assertIn('must agree', self.cli('design', 'demo-1', '--design', LINE, code=2))
+        self.env['MARKED'] = 'demo-1'
+        for change in (dict(design_approved=False), dict(status='open'), dict(proposal='b' * 64),
+                       dict(answer={'pick': ['B']}), dict(kind='choice')):
+            with self.subTest(change=change):
+                self.env['QUESTION'] = json.dumps(dict(QUESTION, **change))
+                self.assertIn('pictured option', self.cli('design', 'demo-1', '--design', LINE, code=2))
+        self.env['QUESTION'] = json.dumps(QUESTION)
+        for value in ('none', 'round', NONE, 'Design round: mockups only', 'demo-q-1'):
+            with self.subTest(value=value):
+                self.cli('design', 'demo-1', '--design', value, code=2)
+        self.assertEqual(self.loop.read_text(), launched)
+
+        self.cli('design', 'demo-1', '--design', LINE)
+        text = self.loop.read_text()
+        self.assertEqual(re.findall(r'^- Design: *(.*)$', text, re.M), [LINE])
+        self.assertIn('- Design replaced: ' + NONE, text)
+        self.assertEqual(text.replace('- Design: ' + LINE + '\n', '').split('- Design replaced:')[0],
+                         launched.replace('- Design: ' + NONE + '\n', ''))
+        self.assertEqual(self.loop.stat().st_nlink, 1)
+        # Same pick again changes nothing.
+        self.cli('design', 'demo-1', '--design', LINE)
+        self.assertEqual(self.loop.read_text(), text)
+
+    def test_design_record_refuses_rounds_and_retired_builds(self):
+        self.env.update(MARKED='demo-1', QUESTION=json.dumps(QUESTION))
+        self.assertIn('no build', self.cli('design', 'demo-1', '--design', LINE, code=2))
+        self.prepare('--self', '--design', 'round')
+        before = self.loop.read_text()
+        self.assertIn('design round', self.cli('design', 'demo-1', '--design', LINE, code=2))
+        self.assertEqual(self.loop.read_text(), before)
+        self.git('worktree', 'remove', self.tree)
+        self.assertIn('retired', self.cli('design', 'demo-1', '--design', LINE, code=2))
+        self.assertEqual(self.loop.read_text(), before)
 
     def test_blank(self):
         self.prepare()
@@ -174,6 +655,31 @@ else:
         self.assertNotIn('Launch:', self.loop.read_text())
         self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
 
+    def test_stopped_pickup_points_to_existing_build_before_availability_check(self):
+        self.prepare()
+        self.fill()
+        self.env['LABEL'] = 'ticket=demo-1'
+        for kind in ('turn_ended', 'build_blocked', 'build_error'):
+            with self.subTest(kind=kind):
+                self.env['READY'] = json.dumps([{'id': 'demo-1', 'pickup': kind}])
+                self.env['STALLED'] = json.dumps({'tickets': [
+                    {'id': 'other', 'accounted': {'kind': kind, 'terminal': 't2'}},
+                    {'id': 'demo-1', 'accounted': {'kind': kind, 'terminal': 't7'}}]})
+                error = self.cli('start', 'demo-1', code=2)
+                self.assertIn('hc read t7', error)
+                self.assertIn('no second build', error)
+        self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+    def test_review_masks_terminal_use_ticket_label_or_explain_lookup(self):
+        self.prepare()
+        self.fill()
+        self.env['READY'] = '[{"id":"demo-1","pickup":"turn_ended"}]'
+        self.env['STALLED'] = '{"tickets":[{"id":"demo-1","accounted":{"kind":"in_review"}}]}'
+        self.assertIn('hc ls --label ticket=demo-1', self.cli('start', 'demo-1', code=2))
+        self.env['LABEL'] = 'ticket=demo-1'
+        self.assertIn('hc read t8', self.cli('start', 'demo-1', code=2))
+        self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
     def test_missing_pickup(self):
         self.prepare()
         self.fill()
@@ -181,19 +687,50 @@ else:
         self.refuse_start()
 
     def test_unretired_self_change(self):
-        self.prepare('--self')
+        self.prepare('--self', '--design', 'none')
         original = self.loop.read_bytes()
         self.cli('prepare', 'demo-1', '--name', 'second', '--branch', 'feat/second', code=2)
         self.assertEqual(self.loop.read_bytes(), original)
         self.assertFalse((self.root/'second').exists())
 
     def test_retirement_stopped_before_branch_removal(self):
-        self.prepare('--self')
+        self.prepare('--self', '--design', 'none')
         original = self.loop.read_bytes()
         self.git('worktree', 'remove', self.tree)
-        self.assertIn('inspect existing build', self.prepare('--self', branch='feat/second', code=2))
+        self.assertIn('inspect existing build', self.prepare('--self', '--design', 'none', branch='feat/second', code=2))
         self.assertEqual(self.loop.read_bytes(), original)
         self.assertFalse(self.tree.exists())
+
+    def test_parked_despite_free_slots(self):
+        self.prepare()
+        self.fill()
+        self.env['CAPACITY'] = '{"status":"parked","running":1,"remaining":2,"next":[]}'
+        error = self.cli('start', 'demo-1', code=2)
+        self.assertIn('demo-1: this project is parked; only the owner brings it back', error)
+        self.assertFalse(any(c[:2] in (['hc', 'run'], ['docket', 'hold']) for c in self.calls))
+
+    def test_build_limit_refusal(self):
+        self.prepare()
+        self.fill()
+        for status, remaining, advice in (
+                ('global limit unset', None, 'owner must set the build limit'),
+                ('limit reached', 0, 'wait for a running build to finish')):
+            self.env['CAPACITY'] = json.dumps({'status': status, 'running': 1,
+                                               'remaining': remaining, 'next': []})
+            for pickup in ('waiting_for_slot', 'unclaimed'):
+                with self.subTest(status=status, pickup=pickup):
+                    self.env['READY'] = json.dumps([{'id': 'demo-1', 'pickup': pickup}])
+                    error = self.cli('start', 'demo-1', code=2)
+                    self.assertIn(status, error)
+                    self.assertIn(advice, error)
+        self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+    def test_legacy_capacity_uses_next(self):
+        self.prepare()
+        self.fill()
+        self.env['CAPACITY'] = json.dumps({'status': 'no limit configured', 'running': 0,
+                                           'remaining': None, 'next': ['demo-1']})
+        self.assertIn('t9', self.cli('start', 'demo-1'))
 
     def test_no_capacity(self):
         self.prepare()
@@ -291,8 +828,34 @@ else:
         self.refuse_start()
         self.assertEqual((self.repo / 'unrelated').read_bytes(), original)
 
+    def test_work_branch(self):
+        remote = self.root/'origin.git'
+        self.git('init', '-q', '--bare', '-b', 'main', remote)
+        self.git('remote', 'add', 'origin', remote)
+        self.git('push', '-q', 'origin', 'main')
+        self.git('switch', '-qc', 'work')
+        self.git('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                 'commit', '-qm', 'integration', '--allow-empty')
+        self.git('push', '-q', 'origin', 'work')
+        self.git('switch', '-q', 'main')
+        self.env['BRANCHES'] = '{"work_branch":"work","default_branch":"main"}'
+        self.assertIn('work branch', self.prepare(branch='work', code=2))
+        self.assertIn('default', self.prepare(branch='main', code=2))
+        self.prepare()
+        target = self.git('rev-parse', 'origin/work')
+        self.assertEqual(self.git('rev-parse', 'HEAD', cwd=self.tree), target)
+        self.assertIn(f'- Base SHA: {target}', self.loop.read_text())
+
     def test_default_branch(self):
         self.assertIn('default', self.prepare(branch='main', code=2))
+
+    def test_other_repo_work_branch(self):
+        other = self.root/'other'
+        self.git('clone', '-q', self.repo, other)
+        self.git('worktree', 'add', '-qb', 'integration', self.tree, cwd=other)
+        self.env['BRANCHES'] = '{"work_branch":"main","default_branch":"main"}'
+        self.env['OTHER'] = str(other)
+        self.assertIn('work branch', self.prepare('--worktree', self.tree, branch='integration', code=2))
 
     def test_other_repo_default(self):
         self.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk')
@@ -333,6 +896,8 @@ else:
         self.assertEqual(self.prepare(), str(self.brief))
         self.assertEqual(self.git('branch', '--show-current', cwd=self.tree), 'feat/demo-1-launch')
         text = self.brief.read_text()
+        self.assertIn('## Design\n<<FILL: Design>>\n\n## Done when', text)
+        self.assertIn('beyond the Design section, stop', text)
         for item in ('hc send t75', 'hc kill', 'guard refuses', 'docket hold', '<<FILL: Goal>>',
                      str(self.repo), str(self.tree), str(self.docs / 'report.md'), self.git('rev-parse', 'HEAD')):
             self.assertIn(item, text)

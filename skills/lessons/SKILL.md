@@ -36,7 +36,7 @@ Harness-private memory is not a place for rules (vendor lock-in). If you encount
 5. **Rewrite, do not append.** If the new rule contradicts an existing rule (in a hook, the skill that applied or the repo’s `AGENTS.md`), rewrite the old rule to the current state. Do not add a dated note below it. When the check exists, the old prose becomes one pointer line ("Enforced by <file>") or is deleted.
 6. **Act.** Build the check now if it is in the current task's scope and in files you own. Show it fail on the planted mistake and pass on the normal input. Otherwise file it.
 7. **Record** a lesson ticket in the repo the check lands in:
-   `$TICKETS new "<mistake> -> <check>" --type chore --labels lesson --body "<the proposal block from step 3, plus the build state: built in <file> | filed>"`, then `$TICKETS check`.
+   `$TICKETS new "<mistake> -> <check>" --type chore --labels lesson --body "$proposal"`, then `$TICKETS check`. Include the step 3 block and build state (`built in <file>` or `filed`). On docket, follow `tickets` → Docket approval parts and put that block and state under `## How to check`.
 
 Done when the lesson ticket exists and you have told the user, in one line, the check (or `check rejected: <reason>`) and the ticket id. For approval of a check or prose exception in a docket repo, follow `dispatch` → **Owner asks**.
 

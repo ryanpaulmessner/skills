@@ -15,6 +15,7 @@ Skills marked * are user-invoked. When one is due and the user has not started i
 
 1. `tight-spec`*: goal, non-goals, acceptance checks, then a `design-pack` for a project: data, state and flow diagrams from the code, proposed state machines and stateful app flows checked with `statechart`*, mockups critiqued with `ux-critique`. Stop for user approval.
 2. `to-tickets`*: approved spec → tracker epic and vertical-slice tickets with blocking edges. Runs after the user says yes to its **Break into tickets** question.
+   If work changes what a user sees, follow `to-tickets`: label each affected ticket `design` and require the owner’s pick of a pictured option before building.
 3. Rundown: your understanding in a few lines. Stop for user pushback.
 4. `implement`*: work the repo's ticket frontier ticket by ticket. `tdd` at seams, `verify-before-claiming` before any done-claim, `code-review` per ticket.
 

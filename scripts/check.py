@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Gate for the house skill set: manifest coverage, names, collisions, source refs, always-on budget."""
-import fnmatch, glob, os, re, sys, tomllib
+import fnmatch, glob, os, re, sys
+
+# python -I (as the Stop hook runs these) leaves the script's folder off the import path.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import house_toml
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -90,7 +94,8 @@ def unmapped(catalog, source_name, dirs):
 
 def main():
     errors = []
-    catalog = tomllib.load(open(os.path.join(ROOT, "catalog.toml"), "rb"))
+    with open(os.path.join(ROOT, "catalog.toml"), "rb") as handle:
+        catalog = house_toml.load(handle)
     sources = catalog.get("sources", {})
     entries = catalog.get("skill", [])
     names = [e.get("name") for e in entries]

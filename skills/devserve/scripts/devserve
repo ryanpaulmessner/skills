@@ -17,9 +17,15 @@ import sys
 import tempfile
 import threading
 import time
-import tomllib
 from pathlib import Path
 from urllib.parse import quote
+
+# python -I (as the Stop hook runs these) leaves the script's folder off the import path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import house_toml
+except ImportError:
+    sys.exit('devserve: cannot import house_toml; restore the link to dispatch/scripts/house_toml.py')
 
 import devserve_tmux
 import devserve_data
@@ -48,7 +54,7 @@ def select_backend(platform=None):
 def load_config(path):
     try:
         with open(path, 'rb') as handle:
-            config = tomllib.load(handle)
+            config = house_toml.load(handle)
     except FileNotFoundError:
         return []  # a machine with no apps registered yet
     if set(config) != {'apps'} or not isinstance(config['apps'], list):
