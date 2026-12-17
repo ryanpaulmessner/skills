@@ -124,6 +124,8 @@ def prepare(args):
             raise ValueError(f'existing build documents in {loop.parent}; inspect before preparing')
     header, template = TEMPLATE.read_text().split('\n\n', 1)
     model = args.model or header.split(': ', 1)[1]
+    if os.environ.get('COORDINATOR_HARNESS') == 'codex':
+        model = model.removeprefix('openai-codex/')
     coordinator = os.environ['HC_TERMINAL_ID']
     if any('\n' in str(v) or '\r' in str(v) for v in (tree, repo, model, coordinator, *tickets)):
         raise ValueError('multiline loop field')
@@ -299,10 +301,15 @@ def start(ticket):
         if not isinstance(capacity['next'], list) or ticket not in capacity['next']:
             raise ValueError(f'{ticket} not in docket capacity next')
 
+        agent = ['pi', '--model', fields['Model']]
+        if os.environ.get('COORDINATOR_HARNESS') == 'codex':
+            # The report and ticket edits go to the main checkout, outside the worktree.
+            agent = [Path(__file__).resolve().with_name('codex-docket'), '--model', fields['Model'],
+                     '--add-dir', Path.cwd()]
         # Even a failed hc run can leave a live terminal. Never retry automatically.
         command = ['hc', 'run', '--bg', '--outlive-parent', '--json', '--name', name,
                    '--cwd', tree, '--label', f'ticket={ticket}', '--label', f'herdr.space={name}',
-                   '--', 'env', f'DEVSERVE_OWNER={name}', 'pi', '--model', fields['Model'],
+                   '--', 'env', f'DEVSERVE_OWNER={name}', *agent,
                    f'Read {brief} and do what it says.']
         note(record, 'Launch', 'attempted')
         deadline = time.monotonic() + 60

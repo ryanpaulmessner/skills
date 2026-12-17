@@ -3,7 +3,7 @@ Default model: openai-codex/gpt-6.3-astra
 # Brief: {tickets}
 
 ## Standing rules
-- You are a build session. Your coordinator is the Claude Code session in Herdr terminal {coordinator}. Read `hc --skill` before driving terminals.
+- You are a build session. Your coordinator is the session in Herdr terminal {coordinator}. Read `hc --skill` before driving terminals.
 - Work only in {worktree} on {branch}. One writer per worktree. Start no child agents unless this brief explicitly authorizes them.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.
 - Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout {repo} (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question`, `docket hold`, `docket release` or `docket go` on the real repo from a build. Use a scratch repo for probes.

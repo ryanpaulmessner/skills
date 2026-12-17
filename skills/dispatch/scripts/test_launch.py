@@ -144,6 +144,18 @@ else:
         self.assertIn('Terminal: t9', self.loop.read_text())
         self.assertIn('working', self.loop.read_text())
 
+    def test_codex_harness_starts_codex_build(self):
+        self.env['COORDINATOR_HARNESS'] = 'codex'
+        self.prepare()
+        self.assertIn('- Model: gpt-6.3-astra\n', self.loop.read_text())
+        self.fill()
+        self.assertIn('t9', self.cli('start', 'demo-1'))
+        run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        command = run[run.index('--') + 3:]
+        self.assertEqual(Path(command[0]).name, 'codex-docket')
+        self.assertEqual(command[1:], ['--model', 'gpt-6.3-astra', '--add-dir', str(self.repo),
+                                       f'Read {self.brief} and do what it says.'])
+
     def refuse_start(self):
         self.cli('start', 'demo-1', code=2)
         self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
