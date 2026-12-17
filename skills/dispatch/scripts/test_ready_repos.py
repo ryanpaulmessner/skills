@@ -13,7 +13,7 @@ class ReadyReposTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         self.dev = self.root / 'dev'
@@ -28,11 +28,19 @@ class ReadyReposTest(unittest.TestCase):
             (p / '.git').mkdir()
         if tracked:
             (p / 'tickets').mkdir()
+            (p / 'docket.toml').touch()
         return p
 
     def run_listing(self):
-        cli = self.bin / 'foreman'
-        cli.write_text(f'#!{sys.executable}\nimport pathlib,sys\nassert sys.argv[1:]==["ready","--json"]\nprint((pathlib.Path.cwd()/"ready.json").read_text())\n')
+        cli = self.bin / 'docket'
+        cli.write_text(f'#!{sys.executable}\n' + """
+import json, pathlib, sys
+if sys.argv[1:] == ['coordinator', '--json']:
+    print(json.dumps({str(pathlib.Path(__file__).parent.parent/'dev/parked'): {'source': 'parked'}}))
+else:
+    assert sys.argv[1:] == ['ready', '--json']
+    print((pathlib.Path.cwd()/'ready.json').read_text())
+""")
         cli.chmod(0o755)
         return subprocess.run([sys.executable, str(SCRIPT), str(self.dev)],
                               env={**os.environ, 'PATH': str(self.bin)}, capture_output=True, text=True)
@@ -51,19 +59,17 @@ class ReadyReposTest(unittest.TestCase):
         self.assertIn('owner approval before onboarding in the main checkout', rows[1]['guidance'])
         self.assertEqual(r.stderr, '')
 
-    def test_mixed_repos_select_their_own_cli(self):
-        legacy = self.repo('a-legacy')
-        (legacy / 'ready.json').write_text('[{"id":"legacy-1"}]')
+    def test_tickets_only_and_parked_are_never_queried(self):
+        legacy = self.repo('a-legacy', tracked=False)
+        (legacy / 'tickets').mkdir()
+        self.repo('parked')
         current = self.repo('b-current')
-        (current / 'docket.toml').write_text('prefix = "current"\n')
-        cli = self.bin / 'docket'
-        cli.write_text(f'#!{sys.executable}\nimport sys\nassert sys.argv[1:]==["ready","--json"]\n'
-                       'print(\'[{"id":"current-1"}]\')\n')
-        cli.chmod(0o755)
+        (current / 'ready.json').write_text('[{"id":"current-1"}]')
         result = self.run_listing()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([row['tickets'][0]['id'] for row in json.loads(result.stdout)],
-                         ['legacy-1', 'current-1'])
+        rows = json.loads(result.stdout)
+        self.assertEqual([row['tracker'] for row in rows], ['untracked', 'files'])
+        self.assertEqual(rows[1]['tickets'][0]['id'], 'current-1')
 
     def test_worktrees_and_dependency_trees_excluded(self):
         self.repo('linked', worktree=True)

@@ -2,6 +2,8 @@
 
 Check holds and ownership first. Apply **Owner asks** in `SKILL.md` even if the queue is empty. Go means work it: say how, never why it doesn't fit.
 
+For `docket ready --go` and `docket stalled` throughout dispatch, use `--scope <epic>` from your coordinator’s `hc get` labels. Without a scope, use `--scope repo` when an initiative coordinator is live in this checkout. Read plain `docket ready` and `docket capacity --json` without scope flags. Keep only scoped unclaimed IDs in the shared `next` order for regular launches. `go-state.py` and `launch.py` read the labels themselves.
+
 ## Holds and ownership
 
 - `stale_claim: true` in ready or `claimed, nothing running` in check: before launching, confirm nothing else owns the ticket (`hc ls --all --label ticket=<id>`, its `builds/<id>/` documents), then reset it yourself with `docket update <id> --status open` and a `docket note` saying why. Do not ask Ryan to approve or run that edit.

@@ -17,7 +17,7 @@ function playwright() {
 }
 
 function args(argv) {
-  const out = {files: [], limit: 15000, mermaid: process.env.MERMAID_JS || path.join(os.homedir(), 'dev/foreman/assets/vendor/mermaid.min.js'), browser: 'chromium'};
+  const out = {files: [], limit: 15000, mermaid: process.env.MERMAID_JS, browser: 'chromium'};
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--mermaid') out.mermaid = argv[++i];
     else if (argv[i] === '--limit') out.limit = Number(argv[++i]) * 1000;
@@ -25,6 +25,7 @@ function args(argv) {
     else out.files.push(argv[i]);
   }
   if (!out.files.length) { console.error('usage: check-mermaid <file.md>... [--mermaid <mermaid.min.js>] [--limit <seconds>] [--browser chromium|firefox]'); process.exit(2); }
+  if (!out.mermaid) throw Error('Supply --mermaid <mermaid.min.js> or set MERMAID_JS to the reader bundle.');
   return out;
 }
 
@@ -34,6 +35,7 @@ function blocks(text) {
     if (start < 0 && /^\s*```mermaid\s*$/.test(line)) start = i;
     else if (start >= 0 && /^\s*```\s*$/.test(line)) { out.push({line: start + 1, source: lines.slice(start + 1, i).join('\n')}); start = -1; }
   });
+  if (!out.mermaid) throw Error('Supply --mermaid <mermaid.min.js> or set MERMAID_JS to the reader bundle.');
   return out;
 }
 

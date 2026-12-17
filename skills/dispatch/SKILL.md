@@ -7,18 +7,24 @@ description: "Coordinator only: use for pi build sessions, build questions or re
 
 # Dispatch
 
-The coordinator is an agent session in Herdr; builds are interactive sessions in separate worktrees. With `COORDINATOR_HARNESS=codex` set, both are Codex: wherever these files say pi, read Codex, and use only models that `codex debug models` lists. Otherwise the coordinator is Claude Code and builds are pi. Read `hc --skill` before driving terminals, and the relevant command's `--help` for syntax. Use native `hc` status and messages, not output markers. Do not use a herdr-core template: the model is chosen per build and can change during it.
+Coordinators and builds run in Herdr with a separate worktree per build. With `COORDINATOR_HARNESS=codex`, use `coordinator-start-codex` and Codex builds. Select an exact slug from `codex debug models`. Otherwise use Claude Code or pi for coordination and pi for builds. Read `hc --skill` before driving terminals, and the relevant command's `--help` for syntax. Use native `hc` status and messages, not output markers. Do not use a herdr-core template: the model is chosen per build and can change during it.
 
 Use `tickets` → Ticket tool for `$TICKETS`. After owner approval follow `tickets` → Onboard a repo in the main checkout; only Ryan adds it. Dispatch never migrates repos or starts tracker services. Subagents require explicit user request.
 
-Set `D` to the absolute path of the `scripts` directory beside this file. For a Codex coordinator run `coordinator-start-codex` in place of `coordinator-start`. `coordinator-start [repo-path]` starts or focuses the repo's coordinator. For `coordinator-start --global`, follow `global.md` instead.
+Set `D` to the absolute path of the scripts directory beside this file. `coordinator-start [repo-path]` starts or focuses the repo's coordinator. Add `--pair` to start or reuse both roles and focus owner chat (`chat.md`). For `coordinator-start --global`, follow `global.md` instead.
 
-Never push a default branch. **Never file a question to merge or approve a PR**, including `--pull` or a URL as evidence. Only docket’s Approve authorizes the current PR head. Never merge without the pinned command printed by `closeout.py approved`.
+When the owner handles publication, stop at a local branch and PR draft. Never push or merge in those repos, even with a receipt or printed command. Never push a default branch. **Never file a question to merge or approve a PR**, including `--pull` or a URL as evidence. Only docket’s Approve authorizes the current PR head. Never merge without the pinned command printed by `closeout.py approved`.
 
-- Before discovery, preparing or launching a build (`[docket] ready: <ids>`), read `launch.md`.
+- Before discovery or launch (`[docket] ready: <ids>`), read `launch.md`. For a build, use `launch.py go <ticket> --name <build> --branch <branch> --model <model> --from <fills-file>` instead of separate prepare, fill and start commands. Use those steps for recovery only; inspect an attempted launch before retrying.
 - Before acting on `[<ticket> report] <path>`, close-out, PR approval or merge, read `closeout.md`.
 - Before model selection, switching, failure handling or a fix round, read `models.md`.
 - On coordinator restart or a build stopped without a report, read `recovery.md` before acting.
+
+## Small changes
+
+**Small**: one area, under about 100 changed lines outside tests, no change to how a shared script behaves for other repos. Batching: `tickets`.
+
+Name gates by path in every brief’s **Done when**; only the coordinator marks a brief `Small` there. After review, copy a small build’s report to `pr.md`, strip `## Review notes` and edit.
 
 ## Observe and steer
 
@@ -36,7 +42,7 @@ This is the coordinator's state machine. `closed` includes cleanup, not just a p
 | needs coordinator | Coordinator sends Ryan's answer | working | Confirm delivery, then wait for the next turn. |
 | working | Report message received and briefed report file exists | reported | Read the file; the message is only a prompt to read it. |
 | reported | Coordinator starts close-out | in review | Run the Close out checks. |
-| in review | Review returns findings | working | Send findings and a new round-specific report path; count the fix round. |
+| in review | Review returns findings | working | `launch.py round <ticket> --from <findings-file>` sends the next brief. Write `## This round` and only the fills that change; the rest carry over. Count the fix round. |
 | in review | Review passes and commit is authorized | closed | Complete publication/closure policy and cleanup in Close out. |
 | working, needs coordinator | Error, exit or usage limit | failed | Read the failure; apply fallback policy or ask Ryan. |
 | failed | Coordinator continues it with a model or fix | working | Confirm continuation; update the loop record. |
@@ -56,7 +62,7 @@ Raise **needs coordinator** to Ryan in the same turn per **Owner asks**; the app
 
 **Go queue (docket).** Each wake and before answering Ryan about ticket state, **read [go-queue.md](go-queue.md) before deciding what to do or say**, even for an open PR, a slot wait or an empty board. Docket prompts reads, never instructs or approves.
 
-1. Run `docket ready --go --json`, `docket check` and `python3 "$D/go-state.py"` in that repo. Exit 1 means unknown, not clear. Read `docket show <id> --json` for the ticket Ryan named.
+1. Run `python3 "$D/go-state.py"` each wake and at turn end (exit 1 means unknown). Handle `pending_instructions` first, even on an empty board: read instruction and outcome notes in `docket show <ticket> --json`, not the wake. Run `python3 "$D/instruct.py" stop <ticket> <id>` for stops; otherwise use `python3 "$D/instruct.py" outcome <ticket> <id> seen|acting|paused|done --evidence '…'` (acting before work, done after verification). Pause interrupted attempts; only after lookup use `seen` to requeue or `done` to confirm with `--evidence 'lookup …'`. After a stop, complete only an explicit resume before other work. Then run `docket ready --go --json`, `docket check` and `docket show <id> --json` for the ticket Ryan named.
 2. Check holds and ownership first: `stale_claim` (verify), `stale_holds` (resolve), `go_outside_queue` (hidden marks). Apply **Owner asks** even if empty.
 3. Check every pickup: `unclaimed` (Build), `building` (labels), `held` (Hold), `waiting_on_you` (existing ask), `in_review` (its PR is the ask), `waiting_for_slot` (Slots), `needs_design` by `why` (`missing`, `incomplete`, `not_approved`, `pending`).
 4. **Wake-ups:** `turn_ended`, `build_blocked`, `build_error` (stopped). Handle `unreported` (reports), `needs_attention` (terminal), `skipped` (PR check) and `finished_epics` (close-out) this turn. Never launch a second build.

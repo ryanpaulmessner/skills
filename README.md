@@ -15,7 +15,7 @@ Start with `flow` if you don't know which step comes next. For a bug, start with
 | Build one slice | `dispatch`, `implement`, `tdd` | The Claude Code coordinator gives a pi session a brief and its own worktree. The builder tests the change and reports back. |
 | Check the result | `verify-before-claiming`, `code-review` | The coordinator reruns the checks and compares the diff with the brief. |
 | Try it | `devserve`, `walkthrough` | For user-facing work, try the preview and review the recording before publication. |
-| Publish | `dispatch`, `pr` | The coordinator pushes the feature branch and opens a PR. Ryan approves that specific PR on docket's Pull requests screen before merge. |
+| Publish | `dispatch`, `pr` | Follow repo publication rules. In owner-managed forks, prepare the branch and PR draft locally for the owner to push and merge. |
 
 ## Find a skill
 
@@ -37,7 +37,6 @@ Each link opens the instructions. To see which steps you start yourself, look fo
 ### Coordinate and ship work
 
 - [tickets](skills/tickets/SKILL.md) Choose the repo's ticket tool and find document paths.
-- [foreman](skills/foreman/SKILL.md) Use the foreman tracker in repos that are not on docket yet.
 - [dispatch](skills/dispatch/SKILL.md) Launch and review pi builds in Herdr as the coordinator.
 - [using-git-worktrees](skills/using-git-worktrees/SKILL.md) Isolate a branch in its own working directory.
 - [implement](skills/implement/SKILL.md) Work through ready tickets one at a time.
@@ -112,6 +111,7 @@ Each link opens the instructions. To see which steps you start yourself, look fo
 ## Install the skills
 
 Clone this repo somewhere permanent. The links point to that checkout, so edits there affect both tools. You don't need the upstream repos to use the skills.
+To check the catalog on a new machine, run `python3 scripts/check.py` and use the `git clone` commands it prints to fetch missing upstream repos.
 
 From the repo root, preview the links with Python 3:
 
@@ -119,7 +119,7 @@ From the repo root, preview the links with Python 3:
 python scripts/link.py
 ```
 
-The script creates the target directories if needed. Claude Code reads `~/.claude/skills/` and pi reads `~/.agents/skills/`. Check the proposed actions before you add `--apply` to the same command. The script skips real directories but replaces same-name symlinks. It also removes broken links and stale links into this checkout.
+Add `--codex-docket` to include the dedicated Codex home. To move from an older checkout, add `--replace-from <old-checkout>` and review the proposed removals. Only `--apply` creates missing directories. Claude Code reads `~/.claude/skills/` and pi reads `~/.agents/skills/`. Check the proposed actions before you add `--apply` to the same command. The script skips real directories but replaces same-name symlinks. It removes stale links into this checkout or the explicitly replaced checkout and leaves unrelated broken links alone. Separately point Docket’s coordinator launcher at the permanent checkout’s `skills/dispatch/scripts/coordinator-start-codex` before retiring the old checkout.
 
 Start a fresh session and ask the agent to use `flow` to pick a skill for a task. The links install instructions, not the tools they call. For example, `dispatch` needs Herdr. The optional [house-guard extension](pi/house-guard/) runs Claude Code's Bash hooks in pi, stops pi's edit and write tools from changing the docket owner's records, and requires separate setup.
 

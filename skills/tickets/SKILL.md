@@ -12,8 +12,7 @@ description: Use for tickets, doc paths, docket questions, steps, go marks, capa
 Choose in the repo that owns the tickets or documents, not necessarily the code repo.
 
 - **`docket.toml` present:** set `TICKETS=docket`. Read `docket --skill` for ready work, owner questions (`docket question new` and `wait`), go marks and capacity before dispatch. For stages, see `docket stage --help`.
-- **Only `tickets/`:** use the fallback below until approved docket adoption.
-- **Neither:** untracked. Stop unless the owner approves onboarding.
+- **No `docket.toml`:** stop unless the owner approves onboarding. A tickets directory alone does not configure a repo.
 
 Across skills, `$TICKETS ready` lists unblocked work, not approval. Inspect warnings and run `$TICKETS check` after edits. The coordinator creates tickets in the main checkout and closes them after verification and any authorized commit. Builders report new work and send questions to the coordinator (`dispatch`), who raises them with the owner and waits for an answer.
 
@@ -35,6 +34,8 @@ Under `## Visual change` write **one word only**, without punctuation or explana
 - `Yes` for visible changes including interface copy. Include `design` in `--labels`.
 - `No` otherwise. Omit `design`.
 
+The coordinator may batch small chores in one area into one ticket and PR if the batch stays small (`dispatch` → Small changes). List each chore under `## Touches`.
+
 Describe visible changes under `## Touches`. Put supporting material under `## Details` after the answers, before Notes.
 
 `update` and `reopen` require the same parts. Before `docket update "$id" --body "$proposal"`, read `docket show "$id"`. Preserve Notes and existing labels: `--body` and `--labels` replace rather than append. On refusal fix every named gap together before retrying.
@@ -53,21 +54,16 @@ See `docket --skill` → Onboard a repo.
 
 If `docket question new`, `docket step create` or `docket hold` warns on stderr that the repo isn’t in Ryan’s config, the record won’t reach him. Request the repo as above or ask in chat.
 
-One ask, one record. An open pull request, question or step already counts as waiting on Ryan. Never add another or an owner hold. In the title and question, step or owner hold, say what to open, do and expect in plain words, without ticket shorthand.
+One ask, one record. In the main checkout, chat and coordinator use `ask.py` for questions and steps. For the step below, replace `docket step create` with `python3 ~/.agents/skills/dispatch/scripts/ask.py step <id>` and omit `--ticket <id>`. `reused` means an open pull request, question or step already counts. Never add another or an owner hold. In the title and question, step or owner hold, say what to open, do and expect in plain words, without ticket shorthand. Name the Herdr space and tab, never the terminal address.
 
-- Decision: `docket question new` with a recommendation and, for a choice, options.
-- Something only Ryan can try or run: from the asking Herdr terminal run `docket step create 'Run <command> and report <expected result>' --ticket <id> --copy '<command>' --then 'Resume <id>: <next action>'`. Use one line per field. Omit `--copy` if there's no command or path to copy.
+- Decision: `python3 ~/.agents/skills/dispatch/scripts/ask.py question app-1 --kind choice --title 'Backup schedule' --ask 'How often should backups run?' --option Daily --option Weekly --recommend Daily`. For yes/no use `--kind confirm` without options.
+- Inbox: for an answer to Ryan’s question or a finding to read later, file `docket message new --from <name> --ticket <id> [--asked '<his exact question>'] --title '<subject>' --body '<text>'`. Include `--asked` for answers. Link an existing message instead of copying it. Never use messages for decisions or required actions; nothing waits on them. Builds report to the coordinator instead.
+- Something only Ryan can try or run: from the asking Herdr terminal use `docket step create 'Run <command> and report <expected result>' --ticket <id> --then 'Resume <id>: <next action>'`. Use one line per field. With `--copy` or any `--run`, always add `--machine <name>` (for example `--machine work_mac`). For this machine, add `--copy '<command or path>'` when applicable. If `--machine` names another machine, Ryan has no shared clipboard. Instead, give each `--action` one `--run` he can type (at most 60 characters, no pipes or chains) and an `--expect`. Verify each command runs a script, task or make target already tracked in that checkout. If any is missing or unverified, withhold the whole step; ticket missing commands first and wait until they're available there. Keep paths from this machine out of notes and evidence. Ask for yes/no or a short typed `--report`.
 - PR approval: use the Pull requests screen (see Boundaries). If the repo isn’t listed, request the repo. Never file a merge question; docket refuses it.
 
 On `[docket step <id>] done` or `cannot do`, read `docket step show <id> --json`. If done, independently check the result where possible before resuming the ticket in `then`. If the check fails, stop. For `cannot_do`, read `reason` and replan.
 
 Use `docket hold <id> --reason '<text>'` for approved work waiting on a fact. For just a fact from Ryan with no open pull request, question or step, add `--waits-on owner`. He sees the reason as an action: write his instruction, not a note to yourself. Beside an existing ask, use only `--waits-on <question-id|step-id>`. For a ticket dependency add `--waits-on <ticket-id>`. A hold ends on release, a linked owner step’s outcome or settled closure, not merely a queue refresh.
-
-### Fallback: `tickets/` without `docket.toml`
-
-Set `TICKETS=foreman`. Use only offline ticket and document verbs (`foreman ready`, `show`, `ls`, `tree`, `new`, `update`, `note`, `dep`, `close`, `reopen`, `check`, `doc path`). Never run foreman service verbs or start its units. Ask the owner in chat.
-
-For legacy repos, check `~/.config/foreman/foreman.toml` or `foreman.local.toml` for merge policy. Generated machine docs live in `docs/machines/<name>.md`. `foreman adopt` is only for explicitly approved, one-way beads conversion in the main checkout, not docket onboarding.
 
 ## Documents
 
@@ -121,4 +117,4 @@ the file and the `$TICKETS doc path` command for its replacement.
 
 ## Boundaries
 
-- A coordinator may push a named feature branch (`git push -u origin <branch>:<branch>`, destination spelled out; create branches with `--no-track`) and open a PR; main and master are never pushed. Send Ryan the PR link and wait. Verify docket’s approval for the current head before merging (`dispatch`, [Close out](../dispatch/closeout.md) step 6). Chat and question answers never authorize a merge. Build sessions never push.
+- Follow repo rules first. Where the owner reserves pushes and merges, stop at a local branch and PR draft. In repos that allow it, a coordinator may push a named feature branch (`git push -u origin <branch>:<branch>`, destination spelled out; create branches with `--no-track`) and open a PR; main and master are never pushed. Send Ryan the PR link and wait. Verify docket’s approval for the current head before merging (`dispatch`, [Close out](../dispatch/closeout.md) step 6). Chat and question answers never authorize a merge. Build sessions never push.

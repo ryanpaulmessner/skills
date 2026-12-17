@@ -11,6 +11,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ask
+
 
 class Refused(ValueError):
     pass
@@ -89,11 +92,11 @@ def checkout_base(*, dry_run=False):
     return default, work, target
 
 
-FOLDERS = ('tickets', 'questions', 'steps', 'builds')
+FOLDERS = ('tickets', 'questions', 'steps', 'builds', 'docs/specs')
 
 
 def managed(path):
-    if len(path.parts) < 2 or path.parts[0] not in FOLDERS:
+    if not any(Path(folder) in path.parents for folder in FOLDERS):
         return False
     if path.parts[0] == 'builds':
         if path.parts[2:3] == ('evidence',):
@@ -103,16 +106,25 @@ def managed(path):
     return True
 
 
-def local_records(work_tip=None):
+def scrub(contents):
+    home = os.fsencode(Path.home())
+    return re.sub(re.escape(home) + rb'(?=/|$|[\s\x22\x27`])', b'~', contents)
+
+
+def published_copy(path, contents, incoming):
+    return contents == incoming or (managed(path) and scrub(contents) == incoming)
+
+
+def local_records(work_tip=None, *, folders=FOLDERS):
     # Only local edits are candidates. Diffing against work directly would
     # mistake records present only on work for local deletions.
-    tracked = git('diff', '--no-renames', '--name-only', '-z', 'HEAD', '--', *FOLDERS)
-    new = git('ls-files', '--others', '--exclude-standard', '-z', '--', *FOLDERS)
+    tracked = git('--no-optional-locks', 'diff', '--no-renames', '--name-only', '-z', 'HEAD', '--', *folders)
+    new = git('ls-files', '--others', '--exclude-standard', '-z', '--', *folders)
     files = {Path(os.fsdecode(raw)) for raw in (tracked + new).split(b'\0') if raw}
     files = {path for path in files if managed(path)}
     identical = set()
     if work_tip:
-        entries = git('ls-tree', '-rz', work_tip, '--', *FOLDERS)
+        entries = git('ls-tree', '-rz', work_tip, '--', *folders)
         blobs = {}
         for entry in entries.split(b'\0')[:-1]:
             meta, raw = entry.split(b'\t', 1)
@@ -128,9 +140,22 @@ def local_records(work_tip=None):
             mode, blob = blobs[path]
             if not mode.startswith(b'100'):
                 raise Refused(f'not a regular record on work branch: {path}')
-            if path.is_file() and incoming_copy(path, blob):
+            if (path.is_file() and bool(path.stat().st_mode & 0o100) == (mode == b'100755')
+                    and published_copy(path, path.read_bytes(), git('cat-file', 'blob', blob))):
                 identical.add(path)
     return sorted(files - identical), sorted(identical)
+
+
+def fresh_receipt(path, target):
+    # The live receipt postdates the documents commit it certifies.
+    if (len(path.parts) != 3 or path.parts[0] != 'builds' or path.name != 'gates.json'
+            or path.resolve() != Path.cwd()/path or not path.is_file()):
+        return False
+    try:
+        tip = json.loads(path.read_bytes())['tip']
+        return bool(re.fullmatch('[0-9a-f]{40}', tip)) and line('merge-base', tip, target) == tip
+    except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError):
+        return False
 
 
 def plan(target):
@@ -156,11 +181,12 @@ def plan(target):
             continue
         if not managed(path) or not path.is_file() or path.is_symlink() or not new.startswith(b'100'):
             raise Refused(f'local change blocks update: {path}')
-        same = path.read_bytes() == git('cat-file', 'blob', blob)
+        same = published_copy(path, path.read_bytes(), git('cat-file', 'blob', blob))
         records[path] = new + b' ' + blob + b'\t' + raw + b'\0'
-        messages.append(('dropped ' if same else 'kept ') + str(path))
+        if same or not fresh_receipt(path, target):
+            messages.append(('dropped ' if same else 'kept ') + str(path))
     for path in sorted(local.difference(records)):
-        if managed(path):
+        if managed(path) and not fresh_receipt(path, target):
             messages.append(f'kept {path}')
     return records, paths, messages
 
@@ -226,6 +252,11 @@ def main():
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
     os.chdir(args.repo)
+    with ask.git_lock():
+        sync_checkout(args)
+
+
+def sync_checkout(args):
     default, branch, target = checkout_base(dry_run=args.dry_run)
     if branch != default:
         # Dropping a copy normally means advancing the index underneath it.
@@ -287,8 +318,15 @@ def apply(records, paths, scratch, head, target):
         if line('rev-parse', 'HEAD') != target:
             raise Refused('HEAD does not match origin')
         for path in records:
-            if path.is_symlink() or path.read_bytes() != (scratch / path).read_bytes():
+            saved = (scratch / path).read_bytes()
+            if path.is_symlink() or path.read_bytes() != saved:
                 raise Refused(f'record changed: {path}')
+            incoming = git('cat-file', 'blob', paths[path])
+            if saved != incoming and published_copy(path, saved, incoming):
+                with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+                    replacement = Path(folder) / 'published'
+                    replacement.write_bytes(incoming)
+                    replacement.replace(path)
 
     effects = {
         'align_index': align_index,

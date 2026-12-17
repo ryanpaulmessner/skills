@@ -3,6 +3,7 @@
 
 import argparse
 from datetime import datetime
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,14 @@ REPO_PROMPT = (
     'handoff only if present. After orient, you have my approval to switch to the dispatch skill '
     'without waiting: read docket ready --go --json and go-state.py now, act on this repo’s '
     'go queue under dispatch rules, then report actions and blockers.'
+)
+
+CHAT_PROMPT = (
+    f'You are owner-chat. Follow {SCRIPTS.parent / "chat.md"} and run orient read-only. '
+    'Answer the owner from docket, pull requests and build documents. Record requests as tickets '
+    'and instruction notes; file questions from this conversation. Never launch, send to or '
+    'interrupt a build, hold, release, publish, merge, retire or close. For those requests, '
+    'save a note for the coordinator and say "recorded" only after verifying it.'
 )
 
 GLOBAL_PROMPT = (
@@ -55,6 +64,51 @@ def focus(address):
         time.sleep(0.1)
 
 
+def plain_shell(terminal):
+    if terminal['app'] is not None:
+        return False
+    address = terminal['terminal']
+    try:
+        row = json.loads(subprocess.check_output(
+            ['hc', 'get', address, '--json'], stderr=subprocess.PIPE, timeout=2))
+        labels = row['labels']
+        return (row['address'] == address and row['state'] == 'live'
+                and isinstance(labels, dict) and 'role' not in labels and 'ticket' not in labels)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return False  # An unverified neighbor could be another agent.
+
+
+def rename_tabs(space, pending):
+    # A newly started coordinator may not yet be visible even after chat has focus.
+    deadline = time.monotonic() + 2
+    try:
+        while pending:
+            layout = json.loads(subprocess.check_output(
+                ['herdr-app', 'ls'], stderr=subprocess.PIPE, timeout=2))
+            for group in layout['spaces']:
+                if group['id'] != space:
+                    continue
+                for tab in group['tabs']:
+                    terminals = tab['terminals']
+                    targets = pending.keys() & {t['terminal'] for t in terminals}
+                    if len(targets) != 1:
+                        for address in targets:
+                            pending.pop(address)
+                        continue
+                    address = targets.pop()
+                    name = pending.pop(address)
+                    if not tab.get('id') or tab.get('name') == name:
+                        continue
+                    if all(plain_shell(t) for t in terminals if t['terminal'] != address):
+                        subprocess.run(['herdr-app', 'do', 'tab.rename', '--id', tab['id'],
+                                        '--name', name], capture_output=True, timeout=2)
+            if not pending or time.monotonic() >= deadline:
+                return
+            time.sleep(0.1)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
+        return  # Naming is cosmetic; never fail a successful start or focus.
+
+
 def main_checkout(path):
     worktrees = subprocess.check_output(['git', '-C', path, 'worktree', 'list', '--porcelain', '-z'])
     first = os.fsdecode(worktrees).split('\0\0', 1)[0].split('\0')
@@ -63,7 +117,11 @@ def main_checkout(path):
     return Path(first[0].removeprefix('worktree ')).resolve(strict=True)
 
 
-def existing(repo, role, expected, headless):
+def matches_scope(labels, scope):
+    return 'scope' not in labels if scope is None else labels.get('scope') == scope
+
+
+def existing(repo, role, expected, headless, scope=None):
     history = ['--all'] if expected is None else []
     result = subprocess.check_output(['hc', 'ls', *history, '--label', f'role={role}', '--json'],
                                      stderr=subprocess.PIPE if expected is not None else None)
@@ -71,13 +129,12 @@ def existing(repo, role, expected, headless):
     if not isinstance(terminals, list):
         raise ValueError('invalid hc terminal list')
     finished = []
+    live = None
     for terminal in terminals:
-        if headless and '/' in terminal['address']:
-            continue  # Docket addresses this machine only.
+        if '/' in terminal['address']:
+            continue  # A checkout on another machine is a different repo.
         if expected is not None and terminal['address'] != expected:
             continue
-        if '/' in terminal['address']:
-            continue  # another machine's coordinator never covers this one
         if terminal['state'] == 'finished':
             if expected is not None:
                 continue
@@ -93,20 +150,56 @@ def existing(repo, role, expected, headless):
         if not cwd.is_absolute():
             raise ValueError('incomplete hc terminal record')
         if cwd.resolve() == repo:
-            return terminal['address'], []
-    return None, finished
+            if role == 'coordinator':
+                # Read labels only to sort by scope; the callers verify the terminal
+                # (pair_space, focus) with their own refusal messages.
+                row = json.loads(subprocess.check_output(['hc', 'get', terminal['address'], '--json']))
+                if not matches_scope(row.get('labels') or {}, scope):
+                    continue
+            if live:
+                raise ValueError(f"duplicate live {role} in {repo}: {live}, {terminal['address']}")
+            live = terminal['address']
+    return live, finished
 
 
-def verified_address(address, repo, role):
+def verified_terminal(address, repo, role, *, pinned=False):
     if not re.fullmatch(r't[a-zA-Z0-9]+', address):
         raise ValueError('invalid local terminal address')
     row = json.loads(subprocess.check_output(['hc', 'get', address, '--json']))
     cwd = Path(row.get('cwd') or '')
     if (row.get('address') != address or row.get('state') != 'live'
             or row.get('labels', {}).get('role') != role
-            or not cwd.is_absolute() or cwd.resolve() != repo):
+            or not cwd.is_absolute() or cwd.resolve() != repo
+            or (pinned and 'scope' in row['labels'])):
+        if pinned:
+            raise ValueError(f'{address} is not a live coordinator for {repo.name}')
         raise ValueError(f'cannot verify {address} as a live {role} in {repo}')
-    return address
+    return row
+
+
+def pair_space(address, repo, role, *, pinned=False):
+    labels = verified_terminal(address, repo, role, pinned=pinned)['labels']
+    space = labels.get('herdr.space')
+    if not space or 'ticket' in labels or 'scratch' in labels:
+        raise ValueError(f'cannot pair {address}: missing space or build/scratch labels')
+    return space
+
+
+# On --pair, verified live roles determine the ordered launches needed
+# to reach both-live. A failed launch stops the sequence; rerun to rediscover.
+PAIR_STARTS = {
+    (False, False): ('coordinator', 'owner-chat'),
+    (True, False): ('owner-chat',),
+    (False, True): ('coordinator',),
+    (True, True): (),
+}
+
+
+def pair_plan(spaces):
+    if len(set(spaces.values())) > 1:
+        raise ValueError('live chat and coordinator have different herdr.space labels')
+    state = ('coordinator' in spaces, 'owner-chat' in spaces)
+    return next(iter(spaces.values()), None), PAIR_STARTS[state]
 
 
 def launch_space(repo, layout):
@@ -149,60 +242,102 @@ def resume_id(repo, terminal):
     return session, ''
 
 
-def recovery(repo, name, finished, fresh, *, headless=False):
+def recovery(repo, name, role, finished, fresh, agent, *, headless=False, scope=None):
     # hc ls omits both finished_ms and labels. Never skip a newer normal exit.
-    records = (json.loads(subprocess.check_output(['hc', 'get', address, '--json']))
-               for address in finished)
+    records = []
+    for address in finished:
+        row = json.loads(subprocess.check_output(['hc', 'get', address, '--json']))
+        labels = row['labels']
+        if (row['address'] != address or row['state'] != 'finished'
+                or labels.get('role') != role or Path(row['cwd']).resolve() != repo
+                or 'ticket' in labels or 'scratch' in labels):
+            raise ValueError(f'cannot verify {address} as a finished {role} in {repo}')
+        if matches_scope(labels, scope):
+            records.append(row)
     last = max(records, key=lambda row: row['finished_ms'], default=None)
     if not last:
-        return None, None
+        return None, None, agent or 'claude'
     cause = {1: 'hang-up', 15: 'termination'}.get(last.get('signal'))
     if not cause and last['reason'] == 'killed':
         cause = {129: 'hang-up', 143: 'termination'}.get(last['exit_code'])
     if not cause:
-        return None, None
-    session, reason = (None, '--fresh') if fresh else resume_id(repo, last)
+        return None, None, agent or 'claude'
+    previous_agent = last['labels'].get('session-agent', 'claude')
+    if fresh or (agent and agent != previous_agent):
+        session, reason = None, '--fresh' if fresh else 'agent changed'
+    elif previous_agent == 'codex':
+        session, reason = None, 'Codex starts fresh'
+        agent = 'codex'
+    elif previous_agent == 'pi' and 'session' not in last['labels']:
+        session, reason = None, 'missing pi session label'
+    elif previous_agent in ('claude', 'pi'):
+        session, reason = resume_id(repo, last)
+        if session:
+            agent = previous_agent
+    else:
+        raise ValueError('unknown session agent')
     if headless:
-        return session, last['address']
+        return session, last['address'], agent or 'claude'
     when = datetime.fromtimestamp(last['finished_ms'] / 1000).astimezone().isoformat(timespec='seconds')
     suffix = f'; starting fresh ({reason})' if reason else ''
-    print(f"{name}: last coordinator {last['address']} ended by {cause} at {when}{suffix}")
-    return session, last['address']
+    kind = 'chat' if role == 'owner-chat' else 'coordinator'
+    print(f"{name}: last {kind} {last['address']} ended by {cause} at {when}{suffix}")
+    return session, last['address'], agent or 'claude'
 
 
-def start(repo, name, role, space, session):
-    if os.environ.get('COORDINATOR_HARNESS') == 'codex':
-        # Codex picks its own session ID, so a Codex coordinator always starts fresh.
+def start(repo, name, role, space, session, agent, model, headless, scope):
+    prompt = {
+        'global-coordinator': GLOBAL_RESUME_PROMPT if session else GLOBAL_PROMPT,
+        'coordinator': RESUME_PROMPT if session else REPO_PROMPT,
+        'owner-chat': CHAT_PROMPT,
+    }[role]
+    command = [str(SCRIPTS / 'codex-docket') if agent == 'codex' else agent]
+    if model:
+        command.extend(['--model', model])
+    if agent == 'codex':
         session = None
-        command = [str(SCRIPTS / 'codex-docket'), GLOBAL_PROMPT if role == 'global-coordinator' else REPO_PROMPT]
+    elif agent == 'pi':
+        # Pi opens the checkout's existing ID or creates it on first launch.
+        session = session or str(uuid4())
+        command.extend(['--session-id', session])
     elif session:
-        prompt = GLOBAL_RESUME_PROMPT if role == 'global-coordinator' else RESUME_PROMPT
-        command = ['claude', '--resume', session, prompt]
+        command.extend(['--resume', session])
     else:
-        prompt = GLOBAL_PROMPT if role == 'global-coordinator' else REPO_PROMPT
         # Probe the core's Claude, not the caller's PATH, before creating a terminal.
         session = str(uuid4())
         probe = subprocess.run(['hc', 'exec', '--', 'claude', '--session-id', session, '--help'],
                                capture_output=True, text=True)
         if not probe.returncode and re.search(r'(?m)^\s*--session-id\s', probe.stdout):
-            command = ['claude', '--session-id', session, prompt]
+            command.extend(['--session-id', session])
         else:
             session = None
-            command = ['claude', prompt]
     labels = ['--label', f'session={session}'] if session else []
+    if scope:
+        labels.extend(['--label', f'scope={scope}'])
+        prompt = (f'You coordinate only initiative {scope}. Leave merges to the repo coordinator. '
+                  + prompt.replace('ready --go --json', f'ready --go --scope {scope} --json'))
+    command.append(prompt)
+    if agent in ('pi', 'codex'):
+        labels.extend(['--label', f'session-agent={agent}'])
     result = subprocess.check_output([
         'hc', 'run', '--bg', '--outlive-parent', '--json', '--name', name,
         '--cwd', str(repo), '--label', f'role={role}',
         *(['--label', f'herdr.space={space}'] if space is not None else []),
-        *labels, '--', *command], stderr=subprocess.PIPE if space is None else None)
+        *labels, '--', *command], stderr=subprocess.PIPE if headless else None)
     return json.loads(result)['address']
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('repo', nargs='?')
+    parser.add_argument('--scope', metavar='EPIC', help='coordinate one top-level epic')
     parser.add_argument('--global', dest='global_role', action='store_true',
                         help='use the global coordinator instead of a repo')
+    parser.add_argument('--pair', action='store_true', help='ensure both repo roles and focus owner chat')
+    parser.add_argument('--agent', choices=('claude', 'pi', 'codex'), help='repo coordinator (fresh default: claude)')
+    parser.add_argument('--model', help='repo coordinator model')
+    parser.add_argument('--chat-agent', choices=('claude', 'pi', 'codex'), help='chat (fresh default: claude)')
+    parser.add_argument('--chat-model', help='chat model')
     parser.add_argument('--focus', action='store_true', help='also focus a newly started coordinator')
     parser.add_argument('--expect', metavar='ADDRESS',
                         help='with --focus, focus only this coordinator and never start one')
@@ -213,13 +348,25 @@ def main():
     parser.add_argument('--headless', action='store_true', help='use hc without the Herdr window')
     parser.add_argument('--json', action='store_true', help='return the verified headless address')
     args = parser.parse_args()
+    if args.scope is not None:
+        if args.pair or args.global_role:
+            parser.error('--scope cannot be used with --pair or --global')
+        if not re.fullmatch(r'[A-Za-z0-9.-]+', args.scope):
+            parser.error('invalid scope')
+    if not args.pair and (args.chat_agent or args.chat_model):
+        parser.error('chat options require --pair')
+    if args.global_role and (args.agent or args.model):
+        parser.error('agent options require a repo')
+    if args.pair and args.global_role:
+        parser.error('--pair cannot be used with --global')
     if args.headless != args.json:
         parser.error('--headless and --json must be used together')
-    if args.headless and (args.focus or args.expect is not None):
+    headless_pair = args.pair and args.headless and args.resume_from is None
+    if args.headless and (args.focus or (args.expect is not None and not headless_pair)):
         parser.error('--headless cannot be used with --focus or --expect')
     if args.resume_from is not None and not args.headless:
         parser.error('--resume-from requires --headless')
-    if args.expect is not None and not args.focus:
+    if args.expect is not None and not args.focus and not headless_pair:
         parser.error('--expect requires --focus')
     if args.global_role and args.repo is not None:
         parser.error('--global cannot be used with a repo')
@@ -228,26 +375,31 @@ def main():
     else:
         repo = main_checkout(args.repo if args.repo is not None else '.')
         name, role = repo.name, 'coordinator'
-    address, finished = existing(repo, role, args.expect, args.headless)
-    if args.headless:
-        if address is not None and args.resume_from is not None:
-            raise ValueError(f'cannot resume {args.resume_from}: {name} already running at {address}')
-        if address is None:
-            session, previous = recovery(repo, name, finished, args.fresh, headless=True)
-            if args.resume_from is not None and (previous != args.resume_from or not session):
-                raise ValueError(f'{args.resume_from} is not the resumable coordinator for {name}')
-            try:
-                address = start(repo, name, role, None, session)
-            except subprocess.CalledProcessError as exc:
-                # The default exception includes the entire coordinator prompt.
-                detail = ' '.join(exc.stderr.decode(errors='replace').splitlines())
-                raise ValueError(f'hc run failed: {detail or exc.returncode}') from exc
-        print(json.dumps({'address': verified_address(address, repo, role)}, separators=(',', ':')))
-        return
+        if args.scope:
+            epic = json.loads(subprocess.check_output(['docket', 'show', args.scope, '--json'], cwd=repo))
+            if epic['id'] != args.scope or epic['type'] != 'epic' or epic['parent'] is not None:
+                raise ValueError(f'{args.scope} is not a top-level epic')
+            name = f'{name}-{args.scope}'
+    if args.global_role or (args.expect is not None and not args.pair):
+        return ensure(args, repo, name, role)
+    # Serialize lookup through launch with single-role and headless callers too.
+    lock = os.open(repo, os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        ensure(args, repo, name, role)
+    finally:
+        os.close(lock)
 
-    if args.expect is not None:
-        if address is None:
-            raise ValueError(f'{args.expect} is not a live coordinator for {name}')
+
+def ensure(args, repo, name, role):
+    # Pairing must detect duplicates even when the caller pinned an address.
+    address, finished = existing(repo, role, None if args.pair else args.expect, args.headless, args.scope)
+    if address is not None and args.resume_from is not None:
+        raise ValueError(f'cannot resume {args.resume_from}: {name} already running at {address}')
+
+    if args.expect is not None and address != args.expect:
+        raise ValueError(f'{args.expect} is not a live coordinator for {name}')
+    if args.expect is not None and not args.pair:
         try:
             focus(address)
         except ValueError as exc:
@@ -255,27 +407,74 @@ def main():
         print(f'{name}: focused {address}')
         return
 
-    try:
-        layout = subprocess.check_output(['herdr-app', 'ls'], stderr=subprocess.PIPE)
-    except (OSError, subprocess.CalledProcessError):
-        layout = None
+    layout = None
+    if not args.headless:
+        try:
+            layout = subprocess.check_output(['herdr-app', 'ls'], stderr=subprocess.PIPE)
+        except (OSError, subprocess.CalledProcessError):
+            pass
 
-    reuse = address is not None
-    if reuse:
-        print(f'{name}: already running at {address}')
-    else:
-        fresh = args.fresh or os.environ.get('COORDINATOR_HARNESS') == 'codex'
-        session, previous = recovery(repo, name, finished, fresh)
-        space = name if args.global_role else launch_space(repo, layout)
-        address = start(repo, name, role, space, session)
-        action = f'resumed {previous}' if session else 'started'
-        print(f'{name}: {action} at {address}')
+    should_focus = args.pair or args.focus or address is not None
+    focus_role = 'owner-chat' if args.pair else role
+    names = {role: name, 'owner-chat': name + '-chat'}
+    live, history = {role: address}, {role: finished}
+    starts = () if address else (role,)
+    space = name if args.global_role and not args.headless else None
+    if args.pair:
+        live['owner-chat'], history['owner-chat'] = existing(repo, 'owner-chat', None, args.headless)
+        space, starts = pair_plan({
+            kind: pair_space(addr, repo, kind, pinned=args.headless and addr == args.expect)
+            for kind, addr in live.items() if addr})
+    for kind, addr in live.items():
+        if addr and not args.headless:
+            print(f'{names[kind]}: already running at {addr}')
+    if starts and not space and (args.pair or not args.headless):
+        space = launch_space(repo, layout)
+    for kind in starts:
+        agent, model = ((args.chat_agent, args.chat_model) if kind == 'owner-chat'
+                        else (args.agent, args.model))
+        if agent is None and os.environ.get('COORDINATOR_HARNESS') == 'codex':
+            agent = 'codex'
+        session, previous, agent = recovery(repo, names[kind], kind, history[kind], args.fresh,
+                                            agent, headless=args.headless, scope=args.scope)
+        if kind == role and args.resume_from is not None and (previous != args.resume_from or not session):
+            raise ValueError(f'{args.resume_from} is not the resumable coordinator for {name}')
+        try:
+            addr = start(repo, names[kind], kind, space, session, agent, model, args.headless, args.scope)
+        except subprocess.CalledProcessError as exc:
+            if not args.headless:
+                raise
+            # The default exception includes the entire prompt.
+            detail = ' '.join(exc.stderr.decode(errors='replace').splitlines())
+            raise ValueError(f'hc run failed: {detail or exc.returncode}') from exc
+        if args.pair and pair_space(addr, repo, kind) != space:
+            raise ValueError(f'{addr} started in the wrong space')
+        live[kind] = addr
+        if not args.headless:
+            action = f'resumed {previous}' if session else 'started'
+            print(f'{names[kind]}: {action} at {addr}')
+
+    if args.headless:
+        if args.pair:
+            reply = {'coordinator': {'address': live[role], 'role': role},
+                     'chat': {'address': live['owner-chat'], 'role': 'owner-chat'}}
+        else:
+            row = verified_terminal(live[role], repo, role)
+            if not matches_scope(row['labels'], args.scope):
+                raise ValueError(f"wrong scope for {live[role]}")
+            reply = {'address': live[role]}
+        print(json.dumps(reply, separators=(',', ':')))
+        return
 
     if layout is None:
         print('herdr-app unavailable; running in the background', file=sys.stderr)
         return
-    if reuse or args.focus:
-        focus(address)
+    if should_focus:
+        focus(live[focus_role])
+    if args.pair:
+        rename_tabs(space, {live[role]: 'coordinator', live['owner-chat']: 'chat'})
+    elif starts and not args.global_role:
+        rename_tabs(space, {live[role]: f'coordinator {args.scope}' if args.scope else 'coordinator'})
 
 
 if __name__ == '__main__':

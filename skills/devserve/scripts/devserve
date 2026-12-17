@@ -512,7 +512,7 @@ def resolve_app(apps, folder):
 
 
 def preview_owner():
-    return os.environ.get('DEVSERVE_OWNER') or os.environ.get('FOREMAN_SESSION') or getpass.getuser()
+    return os.environ.get('DEVSERVE_OWNER') or getpass.getuser()
 
 
 def up(apps, worktree):

@@ -17,6 +17,7 @@ Exit 0: work with no hidden marks.
 """
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+import fcntl
 import json
 from pathlib import Path
 import re
@@ -28,13 +29,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from docket_query import config_path, query
 import house_toml
 import loop_record
+import instruct
+from launch import coordinator_scope, owned_ids, scope_flags
 
 
 # Legacy docket: stalled returned only tickets and skipped notes.
 STOPPED = {'turn_ended', 'build_blocked', 'build_error'}
 # in_review: an open pull request with no build terminal; the pull request is the ask.
 PICKUPS = {'unclaimed', 'building', 'held', 'waiting_on_you', 'waiting_for_slot', 'needs_design', 'in_review',
-           *STOPPED}
+           'waiting_for_undo', *STOPPED}
 
 
 def read(command, cwd=None):
@@ -189,8 +192,24 @@ def stopped_builds(report):
     return attention, skipped, accounted
 
 
-def emit(work, outside, needs_design, attention, skipped, reports, stale, finished):
-    print(json.dumps({"go_outside_queue": outside, "board": "work" if work else "empty",
+def publishing(ticket):
+    # The lock survives as an empty file. Only contention means a live publish.
+    if not re.fullmatch(r'[a-zA-Z0-9][\w.-]*', ticket):
+        raise ValueError('invalid unreported ticket')
+    path = Path('.git') / f'dispatch-publish-{ticket}.lock'
+    if not path.is_file() or path.is_symlink():
+        return False
+    with path.open() as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+def emit(pending, work, outside, needs_design, attention, skipped, reports, stale, finished):
+    reports = [row for row in reports if not publishing(row['id'])]
+    print(json.dumps({"pending_instructions": pending, "go_outside_queue": outside, "board": "work" if work else "empty",
                       **({'needs_design': needs_design} if needs_design else {}),
                       "needs_attention": attention, **({'skipped': skipped} if skipped else {}),
                       "unreported": reports, "stale_holds": stale, "finished_epics": finished}, indent=2))
@@ -201,7 +220,13 @@ def emit(work, outside, needs_design, attention, skipped, reports, stale, finish
 
 def main():
     try:
-        report = query('stalled')
+        own, peers = coordinator_scope()
+        flags = scope_flags(own, peers)
+        pending = instruct.pending()
+        if flags and pending:
+            owned = owned_ids(own, peers, ticket_rows('ls'), (row['ticket'] for row in pending))
+            pending = [row for row in pending if row['ticket'] in owned]
+        report = query('stalled', *flags)
         if report is None:
             raise ValueError('docket stalled unavailable')
         keys = ('go_outside_queue', 'needs_design', 'needs_attention', 'skipped_builds',
@@ -213,13 +238,16 @@ def main():
                     not isinstance(report[k], list) or any(not isinstance(row, dict) or not row.get('id')
                                                           for row in report[k]) for k in keys):
                 raise ValueError('invalid docket stalled board')
-            return emit(report['board'] == 'work', *(report[key] for key in keys))
+            return emit(pending, report['board'] == 'work', *(report[key] for key in keys))
 
         # Legacy docket: reconstruct the board from the original stalled rows.
-        tickets = ticket_rows("ls")
+        all_tickets = tickets = ticket_rows("ls")
+        if flags:
+            owned = owned_ids(own, peers, tickets, (row['id'] for row in tickets))
+            tickets = [row for row in tickets if row['id'] in owned]
         queued = {}
         needs_design = []
-        for row in ticket_rows("ready", "--go"):
+        for row in ticket_rows("ready", "--go", *flags):
             key, pickup = row["id"], row["pickup"]
             if pickup not in PICKUPS:
                 raise ValueError(f"unknown pickup for {key}: {pickup}")
@@ -232,7 +260,7 @@ def main():
                     raise ValueError(f"unknown needs_design why for {key}: {why}")
                 needs_design.append({"id": key, "why": why})
         ready = {t["id"] for t in ticket_rows("ready")
-                 if t["status"] == "open" and t["type"] != "epic"}
+                 if (not flags or t["id"] in owned) and t["status"] == "open" and t["type"] != "epic"}
         # Queue membership includes approvals inherited from a parent epic.
         attention, skipped, accounted = stopped_builds(report)
         work = (bool(needs_design or attention or skipped) or "unclaimed" in queued.values()
@@ -244,7 +272,7 @@ def main():
             # docket ls exposes both legacy ticket marks and Git common-dir marks.
             if ticket.get("go") and ticket["id"] not in queued:
                 state = accounted.get(ticket["id"], {})
-                if ticket["status"] == "open" and state.get("kind") == "blocked_by":
+                if ticket["status"] == "open" and state.get("kind") in ("blocked_by", "waiting_for_undo"):
                     continue
                 entry = {"id": ticket["id"], "title": ticket["title"], "go": True,
                          "status": ticket["status"], "blocked_by": ticket["blocked_by"]}
@@ -270,14 +298,16 @@ def main():
                 if is_open and 'ticket' in row:
                     excluded.add(row['ticket'])
         in_review = {key for key, state in accounted.items() if state['kind'] == 'in_review'}
-        waiting, stale = hold_state(tickets, asks, in_review)
+        waiting, stale = hold_state(all_tickets, asks, in_review)
+        if flags:
+            stale = [row for row in stale if row['id'] in owned]
         reports = unreported(tickets, excluded | waiting)
         finished = finished_epics(tickets)
         work = work or bool(finished)
-    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
+        return emit(pending, work, outside, needs_design, attention, skipped, reports, stale, finished)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print(f"go-state: {error}", file=sys.stderr)
         return 1
-    return emit(work, outside, needs_design, attention, skipped, reports, stale, finished)
 
 
 if __name__ == "__main__":
