@@ -1,0 +1,15 @@
+{
+  "id": "sk-s-85b75f8e0ecba76c",
+  "repo": "sk",
+  "ticket": "sk-nda.18",
+  "instruction": "Click the coordinator control for GW2 in the docket window (or run the command); say whether the docket coordinator's terminal came to the front and it printed 'gw2: focused t1'.",
+  "then": "Close sk-nda.18, then the sk-nda epic with its README review and the records pull request",
+  "copy": "coordinator-start --focus --expect t1 ~/dev/games/gw2",
+  "evidence": [],
+  "result": "\n❯ You are the coordinator for this repo. Run the orient skill read-only, consulting a standing handoff only if present. After orient, you have my approval to switch to the dispatch skill without waiting: read docket ready --go --json and go-state.py now, act on this repo’s go queue under dispatch rules, then report actions and blockers.\n\n● Skill(orient)\nLoaded skill\n\n  Reading ready frontier, git branches and previews\n  ⎿  $ cd /home/rpmessner/dev/games/gw2; python3 ~/.claude/skills/dispatch/scripts/ready-repos.py ~/dev 2>&1 | head -80; echo --- git; git worktree list --porcelain; git for-each-ref --format='%(refname:short) %(upstream:short) %(upstream:track)' refs/heads; git status --short; echo --- devserve; devser…\n\n\n\n\n\n\n",
+  "asked_by": "t75",
+  "created": "2026-12-14T03:23:37.909755738Z",
+  "state": "done",
+  "reason": null,
+  "resolved": "2026-12-14T03:43:58.214990986Z"
+}

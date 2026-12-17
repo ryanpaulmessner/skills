@@ -1,4 +1,4 @@
-<!-- from: pstack:pstack/skills/principle-encode-lessons-in-structure/SKILL.md@ea32d95 (pre-#571 body, restored; pin 850d7f2 has the cut version). Edits: "brain note" -> `bd remember` (routing line) and "a note" (anti-pattern line). -->
+<!-- from: pstack:pstack/skills/principle-encode-lessons-in-structure/SKILL.md@ea32d95 (pre-#571 body, restored; pin 850d7f2 has the cut version). Edits: "brain note" -> ticket note (routing line) and "a note" (anti-pattern line). -->
 # Encode Lessons in Structure
 
 **When:** Apply when you catch yourself writing the same instruction a second time, or notice a recurring correction. Encode the rule as a lint, metadata flag, runtime check, or script instead of more text.
@@ -17,7 +17,7 @@ When you catch yourself writing the same instruction a second time:
 
 **Corollary:** If the fix is structural, only use the structural fix. The instruction is the symptom.
 
-When the human intervenes or tests fail, decide if it's a one-off or a pattern. Route it: one-off -> `bd remember`, recurring fix -> skill or lint rule, systemic issue -> principle. Close the loop: don't just record; apply now or create a concrete todo.
+When the human intervenes or tests fail, decide if it's a one-off or a pattern. Route it: one-off -> `$TICKETS note <id> "<lesson>"` (select `$TICKETS` per the `tickets` skill), recurring fix -> skill or lint rule, systemic issue -> principle. Close the loop: don't just record; apply now or create a concrete todo.
 
 **Anti-patterns:**
 - Acknowledging without recording ("I'll keep that in mind" does not persist)

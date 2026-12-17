@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 <!-- house: adapt; from: mattpocock:skills/productivity/handoff@49dd158 -->
 
-Write a handoff document summarising the current conversation so a fresh agent can continue the work. Save a coordinator's standing handoff using the `foreman` skill's Documents section; otherwise use `$(foreman doc path note update <slug>)`.
+Write a handoff document summarising the current conversation so a fresh agent can continue the work. Save a coordinator's standing handoff using the `tickets` skill's Documents section; otherwise use `$($TICKETS doc path note update <slug>)` with that skill’s ticket tool.
 
 Include a "suggested skills" section in the document, naming which skills the next agent should call the Skill tool for.
 

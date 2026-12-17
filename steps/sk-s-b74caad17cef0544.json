@@ -1,0 +1,15 @@
+{
+  "id": "sk-s-b74caad17cef0544",
+  "repo": "sk",
+  "ticket": "sk-nda.18",
+  "instruction": "In the docket window, click 'Coordinator: t1 (global)' for the docket repo (or run the command); say whether the docket coordinator's terminal came to the front and what the status line or command printed (expected: 'docket: focused t1').",
+  "then": "Close sk-nda.18, then the sk-nda epic with its README review and the records pull request",
+  "copy": "coordinator-start --focus --expect t1 ~/dev/utils/docket",
+  "evidence": [],
+  "result": "yes it focuses the running cooridnator whne I click the button on the docket tab",
+  "asked_by": "t75",
+  "created": "2026-12-14T15:30:36.693392852Z",
+  "state": "done",
+  "reason": null,
+  "resolved": "2026-12-14T15:32:30.979861471Z"
+}

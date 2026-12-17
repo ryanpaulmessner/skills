@@ -1,0 +1,5 @@
+prefix = "sk"
+
+[docs]
+allow = ["skills/**/*.md", "skills/**/*.html", "agents/*.md", "reports/*.md"]
+legacy = ["drafts", "research"]

@@ -1,0 +1,15 @@
+✔ player guards duplicate Next, retries failures, completes and revisits narration (0.531166ms)
+✔ record saves video and names a missing check step with a failing exit (11706.281417ms)
+✔ actions preserve CSS and fill text; reject unknown actions and external goto (0.89475ms)
+✔ only local HTTP preview bases are accepted (0.717625ms)
+✔ check CLI validates without loading Playwright (44.603083ms)
+✔ file contract rejects missing fields and empty steps (0.259042ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11738.203042
+exit=0

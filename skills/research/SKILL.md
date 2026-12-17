@@ -11,4 +11,4 @@ Its job:
 
 1. Investigate the question against **primary sources** (official docs, source code, specs, first-party APIs), not a secondary write-up of them. Follow every claim back to the source that owns it.
 2. Write the findings to a single Markdown file, citing each claim's source.
-3. Save ticket findings to `$(foreman doc path report <id> --next)`, or unticketed findings to `$(foreman doc path note research <slug>)`; see the `foreman` skill's Documents section. Give the agent the resolved absolute path.
+3. Select `$TICKETS` per the `tickets` skill. Save ticket findings to `$($TICKETS doc path report <id> --next)`, or unticketed findings to `$($TICKETS doc path note research <slug>)`. Give the agent the resolved absolute path.

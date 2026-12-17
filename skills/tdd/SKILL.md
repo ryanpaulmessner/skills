@@ -1,6 +1,6 @@
 ---
 name: tdd
-description: "Red-green-refactor in vertical slices at agreed seams, testing behaviour through public interfaces. Use when building a feature or fixing a bug test-first, when the user mentions TDD, red-green, or a regression test, or when implement reaches a ticket."
+description: Use for test-first features, fixes, regression tests, or red-green-refactor at agreed public seams.
 ---
 
 <!-- house: merge; from: mattpocock:skills/engineering/tdd/SKILL.md@49dd158, mattpocock:skills/engineering/tdd/tests.md@49dd158, mattpocock:skills/engineering/tdd/mocking.md@49dd158, superpowers:skills/test-driven-development/SKILL.md@bb92a77, superpowers:skills/test-driven-development/writing-good-tests.md@bb92a77, pstack:pstack/skills/tdd/SKILL.md@850d7f2, pstack:pstack/skills/principle-test-behavior-not-implementation/SKILL.md@850d7f2 (references/test-behavior-not-implementation.md) -->
@@ -21,7 +21,7 @@ A **seam** is the public boundary where behaviour is observed without reaching i
 
 ## 2. Does TDD fit?
 
-Default: yes, for new behaviour and bug fixes. Throwaway prototypes, generated code, and config are exempt. **No new test beats a bad test.** If you think TDD does not fit (the only test path needs broad harness setup, production-only state, a live client you cannot drive, or mocks of everything), do not decide that yourself: ask the user on a `foreman ask decision` card ("no seam: <why>", with the closest executable check you would use instead: script, probe, replay, screenshot). Use that check only after the user answers.
+Default: yes, for new behaviour and bug fixes. Throwaway prototypes, generated code, and config are exempt. **No new test beats a bad test.** If you think TDD does not fit (the only test path needs broad harness setup, production-only state, a live client you cannot drive, or mocks of everything), do not decide that yourself: ask the user in chat ("no seam: <why>", with the closest executable check you would use instead: script, probe, replay, screenshot). Use that check only after the user answers.
 
 ## 3. The loop: one vertical slice at a time
 
@@ -50,6 +50,7 @@ Reproduce the bug as the smallest failing test at the nearest existing seam firs
 - Assert the literal result a user sees. A test that would pass if every import returned `undefined` gets rewritten or deleted; weak assertion shapes and fixes: [references/test-behavior-not-implementation.md](references/test-behavior-not-implementation.md).
 - Reads like a spec: the name says what, not how. "and" in the name → split it.
 - Mock only at system boundaries (network, clock, randomness, hardware, sometimes fs/db), never your own modules. Never assert on the mock itself.
+- A feature with states is tested through its machine (house rule, principles skill's `state-machine-skeleton`): each transition through the pure step function, an event the table lacks is refused, each state has a way out, and one test over random event sequences. Browser: the same on the XState machine, without the DOM.
 - No test-only methods in production code; put them in test helpers.
 - Mutation check before finishing: wrong constant, wrong branch, missing side effect, default return, missing validation. Each realistic mutation should fail some test.
 
@@ -62,4 +63,4 @@ Reproduce the bug as the smallest failing test at the nearest existing seam firs
 Feed this to `verify-before-claiming`:
 - **RED**: command, the failing output, why that failure was expected.
 - **GREEN**: command and passing output; full-suite command and result.
-- If no failing-first evidence was possible: the `foreman ask decision` card id where the user agreed, and the executable check used instead.
+- If no failing-first evidence was possible: where the user agreed (quote their answer), and the executable check used instead.

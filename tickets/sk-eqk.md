@@ -2,17 +2,17 @@
 id: sk-eqk
 title: "analyze-sessions: run the weekly intervention report on a schedule"
 type: task
-status: open
-priority: 2
-parent: null
+status: closed
+priority: 3
+parent: sk-2f2
 blocked_by: []
 related: ["sk-81s.8"]
 supersedes: []
 discovered_from: null
 labels: []
 created: 2026-10-19
-closed: null
-close_reason: null
+closed: 2026-12-13
+close_reason: "Merged in pull request 28. Weekly upkeep asks once whether to run the intervention report and where to save it; no schedule (owner's choice, sk-q-b67890e4ba1e6554). The report itself was not run."
 ---
 
 ## Context
@@ -20,3 +20,6 @@ close_reason: null
 
 ## What to do
 Run `extract` plus the report weekly (report-only, like sk-81s.8), and remind Ryan when a report is ready. Never apply fixes automatically.
+
+## Notes
+- 2026-12-13 user: Owner (sk-q-b67890e4ba1e6554): on request: a step in the weekly skills upkeep asks whether to run it; the report goes where he says at run time. No schedule.

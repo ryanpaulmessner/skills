@@ -1,0 +1,9 @@
+[[apps]]
+name = "gw2"
+path = "~/dev/games/gw2"
+ports = [4130, 4139]
+start = ["mix", "phx.server"]
+env_file = "~/.local/share/devserve/pg.env"
+data = "fresh"
+migrate = ["mix", "ecto.migrate"]
+seed = ["mix", "run", "priv/repo/seeds.exs"]

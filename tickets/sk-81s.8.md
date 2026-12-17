@@ -2,16 +2,17 @@
 id: sk-81s.8
 title: "Optional: weekly scheduled report-only skills-sync agent"
 type: task
-status: open
+status: closed
 priority: 3
 parent: sk-81s
 blocked_by: ["sk-81s.6","sk-81s.7"]
 related: []
+supersedes: []
 discovered_from: null
 labels: []
 created: 2026-10-15
-closed: null
-close_reason: null
+closed: 2026-12-13
+close_reason: "Ryan chose user-triggered, report-only weekly upkeep on 2026-10-18; no scheduled agent (sk-q-252527b87a750eb5)"
 ---
 
 ## Notes

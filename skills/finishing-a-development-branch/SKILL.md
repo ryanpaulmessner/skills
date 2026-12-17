@@ -46,8 +46,7 @@ This determines which menu to show and how cleanup works:
 | `GIT_DIR != GIT_COMMON`, detached HEAD | Reduced 2 options (no merge) | Externally managed — leave in place |
 | Human-merge repo (any of the above) | Human-merge 2 options (no merge) | Worktree kept (PR or keep as-is) |
 
-**Human-merge repo:** the repo's entry in `~/.config/foreman/foreman.toml` (or
-`foreman.local.toml`) has `merge_policy = "human"`, or the file sets it at the top level
+**Human-merge repo:** the repo's config entry (see the `tickets` skill's fallback for legacy config paths) has `merge_policy = "human"`, or the file sets it at the top level
 and the entry does not override it. Every change reaches a shared branch through a GitHub
 PR that a person merges on GitHub; agents never merge, locally or on the forge. The base
 branch is the entry's `merge_base` (ReportSystem: `staging`), or for a stack the parent
@@ -138,21 +137,16 @@ git branch -d <feature-branch>
 
 ### Option 2: Push and Create PR
 
-The agent does not push. Report the exact commands for your human partner
-to run; run them yourself only if they explicitly asked you to push and
-open the PR. If a hook blocks the push, report the block and stop; never
-work around it.
+A coordinator pushes the named feature branch and opens the PR. A build session does
+not push: it reports the exact commands to its coordinator. main and master are never
+pushed. If a hook blocks the push, report the block and stop; never work around it.
 
 ```bash
-git push -u origin <feature-branch>
+# Spell out the destination: with push.default=tracking a bare branch name goes to its upstream.
+git push -u origin <feature-branch>:<feature-branch>
 # From a detached HEAD, name the new branch on the remote:
 # git push origin HEAD:refs/heads/<new-branch>
 ```
-
-In a foreman-managed repo, close-out goes through the board instead (the `foreman` skill's
-`ask push` and `ask open_pr`); report those requests rather than these commands. In a
-human-merge repo the PR is the end of the work: report its URL and that it waits for a
-person to merge it on GitHub.
 
 Then create the pull/merge request against <base-branch> with the forge's
 tooling — its CLI if one is available (e.g. `gh pr create --base
@@ -160,6 +154,11 @@ tooling — its CLI if one is available (e.g. `gh pr create --base
 forges print on push — following the repo's PR template and conventions
 if present (the `pr` skill writes the body). Report the commands, or the
 URL if you were asked to open it.
+
+After sharing the URL, wait for Ryan to approve that PR on docket’s Pull requests screen.
+Never file a merge question. Follow `dispatch` [Close out](../dispatch/closeout.md) step 6 before merging. In a
+human-merge repo the PR is the end of the work: report its URL and that it waits for a
+person to merge it on GitHub.
 
 Keep the worktree — your human partner iterates on PR feedback there.
 

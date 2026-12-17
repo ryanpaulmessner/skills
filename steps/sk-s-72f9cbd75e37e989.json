@@ -1,0 +1,15 @@
+{
+  "id": "sk-s-72f9cbd75e37e989",
+  "repo": "sk",
+  "ticket": "sk-s2q",
+  "instruction": "Start the GW2 (or We Go Next) coordinator again from a shell; say whether it printed 'resumed … at …', picked up its earlier conversation, and began by re-reading its queue on its own.",
+  "then": "Close sk-s2q on what the resumed coordinator did",
+  "copy": "coordinator-start --focus ~/dev/games/gw2",
+  "evidence": [],
+  "result": "recap: As gw2 coordinator I found no tickets or builds, so I filed gw2-bkp and opened pull request 3 with the approval records. Next: answer question gw2-q-80a0bf6d82ffaf9d on which Linear roadmap item to port first. (turn off recaps in /config)\n\n❯ Your terminal was closed. This session has resumed in a new terminal. Your address changed: read $HC_TERMINAL_ID. Before anything else, follow dispatch/recovery.md: re-read docket ready --go --json and go-state.py, find your builds, send each live build you own your new address, then continue.\n\n  Fetching and comparing untracked copies with merged main\n  ⎿  $ cd /home/rpmessner/dev/games/gw2; sed -n 1,40p ~/.claude/skills/dispatch/scripts/sync-main.py; git fetch origin 2>&1 | tail -2; git log --oneline main..origin/main; for f in questions/gw2-q-b8b33c58b887e845.md questions/gw2-q-c7df9991436349ac.md tickets/gw2-bkp.md; do git show origin/main:$f | cm…\n\n✽ Crystallizing… (18s · ↓ 1.5k tokens)\n---- this is from clicking the button, which I think launched that command",
+  "asked_by": "t75",
+  "created": "2026-12-14T04:32:13.776327185Z",
+  "state": "done",
+  "reason": null,
+  "resolved": "2026-12-14T04:33:33.179759912Z"
+}

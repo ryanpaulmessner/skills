@@ -4,13 +4,30 @@
 import argparse
 import json
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 
 
+def listing_diagnostic(stderr):
+    text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", stderr)
+    text = " ".join("".join(c if c.isprintable() else " " for c in text).split())
+    # Omit the remainder rather than guessing where a quoted credential ends.
+    text = re.sub(r"(?i)(?:password|passwd|token|secret|api[_-]?key|authorization|"
+                  r"devserve_meta|database_url)[\"']?\s*[:=].*|\bbearer\s+.*|\b\w+://.*",
+                  "[redacted]", text)
+    return text if len(text) <= 512 else text[:509] + "..."
+
+
 def previews():
-    result = subprocess.run(["devserve", "ls", "--json"], check=True,
-                            capture_output=True, text=True, timeout=30)
+    command = ["devserve", "ls", "--json"]
+    try:
+        result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=30)
+    except subprocess.CalledProcessError as error:
+        detail = listing_diagnostic(error.stderr or "")
+        message = f"{' '.join(command)} returned non-zero exit status {error.returncode}"
+        raise ValueError(f"{message}: {detail}" if detail else message) from error
     rows = json.loads(result.stdout)["previews"]
     if not isinstance(rows, list) or any(
         not isinstance(row, dict)
@@ -24,33 +41,29 @@ def previews():
     return rows
 
 
-def foreman(*args, cwd=None):
-    result = subprocess.run(["foreman", *args], cwd=cwd, check=True,
+def ticket_read(cli, *args, cwd):
+    result = subprocess.run([cli, *args], cwd=cwd, check=True,
                             capture_output=True, text=True, timeout=30)
     data = json.loads(result.stdout)
     if not isinstance(data, dict) or "warning" in data or "error" in data:
-        raise ValueError(f"foreman read failed: {result.stdout.strip()}")
+        raise ValueError(f"{cli} read failed: {result.stdout.strip()}")
     return data
 
 
 def stale_reason(ticket):
-    # doc path resolves the registered ticket prefix, not the preview's code repo.
-    report = Path(foreman("doc", "path", "report", ticket, "--json")["path"])
+    # Resolve the shared prefix registry outside any checkout: a local docket.toml
+    # rejects other repos' prefixes. Older hosts may only have foreman.
+    resolver = "docket" if shutil.which("docket") else "foreman"
+    report = Path(ticket_read(resolver, "doc", "path", "report", ticket, "--json", cwd="/")["path"])
     if not report.is_absolute() or report.parts[-3:] != ("builds", ticket, "report.md"):
         raise ValueError("invalid ticket report path")
     repo = report.parents[2]
-    local = foreman("show", ticket, "--json", cwd=repo)
-    if local.get("id") != ticket or "status" not in local:
+    cli = "docket" if (repo / "docket.toml").is_file() else "foreman"
+    local = ticket_read(cli, "show", ticket, "--json", cwd=repo)
+    if local.get("id") != ticket or local.get("status") not in ("open", "in_progress", "closed"):
         raise ValueError("invalid ticket status")
     if local["status"] == "closed":
         return "ticket closed"
-    overlay = foreman("show", ticket, "--overlay", "--json", cwd=repo)
-    if (overlay.get("id") != ticket or not isinstance(overlay.get("stage"), str)
-            or not overlay["stage"]):
-        raise ValueError("invalid board stage")
-    stage = overlay["stage"]
-    if stage in {"abandoned", "done", "pr_open", "merged"}:
-        return f"board {stage}"
     return None
 
 

@@ -1,0 +1,16 @@
+127.0.0.1 - - [13/Nov/2026 12:29:59] "GET /?light HTTP/1.1" 200 -
+127.0.0.1 - - [13/Nov/2026 12:29:59] code 404, message File not found
+127.0.0.1 - - [13/Nov/2026 12:29:59] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [13/Nov/2026 12:30:01] "GET /?dark HTTP/1.1" 200 -
+127.0.0.1 - - [13/Nov/2026 12:30:01] code 404, message File not found
+127.0.0.1 - - [13/Nov/2026 12:30:01] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [13/Nov/2026 12:30:25] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [13/Nov/2026 12:30:39] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [13/Nov/2026 12:33:29] "GET /?light HTTP/1.1" 200 -
+127.0.0.1 - - [13/Nov/2026 12:33:29] code 404, message File not found
+127.0.0.1 - - [13/Nov/2026 12:33:29] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [13/Nov/2026 12:33:30] "GET /?dark HTTP/1.1" 200 -
+127.0.0.1 - - [13/Nov/2026 12:33:30] code 404, message File not found
+127.0.0.1 - - [13/Nov/2026 12:33:30] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [13/Nov/2026 12:33:31] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [13/Nov/2026 12:33:49] "GET / HTTP/1.1" 200 -

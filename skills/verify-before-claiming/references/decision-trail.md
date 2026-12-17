@@ -23,4 +23,4 @@ A wrong row is superseded by a new row, never edited. Before handing back, walk 
 happened: every row maps to a real action, every evidence pointer resolves, and any pivot that shaped the work is
 logged.
 
-Durable follow-ups go in beads, not in the trail.
+Durable follow-ups go in tickets, not in the trail.

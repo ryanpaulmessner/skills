@@ -1,4 +1,2 @@
-#!/usr/bin/env sh
-# BEGIN FOREMAN CHECK
-foreman check || exit $?
-# END FOREMAN CHECK
+#!/bin/sh
+exec docket check

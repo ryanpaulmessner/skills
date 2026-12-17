@@ -2,7 +2,7 @@
 id: sk-5m8
 title: "dispatch: steer pi builds through a file mailbox (relay) instead of tmux send-keys"
 type: feature
-status: open
+status: closed
 priority: 2
 parent: null
 blocked_by: []
@@ -11,8 +11,8 @@ supersedes: []
 discovered_from: null
 labels: []
 created: 2026-10-19
-closed: null
-close_reason: null
+closed: 2026-12-13
+close_reason: "superseded by sk-fol: dispatch uses hc, not pi-window (accepted in question sk-q-252527b87a750eb5)"
 ---
 
 ## Problem

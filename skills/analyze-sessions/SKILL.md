@@ -36,6 +36,8 @@ To find what we said about a topic, run `extract`, then `grep '<topic>' -C 2`.
 
 ## Weekly intervention report
 
+Use the destination from Ryan’s weekly upkeep answer. If he requests the report directly without a destination, ask where to save it before running `extract`.
+
 1. Run `extract --since <7 days ago>`, then `stats` and `interventions -n 20`. Use `grep -C 2` on hits that are not clear.
 2. Read the hits. Group them by cause, not by wording. For example, "agent formatted the whole repo" and "drop the churn commit" have one cause.
 3. For each cause that occurs 2 or more times, propose one fix. Use the first type in this list that can fix the cause:
@@ -44,6 +46,6 @@ To find what we said about a topic, run `extract`, then `grep '<topic>' -C 2`.
    3. a prompt template or skill change,
    4. a rule in `AGENTS.md`.
    Give the file that would change.
-4. Write the report to `notes/interventions/<YYYY-MM-DD>.md` in the current workspace (ask if it has no `notes/`): counts, causes with 2 or 3 short quotes each, and the proposed fixes. Do not apply any fix.
+4. Write the report to the requested destination: counts, causes with 2 or 3 short quotes each, and the proposed fixes. When it’s ready, send Ryan the path. Do not apply any fix.
 
 Do not copy secrets into the report, even if the redaction missed them.

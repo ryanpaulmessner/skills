@@ -5,12 +5,11 @@ import unittest
 
 class TryItBriefTest(unittest.TestCase):
     def test_builder_receives_preview_and_walkthrough_handoff_slots(self):
-        skill = Path(__file__).parents[1] / "SKILL.md"
-        brief = skill.read_text().split("```markdown", 1)[1].split("```", 1)[0]
+        brief = (Path(__file__).parents[1] / "brief-template.md").read_text()
         browser = brief.split("## Browser checks", 1)[1].split("## Build loop", 1)[0]
         report = brief.split("## Report back", 1)[1]
-        for required in ["FOREMAN_SESSION=try-it-<ticket> devserve up",
-                         "builds/<ticket>/walkthrough.json", "seed", "walkthrough record",
+        for required in ["DEVSERVE_OWNER=try-it-{ticket} devserve up",
+                         "builds/{ticket}/walkthrough.json", "seed", "walkthrough record",
                          "Leave the preview running"]:
             self.assertIn(required, browser)
         for required in ["## Try it", "unit", "owner", "URL", "JSON path",

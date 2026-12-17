@@ -4,13 +4,13 @@ Hand artifacts over as files and ids. Everything pasted into a brief, and everyt
 
 ## Implementer brief
 
-Fill the brackets; send nothing else. Exact values (signatures, constants, test cases) live in the bead or spec, never restated here.
+Fill the brackets; send nothing else. Exact values (signatures, constants, test cases) live in the ticket or spec, never restated here.
 
 ```
-You are implementing bead [ID]: [title].
+You are implementing ticket [ID]: [title].
 
 Read first, in order:
-- `bd show [ID]`: your requirements and acceptance criteria. Use its exact values verbatim.
+- Select `$TICKETS` per the `tickets` skill. `$TICKETS show [ID]`: your requirements and acceptance criteria. Use its exact values verbatim.
 - [spec path, if any]: the authority the ticket argues from.
 - [repo AGENTS.md / CLAUDE.md]: the repo's standards.
 
@@ -50,7 +50,7 @@ If BLOCKED or NEEDS_CONTEXT, put the specifics in the reply itself.
 Resume the original implementer when the harness can message a live subagent; otherwise dispatch a fresh one with the same brief plus:
 
 ```
-Review of bead [ID] found these issues (verbatim):
+Review of ticket [ID] found these issues (verbatim):
 [Critical/Important findings, one per bullet, with file:line]
 
 Fix each one with a failing test first where it is behavioural. Re-run the covering tests and

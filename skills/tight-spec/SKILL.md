@@ -4,7 +4,7 @@ description: "Interview the user into a bounded, measurable spec before building
 disable-model-invocation: true
 ---
 
-<!-- house: merge; from: own:skills/tight-spec@pre-merge, mattpocock:skills/engineering/to-spec@49dd158, mattpocock:skills/productivity/grilling@49dd158, mattpocock:skills/engineering/grill-with-docs@49dd158, superpowers:skills/brainstorming@bb92a77, pstack:pstack/skills/sharpen@850d7f2, pstack:pstack/skills/figure-it-out@850d7f2; not taken (catalog drops): pstack interrogate, pstack how, mattpocock grill-me; house edit 2026-10-16: state table in Decisions; 2026-10-29 (sk-fip): state rules for statechart, UI states, IA prompt -->
+<!-- house: merge; from: own:skills/tight-spec@pre-merge, mattpocock:skills/engineering/to-spec@49dd158, mattpocock:skills/productivity/grilling@49dd158, mattpocock:skills/engineering/grill-with-docs@49dd158, superpowers:skills/brainstorming@bb92a77, pstack:pstack/skills/sharpen@850d7f2, pstack:pstack/skills/figure-it-out@850d7f2; not taken (catalog drops): pstack interrogate, pstack how, mattpocock grill-me; house edit 2026-10-16: state table in Decisions; 2026-10-29 (sk-fip): state rules for statechart, UI states, IA prompt; 2026-12-13 (sk-nda.2): docket interview rounds -->
 
 # Tight Spec
 
@@ -24,7 +24,7 @@ are fine; keeping a spike is a new request that comes back through this gate.
   project's vocabulary in every question and in the spec; respect existing ADRs.
 - If the request already holds everything that matters ("make the icon cornflower blue"), skip this skill:
   do it and say what you did.
-- If the conversation already settled the decisions, size it (step 2), send the project draft's start-spec event (step 3), then synthesize (step 4); confirm only what is genuinely open.
+- If the conversation already settled the decisions, size it (step 2), then synthesize (step 4); confirm only what is genuinely open.
 
 ## 2. Restate and size
 
@@ -38,18 +38,24 @@ words (the user can override):
 
 If it grows mid-interview, stop, say so, and step up a size.
 
-For a project only, use the `foreman` skill to create/reuse a draft epic (slug, configured project, spec path); choose the spec path from its Documents section and keep that identity for the handoff, even if the board is unavailable.
+For a project only, choose the spec path from the `tickets` skill's Documents section and keep that slug and path for the handoff.
 
 ## 3. Interview
-
-Use the `foreman` skill to send `epic spec` (`start_spec`) for the project draft as the interview starts; if skipping the interview, send it before synthesizing step 4.
 
 **Facts are your job; decisions are the user's.** Never ask the user something you can look up (code,
 config, docs, tool output). Explore yourself, or dispatch a read-only subagent for wide searches; ask
 the questions that don't depend on the answer while it runs.
 
-**One question at a time.** Each question gets a short title, the context needed to answer it, and your
-recommended answer, worded so "yes" accepts it:
+**In chat, ask one question at a time.** For `grilling`, keep its live rounds.
+
+**Docket rounds (both skills).** If the brief or owner routes questions to docket, or the owner is
+answering there instead of in chat, group all independent questions ready now into one round. Build
+sessions send the whole round to the coordinator, who files it. When filing, run
+`docket question new --kind text` once per round. In `--ask`, number the questions and give a
+recommendation for each. Wait for the owner's answers before asking anything that depends on them.
+
+Each question gets a short title, the context needed to answer it, and your recommended answer, worded
+so "yes" accepts it:
 
 ```
 **Q: <title>** — <question; options only if the user is stuck or the fork is real>
@@ -128,6 +134,8 @@ proposed machines checked with `statechart`, mockups critiqued with `ux-critique
 is required for a project spec; a part is skipped only by the skip tests in `design-pack`. Fold any gap the pack
 exposes back into the spec.
 
+For any visible change, even outside a project spec, prepare named options with `design-pack` images for every change. Spec approval is not design approval. Follow `to-tickets`: label each affected ticket `design`, ask on that ticket with `--kind design`, named options, `--design-options` JSON (option → change → optional shared `before` and required `after`) and one `--evidence` per distinct image URL in order. Use same-repo `pr-assets`: `https://github.com/OWNER/REPO/blob/FULL_COMMIT/TICKET/NAME/FILE.png?raw=true`. Only the owner picking a pictured option approves it. No separate Accept.
+
 ## 5. Gate and hand off
 
 Before asking for approval, you must be able to answer:
@@ -138,9 +146,9 @@ Before asking for approval, you must be able to answer:
 - What action would exceed the spec and require asking first?
 
 Present the spec with a short list of the calls you made, and for a project the design pack (one line per
-part on what changes; the board's draft epic page draws it). "Sounds good" to an idea is not approval of a
-spec you haven't shown. Once approved: for a project, post the **Break into tickets** card from the
-`to-tickets` skill's start gate (read `../to-tickets/SKILL.md`) and wait on it; on that answer, follow
+part on what changes). "Sounds good" to an idea is not approval of a
+spec you haven't shown. Once approved: for a project, ask the **Break into tickets** question from the
+`to-tickets` skill's start gate (read `../to-tickets/SKILL.md`) in chat; on a yes, follow
 that file. For a small change, proceed through the normal workflow.
 
-On project-spec approval, use the `foreman` skill to send `epic approve` (`approve_spec`) with the saved spec path and `--design <pack path>`; pass the draft slug, project, spec and pack paths to `to-tickets`.
+On project-spec approval, pass the slug, spec path and pack path to `to-tickets`.

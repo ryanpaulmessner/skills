@@ -1,10 +1,10 @@
 ---
 name: wayfinder
-description: Plan a huge chunk of work (more than one agent session can hold) as a shared map of decision tickets on your issue tracker, and resolve them one at a time until the way to the destination is clear.
+description: Use to plan multi-session work as decision tickets and resolve the route.
 disable-model-invocation: true
 ---
 
-<!-- house: adapt; from: mattpocock:skills/engineering/wayfinder@49dd158. Edits: per-repo tracker operations; research branches stay local (agents never push); "call the Skill tool with X" -> run the `X` skill; map invoked by ticket id. -->
+<!-- house: adapt; from: mattpocock:skills/engineering/wayfinder@49dd158. Edits: per-repo tracker operations; research branches stay local (agents never push); "call the Skill tool with X" -> run the `X` skill; map invoked by ticket id; with a board, grilling questions go out as decision cards (2026-12-07). -->
 
 A loose idea has arrived, too big for one agent session, and wrapped in fog: the way from here to the **destination** isn't visible yet. Wayfinding is about finding that way, not charging at the destination. This skill charts the way as a **shared map** on the repo's issue tracker, then works its **decision tickets** (questions whose resolution is a decision, not slices of a build to execute) one at a time until the route is clear.
 
@@ -24,27 +24,28 @@ The map is a single issue on this repo's issue tracker, labelled `wayfinder:map`
 
 The map is an **index**, not a store. It lists the decisions made and points at the tickets that hold their detail; a decision lives in exactly one place, its ticket, so the map never restates it, only gists it and links.
 
-Detect the tracker per repo: `tickets/` means files (even with `.beads/` present); otherwise beads.
-For document locations, use the `foreman` skill's Documents section; ticket research uses `foreman doc path report <id> --next`. With neither directory, ask for user-approved `foreman adopt`.
-Use the `foreman` skill for direct ticket commands, not the best-effort board sender. New tickets are
+Select `$TICKETS` per the `tickets` skill and use its Documents section for paths; ticket research uses `$TICKETS doc path report <id> --next`. Require `tickets/` before writing.
+New tickets are
 created by the coordinator in the main checkout; build sessions report proposals instead.
 
 ### Tracker operations
 
-| Operation | Files (`tickets/`) | Beads (`.beads/`, no `tickets/`) |
-| --- | --- | --- |
-| Load map / children | `foreman show <map> --json` / `foreman tree <map> --json` | `bd show <map>` / `bd list --parent <map>` |
-| Map | `foreman new "<effort>" --type epic --labels wayfinder:map --body "<map body>"` | `bd create "<effort>" -t epic -l wayfinder:map --body-file -` |
-| Ticket | `foreman new "<question>" --parent <map> --type decision --labels wayfinder:<type> --body "<question body>"` | `bd create "<question>" --parent <map> -t decision --no-inherit-labels -l wayfinder:<type> --body-file -` |
-| Blocking (second pass) | `foreman dep add <blocked> <blocker>` | `bd dep add <blocked> <blocker>` |
-| Frontier | `foreman ready --json \| jq --arg map "$MAP" '[.[] \| select(.parent == $map)]'` | `bd ready --parent <map> --unassigned` |
-| Claim | `foreman update <id> --status in_progress` | `bd update <id> --claim` |
-| Resolution | `foreman note <id> "<answer>"`, then `foreman close <id> --reason "<gist>"` | `bd comments add <id> "<answer>"`, then `bd close <id> --reason "<gist>"` |
-| Rewrite map | `foreman update <map> --body "<full updated body>"` | `bd update <map> --body-file -` |
+| Operation | Files (`tickets/`) |
+| --- | --- |
+| Load map / children | `$TICKETS show <map> --json` / `$TICKETS tree <map> --json` |
+| Map | `$TICKETS new "<effort>" --type epic --labels wayfinder:map --body "<map body>"` |
+| Ticket | `$TICKETS new "<question>" --parent <map> --type decision --labels wayfinder:<type> --body "<question body>"` |
+| Blocking (second pass) | `$TICKETS dep add <blocked> <blocker>` |
+| Frontier | `$TICKETS ready --json \| jq --arg map "$MAP" '[.[] \| select(.parent == $map)]'` |
+| Claim | `$TICKETS update <id> --status in_progress` |
+| Resolution | `$TICKETS note <id> "<answer>"`, then `$TICKETS close <id> --reason "<gist>"` |
+| Rewrite map | `$TICKETS update <map> --body "<full updated body>"` |
+
+On docket, follow `tickets` → Docket approval parts for every `--body`, including rewrites. Put the map or question under `## Details`, keeping `## Notes` last.
 
 On files, `--body` takes text, not a path. Read the current map before rewriting so existing Notes
-and decisions survive; inspect the result and run `foreman check` after writes. Files don't inherit
-labels; beads children need `--no-inherit-labels` to avoid inheriting `wayfinder:map`.
+and decisions survive; inspect the result and run `$TICKETS check` after writes. Files don't inherit
+labels; set the intended labels explicitly.
 For out-of-scope closure, use reason `out of scope: <why>` and update the map's Out of scope.
 
 ### The map body
@@ -88,12 +89,12 @@ Each ticket is a **child issue** of the map; the tracker's issue id is its ident
 Each ticket carries a `wayfinder:<type>` label, one of `research`, `prototype`, `grilling`, `task` (see [Ticket Types](#ticket-types)). `wayfinder:` labels are the only labels a map and its tickets carry, never a triage label like `ready-for-agent`: they are decisions, not implementation work.
 
 A session **claims** a ticket **first**, before any work: files set `in_progress` (no assignee field);
-beads assign it to the dev driving the map. Ready queries then skip it. Coordinate writers in the
+ready queries then skip it. Coordinate writers in the
 main checkout; a status write is not a cross-worktree lock.
 
 Blocking uses the tracker's **native** dependency relationship: essential because it renders the frontier _visually_ in the tracker's own UI, so the human sees what's takeable without opening the map. Only a tracker that lacks native blocking falls back to a body convention. A ticket is **unblocked** when every ticket blocking it is closed; the **frontier** is the open, unblocked, unclaimed children, the edge of the known.
 
-The answer isn't part of the question; it's recorded in Notes (files) or a comment (beads) on resolution (see [Work through the map](#work-through-the-map)). Assets created while resolving a ticket are linked from the issue, not pasted in.
+The answer isn't part of the question; it's recorded in Notes on resolution (see [Work through the map](#work-through-the-map)). Assets created while resolving a ticket are linked from the issue, not pasted in.
 
 ## Ticket Types
 
@@ -101,7 +102,7 @@ Every ticket is either **HITL** (human in the loop, worked _with_ a human who sp
 
 - **Research** (AFK): Reading documentation, third-party APIs, or local resources like knowledge bases to surface a fact a decision waits on. Resolved by a subagent that runs the `research` skill. Use when knowledge outside the current working directory is required.
 - **Prototype** (HITL): Raise the fidelity of the discussion by making a cheap, rough, concrete artifact to react to (an outline, a rough take, a stub, or UI/logic code) by running the `prototype` skill. Links the prototype as an asset. Use when "how should it look" or "how should it behave" is the key question. When the question is a data shape or a state model, a diagram drawn from the current code (the `design-pack` skill's rules: "Now" from code, "Proposed" with changes marked) is often the cheapest prototype. For a state model or a multi-step app flow whose rules are in question, a `statechart` model is the prototype: the user reacts to the chart and to each rule that breaks. For a screen, build the variants from the app's real CSS and markup and run `ux-critique` on them before the user reacts; record the chosen variant and its states (empty, loading, error, success, per `ui-patterns`) in the resolution.
-- **Grilling** (HITL): Conversation. The default case. Always run the `grilling` and `domain-modeling` skills.
+- **Grilling** (HITL): Conversation. The default case. Always run the `grilling` and `domain-modeling` skills. With a foreman board, each question of a round goes to the human as its own decision card on this ticket (the `foreman` skill's **Interview questions** rule), not as a list in the session; the round's format in `grilling` is for a session with no board.
 - **Task** (HITL or AFK): Manual work that must happen before a _decision_ can be made: nothing to decide, prototype, or research, but the discussion is blocked until it's done. Signing up for a service so its API can be judged, provisioning access, moving data so its shape can be seen. This is the one type that _does_ rather than decides, and it earns its place by unblocking a decision, not by delivering the destination. The agent drives it alone where it can (AFK); otherwise it hands the human a precise checklist (HITL). Resolved when the work is done; the answer records what was done and any resulting facts (credentials location, new URLs, row counts) later tickets depend on.
 
 ## Fog of war
@@ -133,7 +134,7 @@ Two modes. Either way, **never resolve more than one ticket per session**, with 
 
 User invokes with a loose idea.
 
-1. **Name the destination.** Run the `grilling` and `domain-modeling` skills to pin down what this map is finding its way to: the spec, decision, or change. The destination fixes the scope, so it's settled first.
+1. **Name the destination.** Run the `grilling` and `domain-modeling` skills (questions as board cards, see Grilling under [Ticket Types](#ticket-types)) to pin down what this map is finding its way to: the spec, decision, or change. The destination fixes the scope, so it's settled first.
 2. **Map the frontier.** Grill again, **breadth-first** this time: fan out across the whole space rather than deep on any one thread, surfacing the open decisions and the first steps takeable now. **If this surfaces no fog** (the way to the destination is already clear, the whole journey small enough for one session), you don't need a map. Stop and ask the user how they'd like to proceed.
 3. **Create the map** (label `wayfinder:map`): Destination and Notes filled in, Decisions-so-far empty, the fog sketched into **Not yet specified**.
 4. **Create the tickets you can specify now** as child issues of the map, then wire blocking edges in a **second pass** (issues need ids before they can reference each other). Write cross-references in that pass too, with real ids: a placeholder `#<n>` auto-links to an unrelated issue. Wiring sorts them into the frontier and the blocked; everything you can't yet specify stays in the fog: the **Not yet specified** section.

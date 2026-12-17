@@ -11,7 +11,7 @@ Research for the AGENTS.md rule "complex state → state machine skeleton". Chec
 | **Elixir / Phoenix / LiveView** | **Roll our own pure transition table** (`transition/3` returns effects as data). Use OTP **`:gen_statem` directly** as the process runtime when a long-lived process needs state timeouts, postpone or enter calls. Use GenServer, LiveView or Ecto adapters otherwise. | gen_statem is in OTP and maintained with it, and it already returns actions as data. Its weakness is that transitions are spread across function clauses, so no single place shows the whole machine. A pure table fixes that and needs no process. Every Hex library considered is stale, tied to Ecto, tied to Ash, or forces a GenServer model (details below). |
 | **Lua 5.1 (WoW addons)** | **Roll our own table-driven machine**: a rows table plus a pure `Step` function, with effects returned as a list. Validate it in a busted spec and at load time in dev. | It matches the addon AGENTS.md rules: plain data tables, module-scope pure functions, `Resolve.lua`-style pure decisions tested offline with busted. `lua-state-machine` builds callback names from strings (`onenter<state>`), adds per-instance methods and has an ASYNC protocol. Those choices cut against the house style and make the code hard to grep. |
 | **C11 / Zig (form-engine)** | **Roll our own dense table**: `enum State`, `enum Event`, and `static const Cell table[STATE_COUNT][EVENT_COUNT]` holding a target, a guard id and effect ids. A pure `fsm_step()` writes effects into a fixed-capacity buffer the caller owns. Exhaustiveness is checked by `_Static_assert`, a matrix test and `-Wswitch-enum`. If the module is written in Zig, the same shape uses `std.EnumArray` plus a comptime validator. | It is sans-IO, deterministic and statically allocated, and stays inside the C ABI, which fits TigerStyle ("centralize control flow… keep leaf functions pure"). QP/C is a GPL/commercial active-object RTOS framework, far more than this needs. zigfsm is solid but Zig-only and has no guards or effects as data. SMC targets OO State patterns. |
-| **TypeScript** | **No pick needed now.** The only TS in `~/dev/utils` is in third-party clones (`sandcastle`, `gascity`, `cursor-plugins`). If an owned TS app appears, use **XState v5** (5.33.2, active). | It is the only TS option with statecharts, actors, a visual editor and model-based testing. Zag (1.46.0) is for UI components, and robot3 (1.4.0) is a tiny functional FSM. |
+| **Browser JavaScript / TypeScript** | **XState v6, newest beta** (changed 2026-12-07; the pick and the version rule are in `state-machine-skeleton.md`). The research below was done before ReportSystem had owned browser code and names v5. | It is the only option with statecharts, actors, a visual editor and model-based testing. Zag is for UI components, and robot3 is a tiny functional FSM. |
 
 **Statechart features (short version):** use flat machines plus guards, entry/exit effects and state timeouts. Write hierarchy only as `from: [a, b]` group rows. Get parallelism by running separate small machines side by side. Avoid history states and deep nesting.
 
@@ -65,11 +65,11 @@ Research for the AGENTS.md rule "complex state → state machine skeleton". Chec
 | Quantum Leaps QP/C + QM | qpc pushed 2026-10-13 | active | Skip. A full active-object RTOS framework, dual GPL/commercial. Its fastest QMsm strategy "requires the use of the QM Model-Based Design tool" and is not hand-maintainable. Too much for one sans-IO core. |
 | SMC (State Machine Compiler, Rapp) | old, SourceForge | dormant | Skip. Generates OO State-pattern classes. Java toolchain. |
 
-The form-engine repo has no code yet (beads epic `fe-lwp`: Launchkey driver `fe-lwp.4`, MIDI probe `fe-lwp.3`), so the shape can be set before the first machine exists.
+The form-engine repo has no code yet (tickets epic `fe-lwp`: Launchkey driver `fe-lwp.4`, MIDI probe `fe-lwp.3`), so the shape can be set before the first machine exists.
 
 ### TypeScript (for completeness)
 
-XState v5 5.33.2 (published 2026-09-15, very active), @zag-js/core 1.46.0, robot3 1.4.0. We have no owned TS code, so nothing to decide.
+XState v5 5.33.2 (published 2026-09-15, very active), @zag-js/core 1.46.0, robot3 1.4.0. When this was written (2026-10) we had no owned TS code. Since 2026-11 ReportSystem has, and uses XState v6: see the pick table above.
 
 ---
 
@@ -296,4 +296,4 @@ A cross-repo lint worth a hook or CI step: flag new `@statuses ~w(...)`/`Ecto.En
 - W3C SCXML Recommendation (2015): https://www.w3.org/TR/scxml/
 - Mermaid state diagrams: https://mermaid.js.org/syntax/stateDiagram.html
 - GCC `-Wswitch-enum`: https://gcc.gnu.org/onlinedocs/gcc/Warning-Options.html
-- Local: `~/dev/AGENTS.md` (Design preferences), `utils/agent-hub/lib/hub/fleet/{worker,workers}.ex`, `music/waveform/lib/waveform/midi/clock.ex`, `games/wow-addons/AGENTS.md`, `games/wow-addons/ui-o-matic/modules/cooldowns/retail/RegionEditor.lua`, `ui-o-matic/.github/workflows/check.yml`, form-engine beads `fe-lwp.*`
+- Local: `~/dev/AGENTS.md` (Design preferences), `utils/agent-hub/lib/hub/fleet/{worker,workers}.ex`, `music/waveform/lib/waveform/midi/clock.ex`, `games/wow-addons/AGENTS.md`, `games/wow-addons/ui-o-matic/modules/cooldowns/retail/RegionEditor.lua`, `ui-o-matic/.github/workflows/check.yml`, form-engine tickets `fe-lwp.*`

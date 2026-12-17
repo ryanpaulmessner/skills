@@ -1,0 +1,6 @@
+/Users/ryanmessner/dev/utils/skills/builds/sk-f19/evidence/missing-final/page@57eb1f95bdbecce72154610408f3fc2e.webm
+Step 1 "Open the editor" failed (check: #editor-ready): locator.waitFor: Timeout 5000ms exceeded.
+Call log:
+[2m  - waiting for locator('#editor-ready')[22m
+
+exit=1

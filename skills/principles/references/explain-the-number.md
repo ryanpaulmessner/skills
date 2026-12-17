@@ -1,8 +1,9 @@
-<!-- from: pstack:pstack/skills/principle-explain-the-number/SKILL.md@850d7f2. House edits: links to removed prove-it-works -> verify-before-claiming skill and to pstack benchmark-checklist -> house benchmark-checklist. -->
+<!-- from: pstack:pstack/skills/principle-explain-the-number/SKILL.md@850d7f2; pre-run decision ported from ab1f702. House edits: links to removed prove-it-works -> verify-before-claiming skill and to pstack benchmark-checklist -> house benchmark-checklist. -->
 # Explain the Number
 
-**When:** Apply before you trust, report, or act on a number you measured: a speedup, a regression, a throughput, a latency, or an eval result. Find what limits it, and rule out that it measured something other than the work you think.
+**When:** Apply before you measure, trust, report, or act on a number. Examples: a speedup, a regression, a throughput, a latency, or an eval result. Find what limits it, and rule out that it measured something other than the work you think.
 
+- Before running, record the decision, the result that would change it and the expected noise floor. If run-to-run spread exceeds the measured effect, stop and report the comparison as inconclusive.
 - **Ask "why not double?"** Name the resource or code path that bounds the result, such as a core, a lock, the disk, the network, or the load generator itself. Get it from a profile or from system counters taken during a run, then map it to source. A guess from reading the code is not a limiter. If you cannot say why the number is not twice as good, you do not know what you measured.
 - **List what else the number could be measuring, and rule out each one with evidence.** The usual suspects are errors, skipped or cached work, code that never ran, an untuned side (one left on default settings), noise, and a piece too small to matter end to end.
 - **Keep the evidence with the number.** Put the run count, the spread, and the limiter in the notes or a linked artifact.

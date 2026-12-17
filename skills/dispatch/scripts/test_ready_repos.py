@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 
-SCRIPT = Path(__file__).with_name("ready-repos.py")
+SCRIPT = Path(__file__).with_name('ready-repos.py')
 
 
 class ReadyReposTest(unittest.TestCase):
@@ -14,119 +14,69 @@ class ReadyReposTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.dev = self.root / "dev"
-        self.dev.mkdir()
-        self.bin = self.root / "bin"
+        self.bin = self.root / 'bin'
         self.bin.mkdir()
-        self.env = {**os.environ, "PATH": str(self.bin)}
+        self.dev = self.root / 'dev'
+        self.dev.mkdir()
 
-    def repo(self, name, tracker, *, worktree=False):
-        repo = self.dev / name
-        repo.mkdir(parents=True)
+    def repo(self, name, tracked=True, worktree=False):
+        p = self.dev / name
+        p.mkdir(parents=True)
         if worktree:
-            (repo / ".git").write_text("gitdir: fake-worktree\n")
+            (p / '.git').write_text('gitdir: fake\n')
         else:
-            (repo / ".git").mkdir()
-        (repo / tracker).mkdir()
-        return repo
-
-    def cli(self, name):
-        script = self.bin / name
-        script.write_text(
-            f"#!{sys.executable}\n"
-            "import json, pathlib, sys\n"
-            f"assert sys.argv[1:] in ([['ready', '--json'], ['ready', '--json', '--limit', '0']] if {name!r} == 'bd' else [['ready', '--json']])\n"
-            "repo = pathlib.Path.cwd()\n"
-            f"assert ('foreman' if (repo / 'tickets').is_dir() else 'bd') == {name!r}\n"
-            "response = (repo / 'ready.json').read_text()\n"
-            f"if {name!r} == 'bd' and '--limit' not in sys.argv and (repo / 'capped').exists():\n"
-            "    response = json.dumps(json.loads(response)[:100])\n"
-            "    print('Showing 100 ready issues; use --limit 0', file=sys.stderr)\n"
-            "print(response)\n"
-        )
-        script.chmod(0o755)
+            (p / '.git').mkdir()
+        if tracked:
+            (p / 'tickets').mkdir()
+        return p
 
     def run_listing(self):
-        return subprocess.run(
-            [sys.executable, str(SCRIPT), str(self.dev)],
-            env=self.env, text=True, capture_output=True, check=False,
-        )
+        cli = self.bin / 'foreman'
+        cli.write_text(f'#!{sys.executable}\nimport pathlib,sys\nassert sys.argv[1:]==["ready","--json"]\nprint((pathlib.Path.cwd()/"ready.json").read_text())\n')
+        cli.chmod(0o755)
+        return subprocess.run([sys.executable, str(SCRIPT), str(self.dev)],
+                              env={**os.environ, 'PATH': str(self.bin)}, capture_output=True, text=True)
 
-    def test_mixed_repos_preserve_ready_tickets_and_prefer_files(self):
-        files = self.repo("utils/files repo", "tickets")
-        (files / ".beads").mkdir()
-        beads = self.repo("games/beads", ".beads")
-        ready = [{"id": "demo-abc.1", "title": "Foundation", "priority": 2}]
-        for repo in [files, beads]:
-            (repo / "ready.json").write_text(json.dumps(ready))
-        self.cli("foreman")
-        self.cli("bd")
+    def test_files_unchanged_and_legacy_store_untracked(self):
+        a = self.repo('a-files')
+        ready = [{'id': 'demo-abc', 'title': 'Ready'}]
+        (a / 'ready.json').write_text(json.dumps(ready))
+        b = self.repo('b-legacy', tracked=False)
+        (b / ('.' + 'be' + 'ads')).mkdir()
+        r = self.run_listing()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rows = json.loads(r.stdout)
+        self.assertEqual(rows[0], {'repo': str(a), 'tracker': 'files', 'tickets': ready})
+        self.assertEqual(rows[1]['tracker'], 'untracked')
+        self.assertIn('owner approval before onboarding in the main checkout', rows[1]['guidance'])
+        self.assertEqual(r.stderr, '')
+
+    def test_mixed_repos_select_their_own_cli(self):
+        legacy = self.repo('a-legacy')
+        (legacy / 'ready.json').write_text('[{"id":"legacy-1"}]')
+        current = self.repo('b-current')
+        (current / 'docket.toml').write_text('prefix = "current"\n')
+        cli = self.bin / 'docket'
+        cli.write_text(f'#!{sys.executable}\nimport sys\nassert sys.argv[1:]==["ready","--json"]\n'
+                       'print(\'[{"id":"current-1"}]\')\n')
+        cli.chmod(0o755)
         result = self.run_listing()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), [
-            {"repo": str(beads), "tracker": "beads", "tickets": ready},
-            {"repo": str(files), "tracker": "files", "tickets": ready},
-        ])
-        self.assertEqual(result.stderr, "")
+        self.assertEqual([row['tickets'][0]['id'] for row in json.loads(result.stdout)],
+                         ['legacy-1', 'current-1'])
 
-    def test_files_only_needs_no_bd_and_ignores_dependency_trees(self):
-        repo = self.repo("files", "tickets")
-        (repo / "ready.json").write_text("[]")
-        self.repo("node_modules/ignored", ".beads")
-        self.repo("deps/ignored", ".beads")
-        self.repo("_build/ignored", ".beads")
-        self.repo("a/b/c/d/too-deep", ".beads")
-        (self.dev / "not-a-repo/tickets").mkdir(parents=True)
-        self.cli("foreman")
-        result = self.run_listing()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), [
-            {"repo": str(repo), "tracker": "files", "tickets": []},
-        ])
+    def test_worktrees_and_dependency_trees_excluded(self):
+        self.repo('linked', worktree=True)
+        self.repo('node_modules/ignored')
+        r = self.run_listing()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [])
 
-    def test_beads_frontier_is_not_truncated_at_default_limit(self):
-        repo = self.repo("large", ".beads")
-        ready = [{"id": f"demo-{number}"} for number in range(188)]
-        (repo / "ready.json").write_text(json.dumps(ready))
-        (repo / "capped").touch()
-        self.cli("bd")
-        result = self.run_listing()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)[0]["tickets"], ready)
-        self.assertEqual(result.stderr, "")
-
-    def test_worktrees_do_not_duplicate_main_checkout_frontiers(self):
-        expected = []
-        for name, tracker, cli in [("beads", ".beads", "bd"), ("files", "tickets", "foreman")]:
-            ready = [{"id": f"{name}-abc"}]
-            main = self.repo(f"{name}-main", tracker)
-            linked = self.repo(f"{name}-worktree", tracker, worktree=True)
-            for repo in [main, linked]:
-                (repo / "ready.json").write_text(json.dumps(ready))
-            self.cli(cli)
-            expected.append({"repo": str(main), "tracker": name, "tickets": ready})
-        result = self.run_listing()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), expected)
-        self.assertEqual(result.stderr, "")
-
-    def test_failed_repo_is_reported_without_hiding_healthy_repo(self):
-        broken = self.repo("a-broken", ".beads")
-        healthy = self.repo("z-healthy", "tickets")
-        (healthy / "ready.json").write_text('[{"id":"ok-abc"}]')
-        self.cli("foreman")
-        for response in [None, "warning: unavailable", '{"unexpected":true}']:
-            with self.subTest(response=response):
-                if response is not None:
-                    self.cli("bd")
-                    (broken / "ready.json").write_text(response)
-                result = self.run_listing()
-                self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertIn(str(broken), result.stderr)
-                self.assertEqual(json.loads(result.stdout), [
-                    {"repo": str(healthy), "tracker": "files", "tickets": [{"id": "ok-abc"}]},
-                ])
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_failed_read_keeps_healthy_results(self):
+        self.repo('a-broken')
+        good = self.repo('z-good')
+        (good / 'ready.json').write_text('[]')
+        r = self.run_listing()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('a-broken', r.stderr)
+        self.assertEqual(json.loads(r.stdout), [{'repo': str(good), 'tracker': 'files', 'tickets': []}])

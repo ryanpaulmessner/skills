@@ -1,0 +1,3 @@
+FAIL budget: always-on ~2537 tokens exceeds 2500
+67 skills, always-on ~2537/2500 tokens, 1 errors
+exit=1

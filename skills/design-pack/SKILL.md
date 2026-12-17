@@ -1,6 +1,6 @@
 ---
 name: design-pack
-description: Draw a spec's data, state, flow and UI views before approval. Use from tight-spec or wayfinder, or when to-tickets finds a project spec without a pack.
+description: Use before spec approval to draw data, state, flow and UI views.
 ---
 
 <!-- house: own -->
@@ -9,8 +9,7 @@ description: Draw a spec's data, state, flow and UI views before approval. Use f
 
 A design pack lets the user see a feature before approving the spec: which tables change, which state
 machines change, and how the main flows move through them. Save its Markdown file and mockups using
-the `foreman` skill's Documents section, with the spec's slug. The board draws its Mermaid diagrams
-on the draft epic page.
+the `tickets` skill's Documents section, with the spec's slug; for a labelled ticket’s mockup round use `builds/<ticket>/` per `dispatch` before the pictured question, owner pick and real build.
 
 Every project-size spec needs a pack before approval. A part is skipped only when its test below holds;
 write the test under its heading ("Skipped: the spec changes no table or column"). A pack with every
@@ -20,7 +19,7 @@ part skipped still exists, so the user sees that the question was asked.
 - Flows: Data and State are both skipped.
 - UI: the spec changes no page.
 
-If a part does not pass its test but you cannot draw it, ask the user on a `foreman ask decision` card.
+If a part does not pass its test but you cannot draw it, ask the user in chat.
 Do not skip it.
 
 ## Rules
@@ -32,13 +31,23 @@ Do not skip it.
   each diagram ("from: `transitions/0` of <module>, at <short sha>").
 - **Mark every change.** Proposed diagrams show what is new, changed or removed, with a legend. Use
   Mermaid `classDef` styles (`added`, `changed`, `removed`) on nodes and labels like `+ column`,
-  `~ column`, `- column` in ER entities. A reader must see the delta without comparing two pictures.
+  `changed column`, `- column` in ER entities (never `~`: see the Mermaid rule below).
+  A reader must see the delta without comparing two pictures.
 - **Only what the feature touches**, plus one hop of context (a table it joins, a machine whose event it
   fires). A pack is not a schema dump.
 - **Facts only.** A table, column, state or event that does not exist yet is marked as proposed. If you
   could not read something, say so in the pack; do not draw a guess.
-- Mermaid must parse: put labels with punctuation in double quotes, and keep `;` and `{}` out of labels.
-  Check each block with the Mermaid CLI if it is installed; otherwise read it once more for syntax.
+- **Every Mermaid block must draw in the reader's Mermaid, and you must prove it before the pack is
+  saved, linked or put on a card.** Run `node <skill dir>/scripts/check-mermaid.cjs <pack.md>`. It draws
+  each block headless with the Mermaid build the foreman board uses (`--mermaid <file>` for another
+  reader) and a time limit for each block. Exit 0 is the only pass. A block that does not parse shows
+  as text on the board; a block that hangs freezes the reader's browser tab (2026-12-10). The Mermaid
+  CLI is not a substitute: it has a newer Mermaid and passed two blocks that the board could not draw.
+  If the script cannot run, post a `chore` card for the missing tool and wait. Never fall back to
+  reading the block.
+- Known faults in the board's Mermaid 11.4.1: a `~` anywhere in an `erDiagram` attribute comment hangs
+  it; a second `:` in a `stateDiagram-v2` transition label is a parse error. Put labels with
+  punctuation in double quotes, and keep `;` and `{}` out of labels.
 
 ## The file
 
@@ -78,19 +87,17 @@ Spec: <spec path> · Drawn at: <repo> <short sha> · Legend: green = added, ambe
    For each new or changed machine, and each stateful app flow, follow `../statechart/SKILL.md`: the
    spec's state table and rules become the model, and its chart is the Proposed diagram. A rule that
    breaks is a spec gap: fix the spec, or ask the user, before approval. A missing toolchain is not a
-   reason to draw by hand: post a `chore` card to install it (see `../statechart/SKILL.md`) and wait.
+   reason to draw by hand: ask the user in chat to install it (see `../statechart/SKILL.md`) and wait.
 3. Draw the flows. Every state event named in the spec appears in at least one flow; every new table
    is written or read in at least one flow. A gap here is usually a gap in the spec: fix the spec too.
 4. UI part: if the spec changes a page, build or link mockups (repo rules on mockups apply).
    - List each changed screen's states and their copy, using the `ui-patterns` skill.
    - Run the `ux-critique` skill on the rendered mockups (all its visual lenses; `heuristic-evaluation`
      for a multi-step flow). Fix what the mockup can fix; list the rest in the pack.
-   - New pages, a new section of the navigation, or renamed areas: post the `chore` card for
-     `/information-architecture`* (user-invoked; card shape in the `flow` skill) before the mockups.
-5. Save the file at the resolved pack path. With a foreman draft epic, pass it on approval:
-   `foreman epic approve draft:<slug> --project <p> --spec <spec> --design <pack>` (through the
-   `foreman` skill). Tell the user the board's draft epic page shows the pack.
+   - New pages, a new section of the navigation, or renamed areas: ask the user in chat to run
+     `/information-architecture`* (user-invoked; see the `flow` skill) before the mockups.
+5. Save the file at the resolved pack path and give the user that path.
 6. Present it with the spec: one line per part on what changes, and any spec fix the pack forced.
 
-Done when every part has diagrams or a passed skip test, each "Now" diagram names its source, and the
+Done when every part has diagrams or a passed skip test, `check-mermaid` exits 0 on the pack, each "Now" diagram names its source, and the
 user has the pack in front of them before approving the spec.

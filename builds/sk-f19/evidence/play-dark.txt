@@ -1,0 +1,3 @@
+Walkthrough open. Close the browser to finish. Back shows prior narration; Next replays actions.
+dark: intro, changed, all Next actions, and Back passed at 1440x900
+exit=0

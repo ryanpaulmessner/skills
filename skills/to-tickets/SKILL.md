@@ -14,40 +14,38 @@ This skill plans; it never starts implementing.
 
 ## 0. Start gate
 
+Even a small change to layout, colour or interface copy needs **ticket-level design approval**. When publishing the tickets:
+
+1. Label each affected build ticket `design` in the main checkout. Preserve other labels. An epic label or answer does not count. On Go with mockups missing, launch a **design round** on that ticket (`dispatch` → `launch.md`, `## Design` line `Design round: mockups only`). Never drop the label or write None. The coordinator publishes only the images and retires the round per `closeout.md`.
+2. Confirm all docket readers support named sides and the repo has a single GitHub origin. File `docket question new --ticket ID --kind design` with `--title`, `--ask` naming every change and one `--option` per choice. Label mockups as mockups.
+   - `--design-options '{"Blue":{"badge":{"before":"OLD","after":"BLUE"}},"Red":{"badge":{"after":"RED"}},"Neither":{}}'`: give each change its shared `before` once, on the first option showing it. Omit `before` throughout for a new screen. Give each pictured change its own `after` in each option. Keep fixture, state, width and capture path identical on both sides.
+   - Replace placeholders with `design-pack` images from that origin’s `pr-assets`: `https://github.com/OWNER/REPO/blob/FULL_COMMIT/TICKET/NAME/FILE.png?raw=true` (40 lowercase hex digits; see `pr`). Limit the question to 16 pictures. Pass one `--evidence URL` per distinct URL in option and change order, Before then After (here: OLD, BLUE, RED).
+   - Answered questions using URL lists still publish. Never mix lists and named sides in one question.
+3. Wait for the owner to **pick a pictured option**. No separate Accept. Require `design_approved: true` from `docket question show QUESTION --json` before launching the real build in a fresh worktree. Go and merge approval are separate.
+
+Uncovered visible change? Stop. The coordinator marks the ticket and asks again. To revise, withdraw the current proposal first if unanswered, then pass `--supersedes QUESTION` on the new one. Neither builders nor coordinators may change labels to bypass review.
+
 Run this skill only when one of these is true:
 
 - The user typed `/to-tickets` in this session.
-- The user answered **Break into tickets** on a board card for this spec (`state: answered`). The
+- The user said yes in chat to **Break into tickets** for this spec. The
   Skill tool cannot start this skill, so read this file (`to-tickets/SKILL.md` in the skills directory)
   and follow it.
 
-Otherwise, with an approved spec in hand, post the card and wait. Do not start on your own
-judgement, and do not ask only in chat:
-
-```bash
-foreman ask decision <epic-or-draft-ticket> --question "Break <spec name> into tickets?" \
-  --text $'What: break the approved spec into tickets with blocking edges\nPart of: <epic>\nFrom: <session>\nWhy now: the spec was approved; no build can start without tickets' \
-  --doc <spec path> --doc <design pack path> \
-  --option "Break into tickets" --option-detail "Break into tickets=I draft the tickets and send the list back on a card before I publish" \
-  --option "Not yet" --option-detail "Not yet=no tickets; say what to change in the note" \
-  --recommendation "Break into tickets"
-foreman wait <request-id> --timeout 7200   # background
-```
+Otherwise, with an approved spec in hand, ask in chat "Break <spec name> into tickets?" and wait. Do
+not start on your own judgement.
 
 ## 1. Gather context
 
-Detect the tracker in this repo: `tickets/` means ticket files (even if `.beads/` also exists);
-otherwise use beads. With neither directory, ask the user to onboard with `foreman adopt`; don't
-initialize or migrate a repo as part of publishing. Use the `foreman` skill for tracker commands.
+Select `$TICKETS` per the `tickets` skill. Without `tickets/`, stop and ask about onboarding in the main checkout. Never initialize or migrate a repo as part of publishing.
 
 Work from the conversation. If the user passes a reference (a ticket id, a spec path), read its full
-body, notes/comments, and children: files use `foreman show <id> --json` and `foreman tree <id> --json`;
-beads use `bd show <id>` and `bd list --parent <id>`.
+body, Notes and children with `$TICKETS show <id> --json` and `$TICKETS tree <id> --json`.
 
-For a project spec, read its design pack at the path defined in the `foreman` skill's Documents section. If it is missing, stop and
+For a project spec, read its design pack at the path defined in the `tickets` skill's Documents section. If it is missing, stop and
 run the `design-pack` skill, then show the pack to the user before drafting tickets: the user approves
 a spec with its pack, never without. A pack part may say "Skipped" only with one of the skip tests in
-`design-pack`; any other skip goes back to the user on a `foreman ask decision` card.
+`design-pack`; any other skip goes back to the user in chat.
 
 ## 2. Explore the codebase
 
@@ -90,7 +88,9 @@ ticket; green is promised only there.
   criterion on the ticket that owns that code.
 - **States** — each UI ticket's acceptance names every state its screen can enter (empty, loading,
   partial, error, success) with its copy, per the `ui-patterns` skill; each ticket that adds or changes
-  a state machine names the rules it must keep, from the spec's state table. A pack line "Formal check:
+  a state machine names the rules it must keep, from the spec's state table. A ticket that adds a
+  feature with states (a status, a mode, a flow with steps) names its machine also when the spec has
+  no state table: the house rule in the principles skill's `state-machine-skeleton` is binding. A pack line "Formal check:
   recommended" becomes its own ticket, blocked by the build ticket: run `create-formal-verification-skill`*
   on the built code for that property (the user starts it; it leaves a repo-local verify skill).
 - **No empty lines** — "handle edge cases", "add validation", "TBD" decide nothing. Replace or delete.
@@ -110,31 +110,23 @@ Ask:
 - Is each blocking edge a genuine gate?
 - Should any tickets merge or split?
 
-When the run started from a board card, or the user is not answering in this session, put the rundown
-on the board instead of only in chat: write the numbered list and three questions to
-`$(foreman doc path plan <epic-id>)`, or `$(foreman doc path note decision <slug>)` before an epic
-exists; see the `foreman` skill's Documents section. Then post `foreman ask decision` with `--doc` on that file, options
-**Publish** and **Change** (the note says what to change), and wait in the background. On **Change**,
-revise the file and the same card with `foreman ask update <request-id> --doc …`, then wait again.
-
-Iterate until the user approves (**Publish** on the card, or "publish" in chat). Do not publish before approval.
+Iterate until the user approves in chat ("publish"). Do not publish before approval.
 
 ## 5. Publish
 
 Publish from the main checkout in dependency order (blockers first), so each blocker names a real id.
 Build sessions hand ticket proposals to the coordinator rather than allocating ids in worktrees.
 
+On docket, follow `tickets` → Docket approval parts for each new epic and child. In the `references/files.md` commands pass the full proposal to `--body`, with the spec or child content below under `## Details`, not the raw spec or slice.
+
 - **Epic.** If the source is an existing ticket, it is the parent: don't close it or rewrite its body,
-  but set its type to `epic` if it is not one already (`foreman update <id> --type epic`); the board
-  links a draft only to an epic. Otherwise
-  create an epic whose body is the approved spec (Goal, Non-goals, Acceptance checks, Ask-first
+  but set its type to `epic` if it is not one already (`$TICKETS update <id> --type epic`). Otherwise
+  create an epic whose body contains the approved spec (Goal, Non-goals, Acceptance checks, Ask-first
   boundaries) so every ticket inherits it from one place.
-- **Files (`tickets/`).** Follow `references/files.md`: one `foreman new` per ticket with `--parent`
+- **Files (`tickets/`).** Follow `references/files.md`: one `$TICKETS new` per ticket with `--parent`
   and `--blocked-by`, and a body with What to build, Interfaces if any, and Acceptance checkboxes.
-  Run `foreman check`; verify the created ids and edges before handing the files to the coordinator
-  for an authorized commit. Ticket commands run directly, never through the best-effort board sender.
-- **Beads (`.beads/`, no `tickets/`).** Follow `references/beads.md`: one `bd create` per ticket with
-  `--parent`, `--deps`, description and acceptance checklist.
+  Run `$TICKETS check`; verify the created ids and edges before handing the files to the coordinator
+  for an authorized commit.
 
 Avoid file paths and code snippets in tickets — they go stale. Exception: a prototype snippet that pins a
 decision better than prose (state machine, schema, type shape), trimmed and labeled.
@@ -142,30 +134,9 @@ Give each ticket the slice of the design pack it builds: the ER fragment for its
 transitions it adds, the flow it makes work. Copy the Mermaid block (trimmed to that ticket) and link
 the pack; the builder builds to that shape.
 
-### Link the board draft (required)
-
-The board moves the initiative from "spec approved" to planned and shows its tickets only after this
-step. Run it directly, not through the best-effort sender, so a refusal is seen:
-
-1. Find the draft: the slug `tight-spec` passed, or the board draft whose spec path is this spec. No
-   draft exists only for a small chat-only spec; say so in the hand-back.
-2. `foreman epic ticket draft:<slug> --project <project> --beads-epic-id <epic-id>` (the legacy flag
-   takes file-ticket epic ids too).
-3. On a refusal, fix the cause and run it again:
-   - `file ticket must have type epic` / `beads_epic_required`: set the epic's type to `epic`, run
-     `foreman check`, and send it again. The board syncs the ticket on the next send.
-   - `invalid` from a state other than `spec_approved`: the spec approval event never reached the
-     board. Send `foreman epic approve draft:<slug> --project <project> --spec <spec> --design <pack>`,
-     then send `epic ticket` again.
-4. Still refused: post a `chore` card with the exact command and the error, and say it in chat. A
-   refusal written only in a handoff note is not done.
-
-Done when the board shows the draft as planned (`ticketed`) under the epic id, with its tickets.
-
 ## 6. Hand back
 
-Report the epic and ticket ids with titles, the draft's board state (`ticketed`, or the open card),
-and the frontier: files use
-`foreman ready --json | jq --arg epic "$EPIC" '[.[] | select(.parent == $epic)]'`;
-beads use `bd ready --parent <epic>`. Say what can start now and what could run in parallel.
+Report the epic and ticket ids with titles and the frontier: files use
+`$TICKETS ready --json | jq --arg epic "$EPIC" '[.[] | select(.parent == $epic)]'`;
+Say what can start now and what could run in parallel.
 Then stop. Implementation starts only when the user says so.
