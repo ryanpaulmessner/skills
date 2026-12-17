@@ -151,12 +151,38 @@ elif name == 'hc' and args[0] == 'send':
     Path('sent').touch()
 elif name == 'hc' and args[0] == 'wait' and os.getenv('LIVE'):
     Path('waited').touch()
+elif name == 'hc' and args[0] == 'keys':
+    pass
+elif name == 'hc' and args[0] == 'read':
+    if os.getenv('SCREENS'):
+        screens = json.loads(os.environ['SCREENS'])
+        idx_file = Path('screen_idx')
+        idx = int(idx_file.read_text()) if idx_file.exists() else 0
+        idx_file.write_text(str(idx + 1))
+        print(screens[min(idx, len(screens) - 1)])
+    elif os.getenv('SCREEN') is not None:
+        print(os.environ['SCREEN'])
+    else:
+        model_file = Path('launched_model')
+        model = model_file.read_text().strip() if model_file.exists() else 'openai-codex/gpt-6.3-astra'
+        prov, sep, mod = model.partition('/')
+        if not sep:
+            prov, mod = 'test', model
+        print(f'({prov}) {mod} • medium\\n● Bifrost · pinned')
 elif name == 'hc' and args[0] == 'run':
+    if '--model' in args:
+        Path('launched_model').write_text(args[args.index('--model') + 1])
     print(json.dumps({'address':os.getenv('ADDRESS','t9')}))
 elif name == 'gh' and args[:2] == ['repo','view']:
     print('trunk' if args[2] == 'example/example' else 'unrelated')
 elif name == 'hc' and args == ['get',os.getenv('ADDRESS','t9'),'--json']:
-    if os.getenv('LIVE'):
+    if os.getenv('GETS'):
+        gets = json.loads(os.environ['GETS'])
+        idx_file = Path('get_idx')
+        idx = int(idx_file.read_text()) if idx_file.exists() else 0
+        idx_file.write_text(str(idx + 1))
+        print(json.dumps(gets[min(idx, len(gets) - 1)]))
+    elif os.getenv('LIVE'):
         status = os.environ['LIVE']
         if Path('sent').exists() and status == 'idle':
             status = 'working'
@@ -211,6 +237,7 @@ else:
                         READY='[{"id":"demo-1","pickup":"turn_ended"}]',
                         STALLED='{"tickets":[{"id":"demo-1","accounted":{"kind":"turn_ended","terminal":"t9"}}]}',
                         CAPACITY='{"running":1,"next":[],"remaining":0,"status":"limit reached"}')
+        (self.repo/'sent').unlink(missing_ok=True)
         self.log.write_text('')
 
     def stop_and_resume(self):
@@ -332,14 +359,15 @@ else:
         self.assertEqual(self.cli('start', 'demo-1'), 't10')
         run = [c for c in self.calls if c[:2] == ['hc', 'run']][-1]
         self.assertEqual(run[run.index('--cwd') + 1], str(self.tree))
-        self.assertIn(str(self.brief), run[-1])
+        self.assertEqual(run[-2:], ['--model', 'openai-codex/gpt-6.3-astra'])
+        self.assertIn(['hc', 'send', 't10', f'Read {self.brief} and do what it says.'], self.calls)
         loop = self.loop.read_text()
         for line in ('Previous terminal: t9', 'Terminal: t10', 'Coordinator: t76', 'Fix rounds: 1',
                      'Base SHA: ' + self.git('rev-parse', 'HEAD'),
                      'Round HEAD: ' + self.git('rev-parse', 'HEAD', cwd=self.tree)):
             self.assertIn('- ' + line + '\n', loop)
         self.assertEqual(loop.count('- Design: '), 1)
-        self.assertEqual(loop.count('- Startup: '), 2)
+        self.assertGreaterEqual(loop.count('- Startup: '), 2)
         (self.docs/'report-r2.md').write_text('second report')
         self.env.update(BRIEF_SUFFIX='-r3', REPORT_SUFFIX='-r3', TERMINALS='[]')
         third = Path(self.cli('round', 'demo-1'))
@@ -554,7 +582,8 @@ else:
         self.assertEqual(self.go('--from', source).splitlines()[-1], 't9')
         self.assertNotIn('<<FILL:', self.brief.read_text())
         run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
-        self.assertEqual(run[-3:], ['--model', 'test-model', f'Read {self.brief} and do what it says.'])
+        self.assertEqual(run[-2:], ['--model', 'test-model'])
+        self.assertIn(['hc', 'send', 't9', f'Read {self.brief} and do what it says.'], self.calls)
 
     def test_codex_go_checks_slug_before_prepare(self):
         self.env['COORDINATOR_HARNESS'] = 'codex'
@@ -672,6 +701,7 @@ else:
         self.cli('start', 'demo-1')
         self.assertEqual([c for c in self.calls if c[:3] == ['hc', 'get', 't9'] or c[:2] == ['docket', 'update']], [
             ['hc', 'get', 't9', '--json'],
+            ['hc', 'get', 't9', '--json'],
             ['docket', 'update', 'demo-1', '--status', 'in_progress'],
             ['docket', 'update', 'demo-3', '--status', 'in_progress'],
         ])
@@ -749,8 +779,8 @@ else:
         self.assertIn('t9', self.cli('start', 'demo-1'))
         self.assertIn(['hc', 'run', '--bg', '--outlive-parent', '--json', '--name', 'demo-build',
                        '--cwd', str(self.tree), '--label', 'ticket=demo-1', '--label', 'herdr.space=demo-build',
-                       '--', 'env', 'DEVSERVE_OWNER=demo-build', 'pi', '--model', 'provider/test',
-                       f'Read {self.brief} and do what it says.'], self.calls)
+                       '--', 'env', 'DEVSERVE_OWNER=demo-build', 'pi', '--model', 'provider/test'], self.calls)
+        self.assertIn(['hc', 'send', 't9', f'Read {self.brief} and do what it says.'], self.calls)
         self.assertIn(['docket', 'hold', 'demo-2', '--reason', 'Built in the same build as demo-1',
                        '--waits-on', 'demo-1'], self.calls)
         self.assertIn('Terminal: t9', self.loop.read_text())
@@ -767,6 +797,71 @@ else:
         self.assertEqual(Path(command[0]).name, 'codex-docket')
         self.assertEqual(command[1:], ['--model', 'gpt-6.3-astra', '--add-dir', str(self.repo),
                                        f'Read {self.brief} and do what it says.'])
+        self.assertFalse(any(c[:2] in (['hc', 'read'], ['hc', 'keys'], ['hc', 'send']) for c in self.calls))
+
+    def test_pi_pinned_start_sends_prompt_and_claims_ticket(self):
+        self.prepare('--model', 'agy/gemini-4-neon')
+        self.fill()
+        self.env['SCREENS'] = json.dumps(['(agy) gemini-4-neon • medium\n● Bifrost · pinned\n'])
+        self.assertEqual(self.cli('start', 'demo-1'), 't9')
+        run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(run[-2:], ['--model', 'agy/gemini-4-neon'])
+        self.assertFalse(any(c[:2] == ['hc', 'keys'] for c in self.calls))
+        send_cmd = ['hc', 'send', 't9', f'Read {self.brief} and do what it says.']
+        claim_cmd = ['docket', 'update', 'demo-1', '--status', 'in_progress']
+        self.assertIn(send_cmd, self.calls)
+        self.assertIn(claim_cmd, self.calls)
+        self.assertLess(self.calls.index(send_cmd), self.calls.index(claim_cmd))
+
+    def test_pi_bifrost_on_switches_model_then_sends_prompt_and_claims(self):
+        self.prepare('--model', 'anthropic/claude-opus-5-5')
+        self.fill()
+        self.env['SCREENS'] = json.dumps([
+            '(anthropic) claude-opus-5-5 • high\n● Bifrost · on\n',
+            '(anthropic) claude-opus-5-5 • high\n● Bifrost · pinned\n',
+        ])
+        self.assertEqual(self.cli('start', 'demo-1'), 't9')
+        keys_calls = [c for c in self.calls if c[:2] == ['hc', 'keys']]
+        self.assertEqual(keys_calls, launch_mod.model_switch_commands('t9', 'anthropic/claude-opus-5-5'))
+        send_cmd = ['hc', 'send', 't9', f'Read {self.brief} and do what it says.']
+        claim_cmd = ['docket', 'update', 'demo-1', '--status', 'in_progress']
+        self.assertIn(send_cmd, self.calls)
+        self.assertIn(claim_cmd, self.calls)
+        last_key_idx = max(i for i, c in enumerate(self.calls) if c[:2] == ['hc', 'keys'])
+        self.assertLess(last_key_idx, self.calls.index(send_cmd))
+        self.assertLess(self.calls.index(send_cmd), self.calls.index(claim_cmd))
+
+    def test_pi_trust_prompt_refused_session_only_before_prompt_and_claim(self):
+        self.prepare('--model', 'agy/gemini-4-neon')
+        self.fill()
+        self.env['SCREENS'] = json.dumps([
+            'Trust project folder?\n1. Trust\n5. Do not trust (this session only)\n',
+            '(agy) gemini-4-neon • medium\n● Bifrost · pinned\n',
+        ])
+        self.assertEqual(self.cli('start', 'demo-1'), 't9')
+        trust_cmd = ['hc', 'keys', 't9', 'down', 'down', 'down', 'down', 'enter']
+        send_cmd = ['hc', 'send', 't9', f'Read {self.brief} and do what it says.']
+        claim_cmd = ['docket', 'update', 'demo-1', '--status', 'in_progress']
+        self.assertIn(trust_cmd, self.calls)
+        self.assertIn(send_cmd, self.calls)
+        self.assertIn(claim_cmd, self.calls)
+        self.assertLess(self.calls.index(trust_cmd), self.calls.index(send_cmd))
+        self.assertLess(self.calls.index(send_cmd), self.calls.index(claim_cmd))
+
+    def test_pi_wrong_model_stays_wrong_unconfirmed_no_send_no_claim(self):
+        self.prepare('--model', 'anthropic/claude-opus-5-5')
+        self.fill()
+        self.env['SCREENS'] = json.dumps([
+            '(openai-codex) gpt-6.3-astra • medium\n● Bifrost · on\n',
+        ])
+        self.cli('start', 'demo-1', code=1)
+        self.assertEqual(
+            [c for c in self.calls if c[:2] == ['hc', 'keys']],
+            launch_mod.model_switch_commands('t9', 'anthropic/claude-opus-5-5'),
+        )
+        self.assertFalse(any(c[:2] == ['hc', 'send'] for c in self.calls))
+        self.assertFalse(any(c[:2] == ['docket', 'update'] for c in self.calls))
+        self.assertIn('model=openai-codex/gpt-6.3-astra pin=on', self.loop.read_text())
 
     def refuse_start(self):
         self.cli('start', 'demo-1', code=2)
@@ -1125,7 +1220,8 @@ else:
         (self.tree/'.pi/session').touch()
         self.assertEqual(self.cli('restart', 'demo-1', '--model', 'second/model'), 't10')
         run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
-        self.assertEqual(run[-3:], ['--model', 'second/model', f'Read {self.brief} and do what it says.'])
+        self.assertEqual(run[-2:], ['--model', 'second/model'])
+        self.assertIn(['hc', 'send', 't10', f'Read {self.brief} and do what it says.'], self.calls)
         text = self.loop.read_text()
         self.assertTrue(text.startswith(before))
         self.assertIn('- Model: first/model', before)
@@ -1199,7 +1295,10 @@ else:
     def test_turn_confirms_without_status(self):
         self.prepare()
         self.fill()
-        self.env['GET'] = '{"state":"live","turn":1,"status":null}'
+        self.env['GETS'] = json.dumps([
+            {'state': 'live', 'turn': 0, 'status': {'state': 'idle'}},
+            {'state': 'live', 'turn': 1, 'status': None},
+        ])
         self.cli('start', 'demo-1')
         self.assertIn('turn=1', self.loop.read_text())
 
@@ -1341,3 +1440,260 @@ else:
         for item in ('openai-codex/gpt-6.3-astra', 'demo-build', 'feat/demo-1-launch', str(self.brief),
                      'Fix rounds: 0', self.git('rev-parse', 'HEAD')):
             self.assertIn(item, self.loop.read_text())
+
+
+sys.path.insert(0, str(SCRIPT.parent))
+import launch as launch_mod
+
+
+class PiStartupUnitTest(unittest.TestCase):
+    def test_parse_pi_status_pinned(self):
+        screen = (
+            '~/dev/skills-sk-c8i (fix/sk-c8i-pin-pi-model)\n'
+            '↑0 ↓0 0.0%/200k                 (agy) gemini-4-neon • medium\n'
+            '● Bifrost · pinned\n'
+        )
+        self.assertEqual(launch_mod.parse_pi_status(screen), ('agy', 'gemini-4-neon', 'pinned'))
+
+    def test_parse_pi_status_bifrost_on_and_classifier_off(self):
+        screen = (
+            '↑0 ↓0 0.0%/200k           (anthropic) claude-opus-5-5 • high\n'
+            '● Bifrost · on\n'
+        )
+        self.assertEqual(launch_mod.parse_pi_status(screen), ('anthropic', 'claude-opus-5-5', 'on'))
+
+        screen2 = (
+            '(anthropic) claude-opus-5-5 • high\n'
+            '● Bifrost · on · classifier off\n'
+        )
+        self.assertEqual(launch_mod.parse_pi_status(screen2), ('anthropic', 'claude-opus-5-5', 'on'))
+
+    def test_parse_pi_status_without_bifrost_or_status(self):
+        screen = '↑0 ↓0 0.0%/200k (anthropic) claude-opus-5-5 • high\n'
+        self.assertEqual(launch_mod.parse_pi_status(screen), ('anthropic', 'claude-opus-5-5', None))
+
+        trust_screen = (
+            'Trust project folder?\n'
+            '  1. Trust\n'
+            '  5. Do not trust (this session only)\n'
+        )
+        self.assertEqual(launch_mod.parse_pi_status(trust_screen), (None, None, None))
+
+    def test_parse_pi_status_uses_bottom_footer_and_handles_no_thinking_level(self):
+        screen = (
+            'earlier log: (openai-codex) gpt-6.3-astra • low\n'
+            '● Bifrost · on\n'
+            'some output\n'
+            '(provider) test\n'
+            'Bifrost · pinned\n'
+        )
+        self.assertEqual(launch_mod.parse_pi_status(screen), ('provider', 'test', 'pinned'))
+
+    def test_status_matches_qualified_and_unqualified(self):
+        parsed = launch_mod.PiStatus('anthropic', 'claude-opus-5-5', 'pinned')
+        self.assertTrue(launch_mod.status_matches(parsed, 'anthropic/claude-opus-5-5'))
+        self.assertFalse(launch_mod.status_matches(parsed, 'openai-codex/claude-opus-5-5'))
+        self.assertFalse(launch_mod.status_matches(parsed, 'anthropic/claude-sonnet-4'))
+        self.assertTrue(launch_mod.status_matches(parsed, 'claude-opus-5-5'))
+        self.assertFalse(launch_mod.status_matches(launch_mod.PiStatus(None, None, None), 'claude-opus-5-5'))
+
+    def test_trust_prompt_detection_and_command(self):
+        self.assertTrue(launch_mod.has_trust_prompt('Trust project folder?\n5. Do not trust (this session only)\n'))
+        self.assertFalse(launch_mod.has_trust_prompt('(agy) gemini-4-neon • medium\n● Bifrost · pinned\n'))
+        self.assertEqual(
+            launch_mod.trust_prompt_command('t9'),
+            ['hc', 'keys', 't9', 'down', 'down', 'down', 'down', 'enter'],
+        )
+
+    def test_model_switch_commands_use_hc_keys_with_two_enters(self):
+        cmds = launch_mod.model_switch_commands('t9', 'anthropic/claude-opus-5-5')
+        self.assertEqual(
+            cmds,
+            [
+                ['hc', 'keys', 't9', '/', 'm', 'o', 'd', 'e', 'l', 'space',
+                 *'anthropic/claude-opus-5-5'],
+                ['hc', 'keys', 't9', 'enter'],
+                ['hc', 'keys', 't9', 'enter'],
+            ],
+        )
+
+    def test_startup_table_transitions_and_refusals(self):
+        cases = [
+            ('booting', 'trust-prompt', ('trust-answered', 'refuse-trust')),
+            ('booting', 'pinned', ('pending', 'send-prompt')),
+            ('booting', 'needs-pin', ('switching', 'switch-model')),
+            ('booting', 'waiting', ('booting', 'wait')),
+            ('booting', 'not-live', ('unconfirmed', 'diagnose')),
+            ('booting', 'deadline', ('unconfirmed', 'diagnose')),
+            ('trust-answered', 'trust-prompt', ('trust-answered', 'wait')),
+            ('trust-answered', 'pinned', ('pending', 'send-prompt')),
+            ('trust-answered', 'needs-pin', ('switching', 'switch-model')),
+            ('trust-answered', 'waiting', ('trust-answered', 'wait')),
+            ('trust-answered', 'not-live', ('unconfirmed', 'diagnose')),
+            ('trust-answered', 'deadline', ('unconfirmed', 'diagnose')),
+            ('switching', 'pinned', ('pending', 'send-prompt')),
+            ('switching', 'needs-pin', ('switching', 'wait')),
+            ('switching', 'waiting', ('switching', 'wait')),
+            ('switching', 'trust-prompt', ('switching', 'wait')),
+            ('switching', 'not-live', ('unconfirmed', 'diagnose')),
+            ('switching', 'deadline', ('unconfirmed', 'diagnose')),
+            ('pending', 'active', ('confirmed', 'hold')),
+            ('pending', 'idle', ('pending', 'wait')),
+            ('pending', 'not-live', ('unconfirmed', 'diagnose')),
+            ('pending', 'deadline', ('unconfirmed', 'diagnose')),
+        ]
+        for phase, event, expected in cases:
+            with self.subTest(phase=phase, event=event):
+                self.assertEqual(launch_mod.startup_step(phase, event), expected)
+        # Every non-terminal state has a path to both settled states.
+        non_terminal = {state for state, _ in launch_mod.STARTUP}
+        for start_state in non_terminal:
+            seen, stack = {start_state}, [start_state]
+            while stack:
+                cur = stack.pop()
+                for (src, _), (dst, _) in launch_mod.STARTUP.items():
+                    if src == cur and dst not in seen:
+                        seen.add(dst)
+                        stack.append(dst)
+            self.assertIn('confirmed', seen)
+            self.assertIn('unconfirmed', seen)
+        for phase, event in [('booting', 'active'), ('pending', 'pinned'),
+                             ('confirmed', 'active'), ('unconfirmed', 'pinned'),
+                             ('booting', 'unknown')]:
+            with self.subTest(refused=(phase, event)):
+                self.assertEqual(launch_mod.startup_step(phase, event), ('invalid', 'refuse'))
+
+    def test_startup_table_random_sequences_preserve_invariants(self):
+        import random
+        rng = random.Random(42)
+        all_events = ('trust-prompt', 'pinned', 'needs-pin', 'waiting',
+                      'active', 'idle', 'not-live', 'deadline')
+        for _ in range(100):
+            phase = 'booting'
+            effects = []
+            for _ in range(25):
+                event = rng.choice(all_events)
+                nxt, effect = launch_mod.startup_step(phase, event)
+                if effect == 'refuse':
+                    self.assertEqual(nxt, 'invalid')
+                    continue
+                effects.append((phase, event, nxt, effect))
+                if effect == 'send-prompt':
+                    self.assertEqual(event, 'pinned')
+                phase = nxt
+                if phase in ('confirmed', 'unconfirmed'):
+                    break
+            self.assertLessEqual(sum(e == 'refuse-trust' for _, _, _, e in effects), 1)
+            self.assertLessEqual(sum(e == 'switch-model' for _, _, _, e in effects), 1)
+            self.assertLessEqual(sum(e == 'send-prompt' for _, _, _, e in effects), 1)
+            if phase in ('confirmed', 'unconfirmed'):
+                for event in all_events:
+                    self.assertEqual(launch_mod.startup_step(phase, event), ('invalid', 'refuse'))
+
+    def run_confirm(self, gets, screens, *, pi_model, prompt='Read brief.md and do what it says.',
+                    ticks=None):
+        import io
+        from unittest import mock
+        calls = []
+        get_iter = iter(gets)
+        screen_iter = iter(screens)
+        last_get = gets[-1]
+        last_screen = screens[-1] if screens else ''
+        clock = iter(ticks or [0.1 * i for i in range(200)])
+
+        def fake_output(*args, **kwargs):
+            calls.append(list(args))
+            if args[:2] == ('hc', 'get'):
+                nonlocal last_get
+                last_get = next(get_iter, last_get)
+                return json.dumps(last_get)
+            if args[:2] == ('hc', 'read'):
+                nonlocal last_screen
+                last_screen = next(screen_iter, last_screen)
+                return last_screen
+            if args[:2] in (('hc', 'keys'), ('hc', 'send'), ('hc', 'wait')):
+                return ''
+            raise AssertionError(f'unexpected command: {args}')
+
+        record = io.StringIO()
+        with mock.patch.object(launch_mod, 'output', side_effect=fake_output), \
+                mock.patch.object(launch_mod.time, 'sleep', return_value=None), \
+                mock.patch.object(launch_mod.time, 'monotonic', side_effect=lambda: next(clock)):
+            error = None
+            try:
+                launch_mod.confirm('t9', record, deadline=10.0, pi_model=pi_model, prompt=prompt)
+            except ValueError as exc:
+                error = str(exc)
+        return calls, record.getvalue(), error
+
+    def test_confirm_pinned_start_sends_prompt_and_confirms(self):
+        idle = {'state': 'live', 'status': {'state': 'idle'}, 'turn': 0}
+        working = {'state': 'live', 'status': {'state': 'working'}, 'turn': 0}
+        pinned = '↑0 ↓0 0.0%/200k (agy) gemini-4-neon • medium\n● Bifrost · pinned\n'
+        calls, log, error = self.run_confirm([idle, working], [pinned], pi_model='agy/gemini-4-neon')
+        self.assertIsNone(error)
+        self.assertFalse(any(c[:2] == ['hc', 'keys'] for c in calls))
+        self.assertIn(['hc', 'send', 't9', 'Read brief.md and do what it says.'], calls)
+        self.assertIn('model=agy/gemini-4-neon pin=pinned', log)
+
+    def test_confirm_bifrost_on_switches_model_then_sends_prompt(self):
+        idle = {'state': 'live', 'status': {'state': 'idle'}, 'turn': 0}
+        working = {'state': 'live', 'status': {'state': 'working'}, 'turn': 0}
+        on_screen = '↑0 ↓0 0.0%/200k (anthropic) claude-opus-5-5 • high\n● Bifrost · on\n'
+        pinned_screen = '↑0 ↓0 0.0%/200k (anthropic) claude-opus-5-5 • high\n● Bifrost · pinned\n'
+        calls, log, error = self.run_confirm(
+            [idle, idle, working], [on_screen, pinned_screen],
+            pi_model='anthropic/claude-opus-5-5',
+        )
+        self.assertIsNone(error)
+        switch_cmds = launch_mod.model_switch_commands('t9', 'anthropic/claude-opus-5-5')
+        keys_calls = [c for c in calls if c[:2] == ['hc', 'keys']]
+        self.assertEqual(keys_calls, switch_cmds)
+        last_key_idx = max(i for i, c in enumerate(calls) if c[:2] == ['hc', 'keys'])
+        send_idx = calls.index(['hc', 'send', 't9', 'Read brief.md and do what it says.'])
+        self.assertLess(last_key_idx, send_idx)
+        self.assertIn('pin=on', log)
+        self.assertIn('pin=pinned', log)
+
+    def test_confirm_wrong_model_stays_wrong_leaves_unconfirmed_and_sends_nothing(self):
+        idle = {'state': 'live', 'status': {'state': 'idle'}, 'turn': 0}
+        wrong = '↑0 ↓0 0.0%/200k (openai-codex) gpt-6.3-astra • medium\n● Bifrost · on\n'
+        calls, log, error = self.run_confirm(
+            [idle], [wrong], pi_model='anthropic/claude-opus-5-5',
+        )
+        self.assertIsNotNone(error)
+        self.assertIn('startup unconfirmed', error)
+        self.assertIn('model=openai-codex/gpt-6.3-astra pin=on', error)
+        self.assertFalse(any(c[:2] == ['hc', 'send'] for c in calls))
+        # Model switch is attempted at most once, never looped.
+        self.assertEqual(
+            [c for c in calls if c[:2] == ['hc', 'keys']],
+            launch_mod.model_switch_commands('t9', 'anthropic/claude-opus-5-5'),
+        )
+
+    def test_confirm_trust_prompt_refused_session_only_then_confirms(self):
+        idle = {'state': 'live', 'status': {'state': 'idle'}, 'turn': 0}
+        working = {'state': 'live', 'status': {'state': 'working'}, 'turn': 0}
+        trust = 'Trust project folder?\n1. Trust\n5. Do not trust (this session only)\n'
+        pinned = '(agy) gemini-4-neon • medium\n● Bifrost · pinned\n'
+        calls, log, error = self.run_confirm(
+            [idle, idle, working], [trust, pinned], pi_model='agy/gemini-4-neon',
+        )
+        self.assertIsNone(error)
+        self.assertEqual(
+            [c for c in calls if c[:2] == ['hc', 'keys']],
+            [['hc', 'keys', 't9', 'down', 'down', 'down', 'down', 'enter']],
+        )
+        self.assertIn(['hc', 'send', 't9', 'Read brief.md and do what it says.'], calls)
+        self.assertIn('trust-prompt', log)
+
+    def test_confirm_no_bifrost_line_stays_unconfirmed_and_sends_nothing(self):
+        idle = {'state': 'live', 'status': {'state': 'idle'}, 'turn': 0}
+        no_bifrost = '(anthropic) claude-opus-5-5 • high\n'
+        calls, log, error = self.run_confirm(
+            [idle], [no_bifrost], pi_model='anthropic/claude-opus-5-5',
+        )
+        self.assertIsNotNone(error)
+        self.assertIn('startup unconfirmed', error)
+        self.assertIn('pin=none', error)
+        self.assertFalse(any(c[:2] == ['hc', 'send'] for c in calls))

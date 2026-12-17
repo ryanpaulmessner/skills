@@ -224,8 +224,21 @@ elif tool == 'hc':
         for t in terms: t.pop('labels', None)
         print(json.dumps(dict(terminals=terms)))
     elif args[0] == 'run':
+        if '--model' in args:
+            (root/'launched_model').write_text(args[args.index('--model') + 1])
         path.write_text(os.environ['TERMS'])
         print('{"address":"t1"}')
+    elif args[0] == 'read':
+        model_file = root/'launched_model'
+        model = model_file.read_text().strip() if model_file.exists() else 'openai-codex/gpt-6.3-astra'
+        prov, sep, mod = model.partition('/')
+        if not sep:
+            prov, mod = 'test', model
+        print(f'({prov}) {mod} • medium\\n● Bifrost · pinned')
+    elif args[0] == 'send':
+        t = next(t for t in terms if t['address']==args[1])
+        t['turn'] = t.get('turn', 0) + 1
+        path.write_text(json.dumps(terms))
     elif args == ['get', 't9', '--json']: print('{"labels":{"role":"coordinator"}}')
     elif args[0] == 'get': print(json.dumps(next(t for t in terms if t['address']==args[1])))
     else:
