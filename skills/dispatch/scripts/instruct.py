@@ -71,12 +71,12 @@ def notes(ticket):
 
 def inbox(key=None):
     for ticket in docket('ls'):
-        if key is None and ticket['status'] == 'closed':
-            continue
         if key and key not in ticket['body']:
             continue
+        closed = ticket['status'] == 'closed'
         for item in notes(ticket).values():
-            if item.id == key or (key is None and item.status != 'done'):
+            # A closed ticket has no build left to stop.
+            if item.id == key or (key is None and item.status != 'done' and not (closed and item.kind == 'stop')):
                 yield item
 
 
