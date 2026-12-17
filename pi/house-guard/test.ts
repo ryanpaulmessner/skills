@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import guard, { check } from "./index.ts";
+import guard, { check, docketDir } from "./index.ts";
 
 const repo = realpathSync(mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "house-guard-")));
 // An inherited index or worktree overrides even git -C. No fixture may use the caller's repository.
@@ -13,7 +13,8 @@ process.env.GIT_CONFIG_NOSYSTEM = "1";
 // A caller's live role belongs to its own checkout, never to these scratch repos.
 delete process.env.HC_TERMINAL_ID;
 // Resolve the parser before replacing HOME: a mise shim needs the hook directory's toolchain.
-const hooksDir = process.env.HOUSE_GUARD_HOOKS_DIR ?? join(process.env.HOME!, ".claude/hooks");
+assert.ok(docketDir, "no installed docket-owner.py to test against");
+const hooksDir = docketDir;
 const shfmt = execFileSync("sh", ["-c", `case $(command -v shfmt) in
 	*/mise/shims/*) mise which shfmt ;;
 	*) command -v shfmt ;;
@@ -187,6 +188,57 @@ const closed = spawnSync(process.execPath, ["-e", `import("${join(import.meta.di
 });
 if (closed.status !== 0) failed++;
 console.log(`${closed.status === 0 ? "ok  " : "FAIL"} block ls with hooks missing (fail closed)`);
+
+// Each folder layout a machine can have. Every command rule found must run.
+const inherited = process.env.HOUSE_GUARD_HOOKS_DIR;
+const layout = async (name: string, folders: Record<string, { docket?: boolean; refuses?: string }>, override?: string) => {
+	const home = join(repo, "homes", name);
+	for (const [folder, { docket, refuses }] of Object.entries(folders)) {
+		const dir = join(home, ".claude", folder);
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "block-dangerous-shell.sh"),
+			`#!/bin/sh\n${refuses ? `grep -q '${refuses}' && { echo ${folder} >&2; exit 2; }\n` : ""}exit 0\n`, { mode: 0o755 });
+		writeFileSync(join(dir, "block-sensitive-commit.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+		if (docket) {
+			// The checker must run on the Python that the hooks' own launcher picks.
+			writeFileSync(join(dir, "docket-owner.py"), "import os\ndef file_write(path, cwd): os.environ['PICKED']\n");
+			writeFileSync(join(dir, "hook-python.sh"), "#!/bin/sh\nPICKED=1 exec python3 -I \"$@\"\n", { mode: 0o755 });
+		}
+	}
+	mkdirSync(home, { recursive: true });
+	process.env.HOME = home;
+	if (override) process.env.HOUSE_GUARD_HOOKS_DIR = join(home, ".claude", override);
+	else delete process.env.HOUSE_GUARD_HOOKS_DIR;
+	const module = await import(new URL(`./index.ts?${name}`, import.meta.url).href);
+	process.env.HOME = repo;
+	process.env.HOUSE_GUARD_HOOKS_DIR = inherited;
+	let call: Function;
+	module.default({ on(name: string, handler: Function) { if (name === "tool_call") call = handler; } });
+	return { home, run: (command: string) => module.check(command, repo) as string | undefined,
+		write: () => call({ toolName: "write", input: { path: "notes.md", content: "x" } }, { cwd: repo }) };
+};
+const own = { refuses: "own-rule" }, shared = { docket: true, refuses: "shared-rule" };
+for (const [name, folders] of [["one", { hooks: shared }], ["split", { "docket-hooks": shared }]] as const) {
+	const { run } = await layout(name, folders);
+	assert.equal(run("echo fine"), undefined, name);
+	assert.equal(run("echo shared-rule"), Object.keys(folders)[0], name);
+}
+const both = await layout("both", { hooks: own, "docket-hooks": shared });
+assert.equal(both.run("echo fine"), undefined);
+assert.equal(both.run("echo own-rule"), "hooks", "the machine's own rules still run");
+assert.equal(both.run("echo shared-rule"), "docket-hooks");
+const chosen = await layout("chosen", { hooks: own, "docket-hooks": shared }, "docket-hooks");
+assert.equal(chosen.run("echo own-rule"), undefined, "the variable names the only folder");
+assert.equal(chosen.run("echo shared-rule"), "docket-hooks");
+const none = await layout("none", {});
+assert.equal(none.run("ls"), `BLOCKED: house-guard found no hooks in ${none.home}/.claude/hooks or ${none.home}/.claude/docket-hooks.`);
+const undocketed = await layout("no-docket", { hooks: own });
+assert.equal(undocketed.run("echo fine"), undefined);
+assert.equal(undocketed.run("echo own-rule"), "hooks");
+assert.deepEqual(await undocketed.write(), { block: true,
+	reason: `BLOCKED: house-guard found no docket-owner.py in ${undocketed.home}/.claude/hooks or ${undocketed.home}/.claude/docket-hooks.` });
+assert.equal(await both.write(), undefined);
+console.log("ok   hook folders: one, split, both, chosen and missing");
 
 type Input = { command?: string; path?: string; content?: string; edits?: unknown[] };
 type Handler = (event: { type: "tool_call"; toolName: string; input: Input }, ctx: { cwd: string }) =>

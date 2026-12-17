@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""Run the catalog gate on Git's proposed commit, including its checker."""
+import os
+import subprocess
+import sys
+import tempfile
+
+with tempfile.TemporaryDirectory() as scratch:
+    # checkout-index alone includes empty placeholders from git add -N.
+    tree = subprocess.check_output(["git", "write-tree"], text=True).strip()
+    staged = os.path.join(scratch, "staged")
+    os.mkdir(staged)
+    env = dict(os.environ, GIT_INDEX_FILE=os.path.join(scratch, "index"), GIT_WORK_TREE=staged)
+    subprocess.run(["git", "read-tree", "--no-sparse-checkout", "-u", "-m", tree],
+                   env=env, check=True)
+    sys.exit(subprocess.call([sys.executable, "-I", "-B", "scripts/check.py"], cwd=staged))
