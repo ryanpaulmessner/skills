@@ -1566,13 +1566,18 @@ def check_regate(a):
 
 
 @contextmanager
-def trial_tree(start):
+def trial_tree(a, start, revision, subject):
     with tempfile.TemporaryDirectory() as folder:
         tree = Path(folder).resolve()/'trial'
         try:
             with ask.git_lock():
                 run('git', 'worktree', 'add', '--detach', tree, start)
-            yield tree
+            try:
+                run('git', 'merge', '--no-ff', '-m', subject, revision, cwd=tree)
+            except subprocess.CalledProcessError as error:
+                path = gate_log(a, f'git merge {revision} into {start}', error)
+                raise GateFailure(path, error, 'trial merge failed') from error
+            yield tree, git(tree, 'rev-parse', 'HEAD')
         finally:
             # A failing post-checkout hook can leave the worktree registered.
             if not tree.is_symlink() and (tree/'.git').is_file():
@@ -1583,9 +1588,8 @@ def trial_tree(start):
 def regate(a):
     path = safe_path(Path.cwd(), a.pr.parent/'gates.json')
     path.unlink(missing_ok=True)  # Even a same-base rerun can fail.
-    with trial_tree(a.head) as tree:
-        run('git', 'merge', '--no-ff', '--no-edit', a.target, cwd=tree)
-        commit = git(tree, 'rev-parse', 'HEAD')
+    subject = f'chore({a.ticket}): merge {a.base} into {a.branch}'
+    with trial_tree(a, a.head, a.target, subject) as (tree, commit):
         tree_id = git(tree, 'rev-parse', 'HEAD^{tree}')
         results = run_gates(a, tree, '', commit)
     save_record(path, dict(base=a.target, tip=a.head, tree=tree_id, gates=results))
@@ -1637,13 +1641,8 @@ def candidates(a):
 
 
 def trial_merge(item, base, commands):
-    with trial_tree(base) as tree:
-        try:
-            run('git', 'merge', '--no-ff', '--no-edit', item.head, cwd=tree)
-        except subprocess.CalledProcessError as error:
-            path = gate_log(item, f'git merge {item.head} into {base}', error)
-            raise GateFailure(path, error, 'trial merge failed') from error
-        commit = git(tree, 'rev-parse', 'HEAD')
+    subject = f'chore({item.ticket}): merge {item.branch} into {item.base}'
+    with trial_tree(item, base, item.head, subject) as (tree, commit):
         combined = list(dict.fromkeys(commands + item.gate))
         run_gates(item, tree, '', commit, commands=combined)
         return commit, combined

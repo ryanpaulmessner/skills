@@ -1102,13 +1102,17 @@ esac
                                                                  'docket hold --list --json', 'docket hold x-1 --reason '))
                              for line in self.calls.read_text().splitlines()))
 
+    def require_conventional_commits(self):
+        hook = self.repo/'.git/hooks/commit-msg'
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text('#!/bin/sh\ngrep -Eq "^(chore|docs)\\(.+\\): " "$1"\n')
+        hook.chmod(0o755)
+
     def test_conventional_merge(self):
         for cwd in (self.repo, self.tree):
             self.git(cwd, 'commit', '-q', '--allow-empty', '-m', cwd.name)
         self.git(self.repo, 'push', '-q', 'origin', 'main')
-        hook = self.repo/'.git/hooks/commit-msg'
-        hook.write_text('#!/bin/sh\ngrep -Eq "^(chore|docs)\\(.+\\): " "$1"\n')
-        hook.chmod(0o755)
+        self.require_conventional_commits()
         self.publish()
         self.assertEqual(self.git(self.tree, 'log', '--merges', '--format=%s'),
                          'chore(x-1): merge main into feat/demo')
@@ -2060,11 +2064,18 @@ No'''
         self.worktrees = self.git(self.repo, 'worktree', 'list', '--porcelain')
         pr = dict(url=PULL, state='OPEN', headRefOid=self.tip, headRefName='feat/demo', baseRefName='main',
                   baseRefOid=stale, isCrossRepository=False, statusCheckRollup=[])
-        self.env.update(PRS=json.dumps([pr]), VIEW=json.dumps(pr), URL=PULL, RECORD=RECORD.replace(HEAD, self.tip),
+        approval = dict(json.loads(RECORD), head=self.tip, approved_at='2026-12-17T01:00:00Z')
+        self.env.update(PRS=json.dumps([pr]), VIEW=json.dumps(pr), URL=PULL, RECORD=json.dumps(approval),
                         CHECKOUT=json.dumps(dict(checkout=str(self.repo), reason='tracked')))
+
+    def test_queue_conventional_merge(self):
+        self.advance_base()
+        self.require_conventional_commits()
+        self.assertIn(f'--match-head-commit {self.tip}', self.cli('queue', '--gate'))
 
     def test_regate_preserves_approval(self):
         self.advance_base()
+        self.require_conventional_commits()
         self.assertIn('closeout.py regate x-1', self.cli('approved', 'x-1', code=2))
         self.cli('regate', 'x-1')
         record = json.loads(self.receipt.read_text())
@@ -2099,7 +2110,9 @@ No'''
         self.advance_base(conflict=True)
         out = self.cli('regate', 'x-1', code=1)
         self.assertEqual(self.worktrees, self.git(self.repo, 'worktree', 'list', '--porcelain'))
-        self.assertIn('publish again', out)
+        log = self.docs/'gate-fail-1.log'
+        self.assertIn(str(log), out)
+        self.assertIn('CONFLICT', log.read_text())
 
     def test_regate_failure(self):
         self.advance_base()
