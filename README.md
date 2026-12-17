@@ -130,7 +130,7 @@ Start a fresh session and ask the agent to use `flow` to pick a skill for a task
 3. Add a `[[skill]]` entry with `name`, `job`, `mode`, and `from`. For original work, use `mode = "own"` and `from = []`. Add one linked line under [Find a skill](#find-a-skill).
 4. Try the task with and without the instructions. Check that the agent takes the intended action.
 
-For the checks, use Python 3.11 or newer and Docket. Clone each catalog source from its `repo` URL into its `path` and check out its `pin`. Keep these copies read-only. The checker looks up files in those directories, not on GitHub.
+For the checks, use Python 3.9 or newer and Docket. Clone each catalog source from its `repo` URL into its `path` and check out its `pin`. Keep these copies read-only. The checker looks up files in those directories, not on GitHub.
 
 Before committing, run:
 
@@ -140,6 +140,25 @@ docket check
 ```
 
 Look for `0 errors` within the token budget. The checker compares the catalog with skill directories and README links, checks source coverage, and estimates the cost of names and descriptions that agents always load. Docket checks the ticket records. If you added, renamed, or removed a skill, preview the links again from your permanent checkout.
+
+### Optional catalog checks
+
+Run `hooks/pre-commit` from the repo root to check what Git will commit. It runs the staged `scripts/check.py` in a temporary checkout, so unstaged fixes cannot hide errors. Missing catalog sources block the commit too. Only enable it in a trusted checkout.
+
+To run it automatically, first check `git config --show-origin --get core.hooksPath`. If a path is configured, use that hook manager’s project-specific setup. Leave shared hooks and Git settings alone.
+
+With Git’s default hooks directory and **no existing pre-commit hook**, run these commands from the permanent checkout. Worktrees share the hook.
+
+```sh
+hook="$(git rev-parse --git-path hooks)/pre-commit"
+ln -s "$PWD/hooks/pre-commit" "$hook"
+```
+
+To undo, run `unlink "$hook"` only after checking that `readlink "$hook"` still points to the link target above.
+
+If you already have a repository-local shell hook, keep it. Add `hooks/pre-commit || exit $?` on its own line after the existing checks pass, before the final `exit 0`, at the repo root. Remove just that line to undo.
+
+Run `python3 scripts/linked_cost.py` separately to estimate the extra cost of linked skills across both harnesses. It counts each distinct linked skill file once, excludes house skills and assigns zero tokens to skills with `disable-model-invocation: true`. It prints totals only. A nonzero skipped count means some links, files or harness directories could not be read or parsed. The house budget and commit check ignore local links.
 
 ## Review upstream changes
 
