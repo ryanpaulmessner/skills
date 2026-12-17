@@ -35,7 +35,6 @@ function blocks(text) {
     if (start < 0 && /^\s*```mermaid\s*$/.test(line)) start = i;
     else if (start >= 0 && /^\s*```\s*$/.test(line)) { out.push({line: start + 1, source: lines.slice(start + 1, i).join('\n')}); start = -1; }
   });
-  if (!out.mermaid) throw Error('Supply --mermaid <mermaid.min.js> or set MERMAID_JS to the reader bundle.');
   return out;
 }
 
