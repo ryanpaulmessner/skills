@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Gate for the house skill set: manifest coverage, names, collisions, source refs, always-on budget."""
-import fnmatch, glob, os, re, sys
+import fnmatch, glob, os, re, shlex, sys
 
 # python -I (as the Stop hook runs these) leaves the script's folder off the import path.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -52,7 +52,7 @@ def resolve_ref(ref, sources):
         return f"unknown source in '{ref}'"
     root = os.path.expanduser(sources[name].get("path", ""))
     if not os.path.isdir(root):
-        return f"source path {sources[name].get('path')} missing for '{ref}'"
+        return None  # Report missing checkouts once per source, not per ref.
     if not rel or not glob.glob(os.path.join(root, rel)):
         return f"'{ref}' matches nothing under {sources[name].get('path')}"
     return None
@@ -121,9 +121,15 @@ def main():
         if err:
             errors.append(f"catalog: drop from: {err}")
     for sname, src in sources.items():
-        if os.path.isdir(os.path.expanduser(src.get("path", ""))):
-            for d in unmapped(catalog, sname, upstream_skill_dirs(src)):
-                errors.append(f"upstream: {sname}:{d} has no [[skill]] or [[drop]] entry")
+        root = os.path.expanduser(src.get("path", ""))
+        if not os.path.isdir(root):
+            message = f"upstream: {sname}: source path {src.get('path')} missing"
+            if root and src.get("repo"):
+                message += "; run " + shlex.join(["git", "clone", src["repo"], root])
+            errors.append(message)
+            continue
+        for d in unmapped(catalog, sname, upstream_skill_dirs(src)):
+            errors.append(f"upstream: {sname}:{d} has no [[skill]] or [[drop]] entry")
 
     readme = os.path.join(ROOT, "README.md")
     if not os.path.isfile(readme):

@@ -5,7 +5,6 @@ import argparse
 import json
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 
@@ -52,14 +51,14 @@ def ticket_read(cli, *args, cwd):
 
 def stale_reason(ticket):
     # Resolve the shared prefix registry outside any checkout: a local docket.toml
-    # rejects other repos' prefixes. Older hosts may only have foreman.
-    resolver = "docket" if shutil.which("docket") else "foreman"
-    report = Path(ticket_read(resolver, "doc", "path", "report", ticket, "--json", cwd="/")["path"])
+    # rejects other repos' prefixes.
+    report = Path(ticket_read("docket", "doc", "path", "report", ticket, "--json", cwd="/")["path"])
     if not report.is_absolute() or report.parts[-3:] != ("builds", ticket, "report.md"):
         raise ValueError("invalid ticket report path")
     repo = report.parents[2]
-    cli = "docket" if (repo / "docket.toml").is_file() else "foreman"
-    local = ticket_read(cli, "show", ticket, "--json", cwd=repo)
+    if not (repo / "docket.toml").is_file():
+        raise ValueError("ticket repo has no docket.toml")
+    local = ticket_read("docket", "show", ticket, "--json", cwd=repo)
     if local.get("id") != ticket or local.get("status") not in ("open", "in_progress", "closed"):
         raise ValueError("invalid ticket status")
     if local["status"] == "closed":

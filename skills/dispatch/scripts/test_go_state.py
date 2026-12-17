@@ -19,11 +19,11 @@ def ticket(ticket_id, status, go=None, kind='task', blocked_by=()):
 class GoStateTest(unittest.TestCase):
     def run_script(self, tickets, queued=(), running=(), ready=(), pickup=None, builds=(),
                    published=(), holds=None, other=(), stalled=(), skipped=(), questions=(), steps=(),
-                   why=None, board=None):
+                   why=None, board=None, labels=None, peer=None, scope=None):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         subprocess.run(['git', 'init', '-q', temp.name], check=True)
-        root = Path(temp.name)
+        root = Path(temp.name).resolve()
         if other:
             (root / 'other').mkdir()
             (root / 'config/docket').mkdir(parents=True)
@@ -37,7 +37,25 @@ class GoStateTest(unittest.TestCase):
             (folder / 'loop.md').write_text(
                 f'- Branch: fix/{key}\n- Terminal: {address}\n- Report: {folder}/report-r2.md\n')
             (folder / ('report-r2.md' if current else 'report.md')).touch()
+        if labels is not None:
+            hc = root / 'hc'
+            hc.write_text(f'''#!{sys.executable}
+import json,sys,os
+from pathlib import Path
+args = sys.argv[1:]
+if args == ['get','t1','--json']:
+    Path('own').touch(exist_ok=False)
+    print(json.dumps(dict(labels={labels!r})))
+elif args == ['ls','--label','role=coordinator','--json']:
+    print(json.dumps(dict(terminals=[dict(address='t2',state='live',cwd=os.getcwd())] if {peer!r} else [])))
+elif args == ['get','t2','--json']:
+    print(json.dumps(dict(labels=dict(role='coordinator',scope={peer!r}))))
+else: sys.exit(2)
+''')
+            hc.chmod(0o755)
         if builds:
+            subprocess.run(['git', 'remote', 'add', 'origin', 'https://github.com/example/demo.git'],
+                           cwd=root, check=True)
             hc = root / 'hc'
             hc.write_text(
                 f'#!{sys.executable}\nimport json,sys\n'
@@ -50,6 +68,7 @@ class GoStateTest(unittest.TestCase):
                 'assert sys.argv[1:4] == ["pr", "list", "--head"]\n'
                 f'if {published is None}: sys.exit(1)\n'
                 'assert sys.argv[5:7] == ["--state", "open"]\n'
+                'assert sys.argv[-2:] == ["--repo", "example/demo"]\n'
                 f'print(json.dumps([{{}}] if sys.argv[4] in {published!r} else []))\n')
             gh.chmod(0o755)
         docket = root / 'docket'
@@ -58,7 +77,11 @@ class GoStateTest(unittest.TestCase):
             f'tickets={tickets!r}\nqueued={queued!r}\nready={ready!r}\npickup={pickup or {}!r}\n'
             'from pathlib import Path\n'
             f'if Path.cwd().name == "other": tickets={other!r}\n'
-            'if sys.argv[1:]==["ls","--json"]: print(json.dumps(tickets))\n'
+            f'if (sys.argv[1] == "stalled" or sys.argv[1:3] == ["ready", "--go"]) and {bool(scope)!r}:\n'
+            f'    assert sys.argv[-3:] == ["--scope", {scope!r}, "--json"]\n'
+            '    del sys.argv[-3:-1]\n'
+            '    Path(sys.argv[1]).touch()\n'
+            'if sys.argv[1:]==["ls","--json"]: print(json.dumps([dict({"body":""}, **t) for t in tickets]))\n'
             'elif sys.argv[1:]==["stalled","--json"]:\n'
             f'    print(json.dumps({{"tickets": {stalled!r}, "skipped": {skipped!r}, **{board or {}!r}}}))\n'
             'elif sys.argv[1:] in (["question","ls","--json"], ["step","list","--json"]):\n'
@@ -91,17 +114,58 @@ class GoStateTest(unittest.TestCase):
             f'    print(json.dumps({{"ids": {running!r}, "running": {len(running) if running is not None else None}}}))\n'
             'else: sys.exit(2)\n')
         docket.chmod(0o755)
+        env = os.environ.copy()
+        env.pop('HC_TERMINAL_ID', None)
+        if labels is not None:
+            env['HC_TERMINAL_ID'] = 't1'
+        self.root = root
         result = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True,
-                                cwd=temp.name, env={**os.environ, 'PATH': temp.name,
+                                cwd=temp.name, env={**env, 'PATH': temp.name + os.pathsep + os.defpath, 'HOME': temp.name,
+                                                    'XDG_DATA_HOME': temp.name,
                                                     'XDG_CONFIG_HOME': str(root / 'config')})
         return result, (json.loads(result.stdout) if result.stdout else None)
+
+    def test_session_scope(self):
+        repo = dict(role='coordinator')
+        board = dict(board='empty', stale_holds=[], finished_epics=[], go_outside_queue=[],
+                     needs_design=[], needs_attention=[], skipped_builds=[], unreported=[])
+        baseline, _ = self.run_script([], board=board)
+        plain, _ = self.run_script([], board=board, labels=repo)
+        self.assertEqual((plain.returncode, plain.stdout), (4, baseline.stdout))
+        for scope, labels, peer in [('a-1', dict(repo, scope='a-1'), None), ('repo', repo, 'a-1')]:
+            rows = [dict(ticket(key, 'open', kind='epic'), parent=None,
+                         body='- 2026-01-01 user: [instruction abc] change') for key in ('a-1', 'a-2')]
+            result, out = self.run_script(rows, board=board, labels=labels, peer=peer, scope=scope)
+            self.assertEqual(result.returncode, 4, result.stderr)
+            self.assertEqual([i['ticket'] for i in out['pending_instructions']],
+                             ['a-1' if scope == 'a-1' else 'a-2'])
+            self.assertTrue((self.root/'own').exists())
+            self.assertTrue((self.root/'stalled').exists())
+        for bad in ('', 'a/1', 'a_1', None):
+            result, _ = self.run_script([], board=board, labels=dict(repo, scope=bad))
+            self.assertEqual(result.returncode, 1)
+
+    def test_scoped_legacy_reads(self):
+        rows = [dict(ticket(key, 'open', kind='epic'), parent=None) for key in ('a-1', 'a-2')]
+        rows += [dict(ticket(key, 'open', GO), parent=key[:3]) for key in ('a-1.1', 'a-2.1')]
+        result, out = self.run_script(rows, queued=['a-1.1'], scope='a-1',
+                                      labels=dict(role='coordinator', scope='a-1'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(out['go_outside_queue'], [])
+        self.assertTrue((self.root/'ready').exists())
 
     def test_docket_board_replaces_local_rules(self):
         board = dict(board='work', stale_holds=[dict(id='a-1', reason='duplicate', age_minutes=1)],
                      finished_epics=[], go_outside_queue=[], needs_design=[], needs_attention=[],
                      skipped_builds=[dict(id='a-2', kind='turn_ended', terminal='t2', reason='offline')],
                      unreported=[], unreported_reason=None)
-        result, out = self.run_script([], queued=None, board=board, skipped=['not a build'])
+        row = dict(id='a-1', status='in_progress', body=(
+            '- 2026-01-01 user: [instruction old] earlier\n'
+            '- 2026-01-01 user: [instruction old acting] started\n'
+            '- 2026-01-01 user: [instruction old done] verified\n'
+            '- 2026-01-01 user: [instruction abc] change'))
+        result, out = self.run_script([row], queued=None, board=board, skipped=['not a build'])
+        self.assertEqual(out['pending_instructions'], [dict(id='abc', ticket='a-1', kind='ordinary')])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(out['skipped'], board['skipped_builds'])
         self.assertEqual(out['stale_holds'], board['stale_holds'])
@@ -268,7 +332,7 @@ class GoStateTest(unittest.TestCase):
              ticket('a-3', 'open'), ticket('a-4', 'closed', go=GO),
              ticket('a-5', 'open', go=GO, kind='epic')], queued=['a-2'])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(out, {'go_outside_queue': [], 'board': 'work', 'unreported': [],
+        self.assertEqual(out, {'pending_instructions': [], 'go_outside_queue': [], 'board': 'work', 'unreported': [],
                                'stale_holds': [], 'needs_attention': [], 'finished_epics': []})
 
     def test_in_review_pickup_is_accounted_not_work(self):
@@ -279,6 +343,20 @@ class GoStateTest(unittest.TestCase):
         self.assertEqual(out['board'], 'empty')
         self.assertEqual(out['needs_attention'], [])
         self.assertEqual(out['unreported'], [])
+
+    def test_waiting_for_undo_is_empty(self):
+        board = dict(board='empty', stale_holds=[], finished_epics=[], go_outside_queue=[],
+                     needs_design=[], needs_attention=[], skipped_builds=[], unreported=[])
+        for source, queued, summary in (('board', ['a-1'], board), ('legacy', ['a-1'], None),
+                                        ('stalled only', [], None)):
+            with self.subTest(source=source):
+                result, out = self.run_script(
+                    [ticket('a-1', 'open', go=GO)], queued=queued, board=summary,
+                    pickup={'a-1': 'waiting_for_undo'},
+                    stalled=[{'id': 'a-1', 'accounted': {'kind': 'waiting_for_undo'}}])
+                self.assertEqual(result.returncode, 4, result.stderr)
+                self.assertEqual(out['board'], 'empty')
+                self.assertNotIn('a-1', result.stdout)
 
     def test_waiting_for_slot_is_accounted_not_work(self):
         for why in ('limit_unset', 'limit_reached'):
@@ -337,7 +415,7 @@ class GoStateTest(unittest.TestCase):
             [ticket('a-4', 'open', blocked_by=['a-1']), ticket('a-5', 'deferred'),
              ticket('a-6', 'open', kind='epic')], queued=list(pickup), pickup=pickup)
         self.assertEqual(result.returncode, 4, result.stderr)
-        self.assertEqual(out, {'go_outside_queue': [], 'board': 'empty', 'unreported': [],
+        self.assertEqual(out, {'pending_instructions': [], 'go_outside_queue': [], 'board': 'empty', 'unreported': [],
                                'stale_holds': [], 'needs_attention': [], 'finished_epics': []})
 
     def test_stopped_build_needs_attention_even_outside_ready(self):

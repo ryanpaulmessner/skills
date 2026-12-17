@@ -6,7 +6,9 @@
 
 ## Overview
 
-**Testing skills is just TDD applied to process documentation.**
+**Reference text** (API docs, syntax guides): one lookup check after editing, five reps. Record how many found the right answer. Stop here.
+
+**Behavior rules**: five fresh sessions before and five more after. The pressure tests below apply only to these rules.
 
 You run scenarios without the skill (RED - watch agent fail), write skill addressing those failures (GREEN - watch agent comply), then close loopholes (REFACTOR - stay compliant).
 
@@ -21,11 +23,6 @@ Test skills that:
 - Have compliance costs (time, effort, rework)
 - Could be rationalized away ("just this once")
 - Contradict immediate goals (speed over quality)
-
-Don't test:
-- Pure reference skills (API docs, syntax guides)
-- Skills without rules to violate
-- Skills agents have no incentive to bypass
 
 ## TDD Mapping for Skill Testing
 

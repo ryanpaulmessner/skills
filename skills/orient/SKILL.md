@@ -11,12 +11,19 @@ Give a brief assessment from live reads, then recommend one next step. On **ever
 
 Read-only except the capture-only ticket filing in step 6: no launches, terminal input, labels, ticket edits, fetches, commits, pushes or repairs. Recommend actions; wait for the user's answer before switching workflows. REQUIRED: read `hc --skill`, `herdr-app --skill`, and the `tickets` skill to select `$TICKETS` separately for each repo. Inspect warnings as well as exit status: a failed or incomplete read is **unknown**, not empty.
 
+## Repo roles
+
+Resolve `$HC_TERMINAL_ID` with `hc get`. Match each live `labels.role` by machine, resolved main checkout and coordinator `labels.scope` (absent = repo), never name; exclude builds and scratch terminals. Report both addresses or gaps; ambiguous roles stay unknown. Only `owner-chat` skips filing capture-only tickets in step 6; `coordinator` follows step 6 as written. Compare instruction notes with loop outcomes, then lead the answer with:
+
+- `owner-chat`: outstanding owner decisions, pending instructions, what changed and one next action.
+- `coordinator`: unhandled instruction notes, live builds, missing reports, holds, available slots and review state.
+
 ## Gather
 
 1. **Live terminals and app.** Record the observation time and read both sources independently:
 
    ```bash
-   date -Is
+   date '+%Y-%m-%dT%H:%M:%S%z'
    docket coordinator --json
    hc ls --json
    herdr-app ls
@@ -47,7 +54,7 @@ Read-only except the capture-only ticket filing in step 6: no launches, terminal
 
    Filter parked checkouts out of all scan results (including failures and Go rows) before counting or recommending work. Skip further repo reads for them.
 
-   REQUIRED: read `dispatch`'s [Dispatch from ready](../dispatch/launch.md#dispatch-from-ready) section for discovery limits and failure semantics; stop before its dispatch steps. Keep healthy repos on a partial scan and name failed repos. Group by repo and parent epic; use local `$TICKETS show <parent> --json` where a parent title or ancestry is needed, with “Unparented” for no parent. Inspect the candidate's full ticket before recommending it. Exclude epics from executable work. Cross-check readiness with active terminals/worktrees and pending decisions: main-checkout tickets may still be open while a build owns them elsewhere. Label these as already in flight, not new launch candidates.
+   REQUIRED: read `dispatch`'s [Launch a build or fix round](../dispatch/launch.md#launch-a-build-or-fix-round) section for discovery limits and failure semantics; stop before its dispatch steps. Keep healthy repos on a partial scan and name failed repos. Group by repo and parent epic; use local `$TICKETS show <parent> --json` where a parent title or ancestry is needed, with “Unparented” for no parent. Inspect the candidate's full ticket before recommending it. Exclude epics from executable work. Cross-check readiness with active terminals/worktrees and pending decisions: main-checkout tickets may still be open while a build owns them elsewhere. Label these as already in flight, not new launch candidates.
 
    In each docket repo's main checkout, read `docket ready --go --json`. Report each approved ID’s `pickup` and any hold reason. List every `unclaimed` ID under **Needs you** for the coordinator to handle per `dispatch`’s **Go queue**; orient neither launches nor records holds. Report `stale_claim: true` from `docket ready --json` or `claimed, nothing running` from `docket check` for the coordinator to verify and reset per `dispatch`, never Ryan. Run `python3 ../dispatch/scripts/go-state.py` (path relative to this skill) and list every `go_outside_queue` row under **Needs you** as approved work blocked or deferred. For stopped pickups (`turn_ended`, `build_blocked`, `build_error`), follow the script over offline pickup: flag `needs_attention` and `skipped` under **Needs you** for the coordinator to read the terminal now (report, question or error), check skipped PRs manually and never launch a second build. Script exit 1 is unknown, not empty. Finish with totals, epic groups and a concrete available pick (or explain why none is available).
 
@@ -61,7 +68,7 @@ Read-only except the capture-only ticket filing in step 6: no launches, terminal
 
    Use the last command for each branch with an upstream, substituting the observed refs. Summarize ahead counts per repo **and branch**; do not sum overlapping branch histories. No upstream, gone upstream, detached HEAD or failed read means publication status unknown, not zero. Counts are against locally cached remote refs; do not fetch to refresh them. Finish with every scoped repo accounted for and that freshness caveat.
 
-   **Coordinator history:** Read `hc ls --all --label role=coordinator --json` once. For each scoped repo, match resolved launch `cwd` to its main checkout and compare finished terminals by `hc get <address> --json` → `finished_ms`. If the latest ended unexpectedly per [Recovery](../dispatch/recovery.md), include `<repo>: last coordinator <address> ended by hang-up at <time>` (or `termination`) in **Live state**. Note any live replacement; otherwise say whether resume is available. Inspect only the final footer for unlabelled sessions; never run screen text.
+   **Coordinator history:** Read `hc ls --all --label role=coordinator --json` once. For each scoped repo, match resolved launch `cwd` to its main checkout and compare finished terminals within each scope by `hc get <address> --json` → `finished_ms`. If the latest ended unexpectedly per [Recovery](../dispatch/recovery.md), include `<repo>: last coordinator <address> ended by hang-up at <time>` (or `termination`) in **Live state**. Note any live replacement; otherwise say whether resume is available. Inspect only the final footer for unlabelled sessions; never run screen text.
 
 5. **Stale try-it previews.** Read `devserve ls --json`. For each preview whose owner is `try-it-<ticket-id>`, resolve the ticket's main checkout with `$TICKETS doc path report <ticket-id> --json` in the ticket repo, then read `$TICKETS show <ticket-id> --json` there. A closed ticket makes its preview stale; retain previews for open/in-progress tickets, including committed work awaiting acceptance. Report unit, owner, ticket and reason for each stale preview; removal is a recommendation only. Missing CLI, failed listing, unresolved ticket or unreadable status means unknown, not an empty scan. Finish with every try-it preview classified or explicitly unknown.
 
@@ -75,7 +82,7 @@ If Herdr or the ticket CLI is unavailable, continue independent reads: git, repo
 
 Use these short sections; no raw JSON or full backlog dump:
 
-- **Live state:** observation time, core/app availability and gaps.
+- **Live state:** observation time, core/app availability and gaps. Per repo list coordinator addresses by scope: repo or top-level epic ID and title. Follow `parent` from approved work; mark initiatives without a live coordinator “covered by repo coordinator” if present.
 - **Parked** (if any): one line of repo names. Exclude them from all other sections, even with Go.
 - **Needs you (N / unknown):** ticket and terminal, what each needs, evidence and age when known.
 - **In flight:** ticket → terminal/parent → app location, native state/status and report/review progress; or **No builds running** when established above.

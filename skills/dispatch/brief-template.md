@@ -5,7 +5,7 @@ Default model: openai-codex/gpt-6.3-astra
 ## Standing rules
 - You are a build session. Your coordinator is the session in Herdr terminal {coordinator}. Read `hc --skill` before driving terminals.
 - Work only in {worktree} on {branch}. One writer per worktree. Start no child agents unless this brief explicitly authorizes them. Authorized without asking: the fresh test sessions this brief requires, as read-only interactive pi (`hc run --bg`, `--tools read --no-mcp --no-skills --no-context-files --no-session`) labelled `scratch=1` and `ticket={ticket}`, at most five at a time. No other child sessions.
-- Run one heavy command at a time (full suites, compiles, bundlers) under `nice -n 19`. Cap parallel jobs at about a quarter of the machine’s cores using the stack’s settings (e.g. `CARGO_BUILD_JOBS`, `RUST_TEST_THREADS`, `mix test --max-cases`, `-j`). Run focused tests while working, then the full gate once at the end.
+- Run one heavy command at a time (full suites, compiles, bundlers) under `nice -n 19`. Cap parallel jobs at about a quarter of the machine’s cores using the stack’s settings (e.g. `CARGO_BUILD_JOBS`, `RUST_TEST_THREADS`, `mix test --max-cases`, `-j`). Run focused tests while working, then only the gates named under Done when for paths you touched. Builds never run the Python 3.9 check. Publish runs every gate.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.
 - Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout {repo} (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question`, `docket hold`, `docket release` or `docket go` on the real repo from a build. Use a scratch repo for probes.
 - Never run `hc` with `XDG_RUNTIME_DIR` changed.
@@ -29,7 +29,7 @@ Default model: openai-codex/gpt-6.3-astra
 <<FILL: Read first>>
 
 ## Tickets
-{tickets}. Start with `docket update <id> --status in_progress` for each unclaimed ticket in {repo}.
+{tickets}. The coordinator has claimed the tickets. Do not change ticket status.
 The coordinator creates new tickets in the main checkout and closes them after verification. Report discovered work rather than creating tickets here.
 
 ## Skills
@@ -58,4 +58,8 @@ Send material blockers to the coordinator with `hc send`. Work until every done 
 <<FILL: Done when>>
 
 ## Report back
-At the standing-rules report path: what changed, evidence, review findings per axis (fixed and open), remaining work, commit SHA(s) if any, and final gate output. Include a `## Try it` block for user-facing work: preview unit, owner and URL; walkthrough JSON path; seed commands with preview database settings; recording command, result and video path. Then send the report path as specified above.
+Write one file at the standing-rules report path:
+- Coordinator marked this brief `Small` under Done when: use the `pr` skill’s format only (Summary, Evidence, Merge Danger), then append `## Review notes` with findings per axis and anything unverified. The coordinator creates `pr.md`.
+- Otherwise: what changed, evidence, review findings per axis (fixed and open), remaining work, commit SHA(s) if any, and final gate output.
+
+For either format, include a `## Try it` block for user-facing work: preview unit, owner and URL; walkthrough JSON path; seed commands with preview database settings; recording command, result and video path. Then send the report path as specified above.

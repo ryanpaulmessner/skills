@@ -38,9 +38,9 @@ Do not skip it.
 - **Facts only.** A table, column, state or event that does not exist yet is marked as proposed. If you
   could not read something, say so in the pack; do not draw a guess.
 - **Every Mermaid block must draw in the reader's Mermaid, and you must prove it before the pack is
-  saved, linked or put on a card.** Run `node <skill dir>/scripts/check-mermaid.cjs <pack.md>`. It draws
-  each block headless with the Mermaid build the foreman board uses (`--mermaid <file>` for another
-  reader) and a time limit for each block. Exit 0 is the only pass. A block that does not parse shows
+  saved, linked or put on a card.** Run `node <skill dir>/scripts/check-mermaid.cjs <pack.md> --mermaid <file>`.
+  Use the reader’s own Mermaid bundle. Set `MERMAID_JS` to its path to omit the flag.
+  Each block draws headlessly with a time limit. Exit 0 is the only pass. A block that does not parse shows
   as text on the board; a block that hangs freezes the reader's browser tab (2026-12-10). The Mermaid
   CLI is not a substitute: it has a newer Mermaid and passed two blocks that the board could not draw.
   If the script cannot run, post a `chore` card for the missing tool and wait. Never fall back to
