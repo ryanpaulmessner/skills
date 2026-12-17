@@ -39,8 +39,9 @@ if tool == 'docket' and args == ['branch', '--json']:
 with (root/'calls').open('a') as f:
     print(tool, *args, file=f)
 if tool == 'gh' and args[0] == 'pr':
-    if '--repo' not in args or args[args.index('--repo')+1].lower() != 'test/demo':
-        sys.exit('wrong GitHub target: ' + os.environ['GH_REPO'])
+    repo = args[args.index('--repo')+1] if '--repo' in args else os.environ['GH_REPO']
+    if '--repo' not in args or repo.lower() != os.environ['EXPECTED_GH_REPO']:
+        sys.exit('wrong GitHub target: ' + repo)
 if 'QUEUE' in os.environ:
     pulls = json.loads(os.environ['QUEUE'])
     if tool == 'gh' and args[:2] == ['pr','view']:
@@ -82,7 +83,6 @@ elif tool == 'gh':
                       baseRefName=args[args.index('--base')+1], headRefName=args[args.index('--head')+1])
             (root/'created').write_text(json.dumps(pr))
         (root/'body').write_bytes(Path(args[args.index('--body-file')+1]).read_bytes())
-        repo = args[args.index('--repo')+1] if '--repo' in args else os.environ['GH_REPO']
         print(os.environ['URL'].replace('test/demo', repo))
     elif args[:2] == ['pr','view']:
         if 'VIEW' in os.environ:
@@ -249,7 +249,7 @@ class CloseoutTest(unittest.TestCase):
         self.answer = dict(kind='confirm', pull=URL, evidence=[URL], status='answered', answer='accept')
         self.env = dict(os.environ, HOME=str(self.root), XDG_CONFIG_HOME=str(self.root), XDG_DATA_HOME=str(self.root),
                         GIT_CONFIG_NOSYSTEM='1', GIT_ALLOW_PROTOCOL='file', GH_REPO='unrelated/default',
-                        PATH=f'{self.root}:/usr/bin:/bin',
+                        EXPECTED_GH_REPO='test/demo', PATH=f'{self.root}:/usr/bin:/bin',
                         URL=URL, ANSWERS=json.dumps([self.answer]))
         self.env.pop('COORDINATOR_HARNESS', None)  # This fixture provides a pi stub.
         self.env.pop('HC_TERMINAL_ID', None)  # Never inherit the runner's real Herdr address.
@@ -2280,12 +2280,14 @@ No'''
             self.config.write_text(config)
             self.assertIn('configured', self.cli('approved', 'x-1', code=2))
         self.config.write_text("repos = ['~/demo']\nwatch = ['~/demo']")
-        for origin in ('https://github.com/demo/other', 'git@github.com:test/demo.git\nother'):
-            self.env['ORIGIN'] = origin
-            self.assertIn('origin', self.cli('approved', 'x-1', code=2))
+        self.env.update(ORIGIN='https://github.com/demo/other', EXPECTED_GH_REPO='demo/other')
+        self.assertIn('pull request does not match checkout origin', self.cli('approved', 'x-1', code=2))
+        self.assertIn('gh pr list --repo demo/other', self.calls.read_text())
+        self.env.update(ORIGIN='git@github.com:test/demo.git\nother', EXPECTED_GH_REPO='test/demo')
+        self.assertIn('single supported GitHub origin', self.cli('approved', 'x-1', code=2))
         self.assertNotIn('pull show', self.calls.read_text())
         self.env['ORIGIN'] = 'ssh://git@github.com/Test/Demo.git'
-        self.assertIn(f'--match-head-commit {HEAD}', self.cli('approved', 'x-1'))
+        self.assertIn(f'--repo Test/Demo --match-head-commit {HEAD}', self.cli('approved', 'x-1'))
 
     def test_approved_refuses_redirected_explicit_repo(self):
         self.approval_build()
