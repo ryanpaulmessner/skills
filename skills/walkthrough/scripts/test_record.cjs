@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {spawn} = require('node:child_process');
-const {playwright} = require('./browser.cjs');
+const {launch} = require('./playwright.cjs');
 const browserTest = {skip:!process.env.WALKTHROUGH_BROWSER_TEST};
 
 async function record(t, html, steps, viewport) {
@@ -28,7 +28,7 @@ async function record(t, html, steps, viewport) {
 }
 
 async function dimensions(file) {
-  const browser = await playwright().chromium.launch();
+  const {browser} = await launch('chromium');
   try {
     const page = await browser.newPage();
     return await page.evaluate(data => new Promise((resolve,reject) => {

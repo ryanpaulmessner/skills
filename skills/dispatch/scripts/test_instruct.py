@@ -15,7 +15,7 @@ a = sys.argv[1:]
 notes = root/'notes'
 with open('calls', 'a') as f: print(' '.join([Path(sys.argv[0]).name, *a]), file=f)
 if Path(sys.argv[0]).name == 'docket':
-    ticket = dict(id='x-1', status='in_progress', body=notes.read_text())
+    ticket = dict(id='x-1', status=os.getenv('STATUS','in_progress'), body=notes.read_text())
     if a[0] == 'note':
         if os.getenv('FAIL_SAVE'): sys.exit(1)
         if os.getenv('DROP_NOTE'): sys.exit(0)
@@ -102,6 +102,20 @@ class Instructions(unittest.TestCase):
         result = self.new()
         self.assertIn('wake failed',result)
         self.assertIn(result.split()[1],self.cli('pending'))
+
+    def test_closed_ticket_lists_only_unfinished_work(self):
+        self.build()
+        self.new('--stop')
+        self.env['STATUS'] = 'closed'
+        self.assertEqual(json.loads(self.cli('pending','--json')),[])
+        key = self.new().split()[1]
+        waiting = [dict(id=key,ticket='x-1',kind='ordinary')]
+        for value in ('seen','acting'):
+            self.assertEqual(json.loads(self.cli('pending','--json')),waiting)
+            self.cli('outcome','x-1',key,value,'--evidence','checked')
+        self.assertEqual(json.loads(self.cli('pending','--json')),waiting)
+        self.cli('outcome','x-1',key,'done','--evidence','checked')
+        self.assertEqual(json.loads(self.cli('pending','--json')),[])
 
     def test_stop_once(self):
         self.build()
