@@ -186,13 +186,45 @@ Screenshots are S-tier, and required when the change alters anything the user se
 - Embed captures in a Change / Before / After table, one row per `TICKET/CHANGE`. Put extra states below the table.
 - Use full final base and head commit IDs for `Captured:`. Capture both revisions at the same width, theme and data, even for new UI (show the previous screen). Never reuse proposal URLs. Recapture after a push changes either revision.
 - For `closeout.py publish`, leave the table out of `pr.md`. Write `builds/<primary>/evidence/manifest.json`, e.g. `[{"change":"app-1/badge","before":"old.png","after":"new.png","extra":["hover.png"]}]`. Use PNG filenames in that folder or absolute paths, with distinct names per change. `extra` is optional. Match every selected design change exactly. `publish` pushes only listed pictures to the orphan `pr-assets` branch, checks the pinned blobs and inserts the table and extras. Check the rendered PR.
-- Without a manifest, provide the table yourself. Keep captures off the code branch. Embed `![after](https://github.com/<owner>/<repo>/blob/<full sha>/<ticket>/<name>/<file>.png?raw=true)` pinned to `pr-assets` (never merge it). Require HTTP 200 for public images or check the private PR.
+- Without a manifest, provide the table yourself. Keep captures off the code branch. Embed `![after](https://github.com/<owner>/<repo>/blob/<full sha>/<ticket>/<name>/<file>.png?raw=true)` pinned to [`pr-assets`](#prepare-pr-assets) (never merge it). Require HTTP 200 for public images or check the private PR.
 - Crop to the part that changed, or add one full-window capture for context plus crops. Caption each with what to look at.
 - Captures of made-up data say so. Never capture the user's real private data into a public repo.
 - No "before" exists for a new screen: say "new" in that cell.
 - If a required capture is missing, stop before publishing and report the blocker.
 
 Execution-based evidence is A-tier. Test results, console output. Show the exact test that now fails and passes, using pseudocode.
+
+#### Prepare pr-assets
+
+Leave the current checkout and index alone. Check both refs from the repo, recording each exit status.
+
+```sh
+git show-ref --exists refs/heads/pr-assets
+git ls-remote --exit-code --heads origin refs/heads/pr-assets
+```
+
+Each returns 0 for present or 2 for absent. Stop on any other result, including an unreadable origin.
+
+**Existing branch.** Fetch the remote tip if present. If only origin has `pr-assets`, start the local branch at that tip. Use a clean, separate worktree on `pr-assets` and keep the existing images and history. Stop on conflicting tips or a busy worktree. Never reset or recreate the branch.
+
+**First use.** Proceed only if **both return 2**. Check `git worktree list --porcelain` and stop if another worktree already names `refs/heads/pr-assets`, even before its first commit. Replace `<new-parent>` with a fresh directory outside the checkout.
+
+```sh
+git worktree add --orphan <new-parent>/pr-assets
+```
+
+Git takes the branch name from the final directory. Omit `-b`, tracking flags (including `--no-track`) and any start point. In the new worktree, before staging, require `git branch --show-current` to print `pr-assets` and `git config --get-regexp '^branch\.pr-assets\.(remote|merge)$'` to print nothing and exit 1 (no upstream).
+
+**Both cases.** Copy and `git add --` only the reviewed PNGs by exact path in the asset worktree. For design options use `TICKET/CHANGE/OPTION.png`. Docket matches the directory to the change key. Compare the entire `git diff --cached --name-status` with the reviewed list before committing. For two new options `a` and `b` across changes `frame` and `result`, only these four additions should appear.
+
+```text
+A	TICKET/frame/a.png
+A	TICKET/frame/b.png
+A	TICKET/result/a.png
+A	TICKET/result/b.png
+```
+
+Stop on any mismatch, including `TICKET/a/frame.png`. After the first commit, `git rev-list --parents -n 1 HEAD` must print just the commit ID (no parents).
 
 ### Merge Danger
 
