@@ -68,7 +68,7 @@ walkthrough record builds/<ticket>/walkthrough.json --url http://127.0.0.1:4000 
 
 Only HTTP bases on `localhost` or `127.0.0.1` are accepted. Both modes use a fresh browser context, not Ryan's Chrome login: include the app's local test sign-in path when needed. Do not put production credentials into walkthrough files. Preview seed/actions may change local data; use the preview database, not production.
 
-Requires Node and an existing Playwright package/browser. Resolution checks the local package, then existing npm exec cache; `WALKTHROUGH_PLAYWRIGHT` can name an installed package directory. Nothing is downloaded automatically. If either dependency is missing, ask for approval before installing a package or browser.
+Requires Node and an existing Playwright package/browser. Resolution checks the local package, then the npm exec cache from newest to oldest, and skips a version whose browser is not installed. `WALKTHROUGH_PLAYWRIGHT` names the one package directory to use instead. Nothing is downloaded automatically. If either dependency is missing, ask for approval before installing a package or browser.
 
 ## Live in Ryan's Chrome — only when asked
 

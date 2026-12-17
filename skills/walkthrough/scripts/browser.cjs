@@ -1,21 +1,9 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const os = require('node:os');
 const {parseAction} = require('./walkthrough.cjs');
 const player = require('./player.cjs');
-
-function playwright() {
-  if (process.env.WALKTHROUGH_PLAYWRIGHT) return require(process.env.WALKTHROUGH_PLAYWRIGHT);
-  try { return require('playwright'); } catch (error) {
-    if (error.code !== 'MODULE_NOT_FOUND') throw error;
-  }
-  const cache = path.join(process.env.npm_config_cache || path.join(os.homedir(), '.npm'), '_npx');
-  const candidates = fs.existsSync(cache) ? fs.readdirSync(cache).map(name => path.join(cache, name, 'node_modules/playwright')).filter(p => fs.existsSync(path.join(p, 'package.json'))) : [];
-  candidates.sort((a, b) => require(path.join(b, 'package.json')).version.localeCompare(require(path.join(a, 'package.json')).version, undefined, {numeric:true}));
-  if (candidates.length) return require(candidates[0]);
-  throw Error('Playwright not found. Set WALKTHROUGH_PLAYWRIGHT to an installed package directory; ask before installing.');
-}
+const {launch} = require('./playwright.cjs');
 
 function baseURL(value) {
   const url = new URL(value);
@@ -86,7 +74,7 @@ async function start(doc, options) {
   const base = baseURL(options.url);
   const recording = options.command === 'record';
   if (recording) fs.mkdirSync(options.out, {recursive:true});
-  const browser = await playwright().chromium.launch({headless:recording});
+  const {browser} = await launch('chromium',{headless:recording});
   const context = await browser.newContext({viewport:{width:1440,height:900}, ...(recording ? {recordVideo:{dir:path.resolve(options.out),size:{width:1440,height:900}}} : {})});
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
@@ -136,4 +124,4 @@ async function start(doc, options) {
     await browser.close();
   }
 }
-module.exports = {start, runStep, baseURL, playwright};
+module.exports = {start, runStep, baseURL};
