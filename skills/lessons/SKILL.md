@@ -3,7 +3,7 @@ name: lessons
 description: "Use when the user corrects you, says something you did or claimed was wrong, or repeats an instruction you missed; turns the correction into a proposed check and a lesson ticket."
 ---
 
-<!-- house: own; moved from the Lessons section of verify-before-claiming (2026-10-16); rewritten on foreman, check first (2026-11-16) -->
+<!-- house: own; moved from the Lessons section of verify-before-claiming (2026-10-16); rewritten to check existing tickets first (2026-11-16) -->
 
 # Lessons
 

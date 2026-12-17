@@ -1,5 +1,7 @@
 ## Billing and fallback
 
+With `COORDINATOR_HARNESS=codex`, use only a model slug listed by `codex debug models`. The launcher accepts the default with or without the `openai-codex/` prefix. If the selected model is unavailable or limited, retain the session and report the blocker. The pi provider and switching rules below apply only to pi builds.
+
 ChatGPT models (`openai-codex/*`) use Ryan's subscription; Opus 5.5 in Pi bills as API usage. Default builds to the model named on the first line of [brief-template.md](brief-template.md). Choose `anthropic/claude-opus-5-5` up front for really complex slices: open design, state machine design, migrations on shared data, unknown-cause bugs across layers, permissions/brand scope, money or metric logic. Never Sonnet or Haiku in Pi. Earlier GPT tiers remain available by explicit request: `openai-codex/gpt-6.1-sol` for general builds and `openai-codex/gpt-6-luna` for chores.
 
 - **Host without Anthropic models** (`pi --list-models anthropic` lists none): Opus and Fable steps are unavailable. Pin one GPT tier by the hardest part of the brief: Sol by default, Astra for the complex slices above, Luna for mechanical chores. At a usage limit ask Ryan rather than switching; after three stuck fix rounds move up one GPT tier or tell Ryan if already at the top.

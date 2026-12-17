@@ -20,7 +20,7 @@ A machine with no `apps.toml` has no apps registered: `ls` and `gc` report nothi
 - `gc --stopped` also drops stopped/failed previews and owned orphan databases for existing worktrees.
 - For template data, run `base refresh <app>` before the first preview. See [configuration.md](configuration.md).
 
-Set `DEVSERVE_OWNER` to name the preview owner. If it is unset or empty, devserve still accepts a nonempty `FOREMAN_SESSION` before falling back to the OS username. Main services are read-only here.
+Set `DEVSERVE_OWNER` to name the preview owner. If it is unset or empty, devserve uses the OS username. Main services are read-only here.
 A failed start rolls back a newly created database; its failed registry entry remains for inspection and `down --drop-db`.
 Only databases with the matching devserve ownership comment can be reused or dropped.
 

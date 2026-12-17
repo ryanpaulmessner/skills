@@ -15,11 +15,17 @@ SCRIPT = Path(__file__).resolve().with_name('coordinator-start')
 
 class CoordinatorStartTest(unittest.TestCase):
     def setUp(self):
+        harness = os.environ.pop('COORDINATOR_HARNESS', None)
+        if harness is not None:
+            self.addCleanup(os.environ.__setitem__, 'COORDINATOR_HARNESS', harness)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
         self.repo = self.root / 'demo'
         subprocess.run(['git', 'init', '-q', self.repo], check=True)
+        self.entry = SCRIPT
+        (self.root / 'dirname').symlink_to(shutil.which('dirname'))
+        (self.root / 'python3').symlink_to(sys.executable)
         self.log = self.root / 'calls'
         self.log.touch()
         self.finished = dict(state='finished', address='t4', cwd=str(self.repo),
@@ -36,16 +42,22 @@ name = Path(sys.argv[0]).name
 args = sys.argv[1:]
 with open(os.environ['LOG'], 'a') as log:
     print(json.dumps([name, *args]), file=log)
-if name == 'docket' and args == ['coordinator', '--json']:
+if name == 'docket' and args[0] == 'show' and args[2:] == ['--json']:
+    print(json.dumps(dict(id=args[1], type='task' if args[1]=='demo-task' else 'epic',
+                          parent='demo-a' if args[1]=='demo-child' else None)))
+elif name == 'docket' and args == ['coordinator', '--json']:
     print(os.environ['DOCKET_REPLY'])
 elif name == 'hc' and args == ['ls', '--json']:
     print(os.environ['LIST'])
 elif name == 'hc' and args[0] == 'get':
     launched = Path(os.environ['LOG']).with_name('launched')
-    if args[1] == 't9' and launched.exists():
-        row = json.loads(launched.read_text())
+    records = json.loads(launched.read_text()) if launched.exists() else {}
+    if args[1] in records:
+        row = records[args[1]]
     else:
         row = next(t for t in json.loads(os.environ['LIST'])['terminals'] if t['address'] == args[1])
+    if row.get('role') != 'shell':
+        row.setdefault('labels', {}).setdefault('role', row.get('role', 'coordinator'))
     if row['state'] == 'live':
         row.update(json.loads(os.environ['VERIFY']))
     print(json.dumps(row))
@@ -70,14 +82,37 @@ elif name == 'hc' and args[0] == 'run':
     if os.environ['RUN_ERROR']:
         sys.exit('launch failed')
     labels = dict(args[i+1].split('=', 1) for i, arg in enumerate(args) if arg == '--label')
-    row = dict(address='t9', state='live', cwd=args[args.index('--cwd') + 1], labels=labels)
-    Path(os.environ['LOG']).with_name('launched').write_text(json.dumps(row))
-    print(json.dumps({'address': 't9', 'state': 'live'}))
+    launched = Path(os.environ['LOG']).with_name('launched')
+    records = json.loads(launched.read_text()) if launched.exists() else {}
+    occupied = {t['address'] for t in json.loads(os.environ['LIST'])['terminals']}
+    number = 9
+    while 't' + str(number) in occupied or 't' + str(number) in records:
+        number += 1
+    address = 't' + str(number)
+    records[address] = dict(address=address, state='live', cwd=args[args.index('--cwd') + 1],
+                            role=labels['role'], labels=labels, name=args[args.index('--name') + 1])
+    launched.write_text(json.dumps(records))
+    print(json.dumps({'address': address, 'state': 'live'}))
 elif name == 'herdr-app' and os.environ['APP'] == 'off':
     print('app unavailable', file=sys.stderr)
     sys.exit('connection refused')
 elif name == 'herdr-app' and args == ['ls']:
-    print(os.environ['LAYOUT'])
+    layout = json.loads(os.environ['LAYOUT'])
+    launched = Path(os.environ['LOG']).with_name('launched')
+    records = json.loads(launched.read_text()) if launched.exists() else {}
+    for t in [*json.loads(os.environ['LIST'])['terminals'], *records.values()]:
+        space = t.get('labels', {}).get('herdr.space')
+        if space and t['state'] == 'live':
+            tab = {'id': 'tab-' + t['address'], 'terminals': [{'terminal': t['address']}]}
+            if os.environ['APP'].startswith('split') and t['role'] == 'owner-chat':
+                app = 'pi' if os.environ['APP'] == 'split-agent' else None
+                tab['terminals'].insert(0, {'terminal': 't99', 'app': app})
+            layout['spaces'].append({'id': space, 'name': space, 'tabs': [tab]})
+    print(json.dumps(layout))
+elif name == 'herdr-app' and args[:2] == ['do', 'tab.rename']:
+    if os.environ['APP'] == 'reject-rename':
+        sys.exit('rename refused')
+    print('{}')
 elif name == 'herdr-app' and args[:2] == ['do', 'agent.focus']:
     if os.environ['APP'] == 'reject':
         print(json.dumps({'error': 'focus refused'}, indent=2))
@@ -104,12 +139,12 @@ else:
         if caller:
             env['HC_TERMINAL_ID'] = caller
         self.log.write_text('')
-        result = subprocess.run([sys.executable, SCRIPT, *args], cwd=self.repo,
+        result = subprocess.run([self.entry, *args], cwd=self.repo,
                                 env=env, capture_output=True, text=True)
         self.calls = [json.loads(line) for line in self.log.read_text().splitlines()]
         if '--headless' in args:
             self.assertFalse(any(c[0] == 'herdr-app' for c in self.calls))
-        if '--expect' in args:
+        if '--expect' in args and '--pair' not in args:
             self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
         return result
 
@@ -119,10 +154,198 @@ else:
         run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
         return result.stdout, run
 
+    def non_codex_command(self, run):
+        argv = run[run.index('--') + 1:]
+        self.assertEqual(argv[:3], ['/usr/bin/env', '-u', 'COORDINATOR_HARNESS'])
+        return argv[3:]
+
     def assert_resume(self, run):
-        self.assertEqual(run[run.index('--') + 1:-1], ['claude', '--resume', SESSION])
+        self.assertEqual(self.non_codex_command(run)[:-1], ['claude', '--resume', SESSION])
         self.assertRegex(run[-1], r'closed.*resumed.*new terminal.*\$HC_TERMINAL_ID.*dispatch/recovery\.md'
                          r'.*docket ready --go --json.*go-state\.py.*find your builds.*each live build.*new address')
+
+    def test_pair_starts_together_then_focuses_only_chat(self):
+        result = self.launch('--pair', caller='t3')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = json.loads((self.root / 'launched').read_text())
+        self.assertEqual([(r['name'], r['labels']['role'], r['labels']['herdr.space'])
+                          for r in rows.values()], [('demo', 'coordinator', 'sp3'),
+                                                   ('demo-chat', 'owner-chat', 'sp3')])
+        self.assertEqual([c[-1] for c in self.calls if 'agent.focus' in c], ['t10'])
+        result = self.launch('--pair', listing=json.dumps({'terminals': list(rows.values())}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any('run' in c for c in self.calls))
+        self.assertEqual([c[-1] for c in self.calls if 'agent.focus' in c], ['t10'])
+
+    def live(self, role, address, space='custom'):
+        return dict(state='live', address=address, cwd=str(self.repo), role=role,
+                    labels={'role': role, 'herdr.space': space})
+
+    def test_pair_focus_expected_coordinator_starts_then_reuses_chat(self):
+        args = ('--pair', '--focus', '--expect', 't4')
+        rows = [self.live('coordinator', 't4')]
+        for first in (True, False):
+            result = self.launch(*args, listing=json.dumps({'terminals': rows}))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            runs = [c for c in self.calls if 'run' in c]
+            if first:
+                run, = runs
+                self.assertIn('role=owner-chat', run)
+                self.assertIn('herdr.space=custom', run)
+                rows.append(self.live('owner-chat', 't9'))
+            else:
+                self.assertFalse(runs)
+            self.assertEqual([c[-1] for c in self.calls if 'agent.focus' in c], ['t9'])
+            self.assertEqual([c[3:] for c in self.calls if 'tab.rename' in c], [
+                ['--id', 'tab-t4', '--name', 'coordinator'],
+                ['--id', 'tab-t9', '--name', 'chat']])
+
+    def test_pair_expect_refuses_wrong_or_duplicate_coordinator(self):
+        for rows in ([self.live('coordinator', 't5')],
+                     [self.live('coordinator', 't4'), self.live('coordinator', 't5')]):
+            result = self.launch('--pair', '--focus', '--expect', 't4',
+                                 listing=json.dumps({'terminals': rows}))
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertFalse(any('run' in c or 'do' in c for c in self.calls))
+
+    def test_pair_names_chat_beside_plain_shell(self):
+        shell = dict(address='t99', state='live', role='shell', labels={'where': 'demo / 2'})
+        result = self.launch('--pair', app='split', listing=json.dumps({'terminals': [shell]}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(['herdr-app', 'do', 'tab.rename', '--id', 'tab-t10', '--name', 'chat'], self.calls)
+
+    def test_pair_skips_chat_beside_agent_or_unknown_terminal(self):
+        for app, labels in [('split-agent', {}), ('split', {'role': 'build'}),
+                            ('split', {'ticket': 'sk-1'}), ('split', None)]:
+            with self.subTest(app=app, labels=labels):
+                rows = [] if labels is None else [dict(address='t99', state='live', role='other', labels=labels)]
+                result = self.launch('--pair', app=app, listing=json.dumps({'terminals': rows}))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([c[-1] for c in self.calls if 'tab.rename' in c], ['coordinator'])
+
+    def test_pair_tab_names_best_effort(self):
+        for app, names in [('reject-rename', ['coordinator', 'chat']), ('off', [])]:
+            result = self.launch('--pair', app=app)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual([c[-1] for c in self.calls if 'tab.rename' in c], names)
+            self.assertEqual(result.stderr, 'herdr-app unavailable; running in the background\n'
+                             if app == 'off' else '')
+
+    def test_pair_refuses_duplicate_or_unverified_roles_before_start(self):
+        for role in ('owner-chat', 'coordinator'):
+            row = self.live(role, 't2')
+            for rows in ([row, self.live(role, 't3')], [dict(row, labels={'role': 'build'})],
+                         [row, self.live('coordinator' if role == 'owner-chat' else 'owner-chat',
+                                         't3', 'different')]):
+                with self.subTest(rows=rows):
+                    result = self.launch('--pair', listing=json.dumps({'terminals': rows}))
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertFalse(any('run' in c or 'agent.focus' in c for c in self.calls))
+
+    def test_pair_resumes_only_local_chat_in_live_coordinator_space(self):
+        chat = dict(self.finished, role='owner-chat', labels={'role': 'owner-chat', 'session': SESSION})
+        out, run = self.after(self.live('coordinator', 't1'), self.live('owner-chat', 'host/t5'),
+                              dict(self.live('owner-chat', 't6'), cwd=str(self.root)), chat,
+                              args=('--pair',), caller='t3')
+        self.assertIn('herdr.space=custom', run)
+        self.assertIn('demo-chat: resumed t4', out)
+        self.assertEqual(self.non_codex_command(run)[:-1], ['claude', '--resume', SESSION])
+        self.assertIn('dispatch/chat.md', run[-1])
+        self.assertNotIn('dispatch/recovery.md', run[-1])
+
+    def test_pair_refuses_changed_role_in_finished_record(self):
+        chat = dict(self.finished, role='owner-chat', labels={'role': 'coordinator', 'session': SESSION})
+        rows = [self.live('coordinator', 't1'), chat]
+        result = self.launch('--pair', listing=json.dumps({'terminals': rows}))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertFalse(any('run' in c for c in self.calls))
+
+    def test_pair_replaces_coordinator_and_focuses_surviving_chat(self):
+        _, run = self.after(self.live('owner-chat', 't9'), args=('--pair', '--agent', 'pi'))
+        self.assertIn('herdr.space=custom', run)
+        self.assertIn('role=coordinator', run)
+        self.assertEqual(self.non_codex_command(run)[0], 'pi')
+        self.assertEqual([c[-1] for c in self.calls if 'agent.focus' in c], ['t9'])
+
+    def test_pair_pi_launch_and_recovery_by_role(self):
+        result = self.launch('--pair', '--agent', 'pi', '--model', 'provider/loop',
+                             '--chat-agent', 'pi', '--chat-model', 'provider/chat')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        runs = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(len(runs), 2)
+        for run, model in zip(runs, ['provider/loop', 'provider/chat']):
+            session = run[run.index('--session-id') + 1]
+            self.assertEqual(UUID(session).version, 4)
+            self.assertIn('session=' + session, run)
+            self.assertEqual(self.non_codex_command(run)[:-1], ['pi', '--model', model, '--session-id', session])
+        rows = json.loads((self.root / 'launched').read_text())
+        chat = dict(self.finished, role='owner-chat', labels=rows['t10']['labels'])
+        _, resumed = self.after(rows['t9'], chat, args=('--pair',))
+        self.assertEqual(self.non_codex_command(resumed)[:-1], ['pi', '--session-id', session])
+        self.assertIn('dispatch/chat.md', resumed[-1])
+
+    def test_pair_headless_start_and_reuse(self):
+        args = ('--pair', '--headless', '--json')
+        expected = ('{"coordinator":{"address":"t9","role":"coordinator"},'
+                    '"chat":{"address":"t10","role":"owner-chat"}}\n')
+        result = self.launch(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, expected)
+        rows = json.loads((self.root / 'launched').read_text())
+        self.assertEqual([r['labels']['herdr.space'] for r in rows.values()], ['demo', 'demo'])
+        result = self.launch(*args, listing=json.dumps({'terminals': list(rows.values())}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, expected)
+        self.assertFalse(any('run' in c for c in self.calls))
+
+    def test_pair_headless_expected_coordinator_starts_then_reuses_chat(self):
+        args = (str(self.repo), '--pair', '--headless', '--json', '--expect', 't4')
+        expected = ('{"coordinator":{"address":"t4","role":"coordinator"},'
+                    '"chat":{"address":"t9","role":"owner-chat"}}\n')
+        coordinator = self.live('coordinator', 't4')
+        stdout, run = self.after(coordinator, args=args)
+        self.assertEqual(stdout, expected)
+        self.assertIn('role=owner-chat', run)
+        self.assertIn('herdr.space=custom', run)
+        rows = [coordinator, self.live('owner-chat', 't9')]
+        result = self.launch(*args, listing=json.dumps({'terminals': rows}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, expected)
+        self.assertFalse(any('run' in c for c in self.calls))
+
+    def test_pair_headless_expect_refuses_wrong_ended_or_scoped_coordinator(self):
+        scoped = self.live('coordinator', 't4')
+        scoped['labels']['scope'] = 'feature'
+        wrong_role = self.live('coordinator', 't4')
+        wrong_role['labels']['role'] = 'owner-chat'
+        for row in (self.live('coordinator', 't5'), self.finished, scoped, wrong_role):
+            with self.subTest(row=row):
+                result = self.launch('--pair', '--headless', '--json', '--expect', 't4',
+                                     listing=json.dumps({'terminals': [row]}))
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(result.stdout, '')
+                self.assertEqual(result.stderr, 'coordinator-start: t4 is not a live coordinator for demo\n')
+                self.assertFalse(any('run' in c for c in self.calls))
+
+    def test_pair_headless_expect_refuses_chat_in_another_space(self):
+        rows = [self.live('coordinator', 't4'), self.live('owner-chat', 't9', 'other')]
+        result = self.launch('--pair', '--headless', '--json', '--expect', 't4',
+                             listing=json.dumps({'terminals': rows}))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('different herdr.space labels', result.stderr)
+        self.assertFalse(any('run' in c for c in self.calls))
+
+    def test_pair_resume_from_only_selects_coordinator(self):
+        args = ('--pair', '--headless', '--json', '--resume-from', 't4')
+        result = self.launch(*args, listing=json.dumps({'terminals': [self.finished]}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 1)
+        coordinator, chat = [c for c in self.calls if 'run' in c]
+        self.assert_resume(coordinator)
+        self.assertNotIn('--resume', chat)
+        result = self.launch(*args)
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(any('run' in c for c in self.calls))
 
     def test_headless_start_and_reuse(self):
         for target, role, folder in [(str(self.repo), 'coordinator', self.repo),
@@ -162,7 +385,7 @@ else:
                         self.assertIn('--session-id', run)
                         self.assertNotIn(SESSION, run)
                     else:
-                        self.assertEqual(run[run.index('--') + 1:-1], ['claude', '--resume', SESSION])
+                        self.assertEqual(self.non_codex_command(run)[:-1], ['claude', '--resume', SESSION])
                         self.assertIn(f'session={SESSION}', run)
 
     def test_headless_resume_refuses_stale_or_unresumable_target(self):
@@ -189,8 +412,10 @@ else:
         self.assert_resume(run)
 
     def test_headless_usage_errors(self):
-        for args in [('--headless',), ('--json',), ('--headless', '--json', '--focus'),
+        for args in [('--pair', '--global'), ('--headless',), ('--json',), ('--headless', '--json', '--focus'),
                      ('--headless', '--json', '--focus', '--expect', 't4'), ('--resume-from', 't4'),
+                     ('--headless', '--json', '--expect', 't4'), ('--pair', '--expect', 't4'),
+                     ('--pair', '--headless', '--json', '--expect', 't4', '--resume-from', 't5'),
                      ('--headless', '--json', '--fresh', '--resume-from', 't4')]:
             result = self.launch(*args)
             self.assertEqual(result.returncode, 2)
@@ -222,9 +447,95 @@ else:
                 self.assertEqual('hang-up' in out, bool(args))
                 self.assertTrue(out.endswith('demo: started at t9\n'))
 
-    def test_codex_harness_starts_fresh_codex(self):
+    def test_explicit_claude_overrides_both_entry_points(self):
+        # Exercise the real wrapper and the exact child argv, never a live terminal.
+        agent = self.root / 'claude'
+        agent.write_text(f'#!{sys.executable}\nimport os,sys,json\n'
+                         'print(json.dumps([os.getenv("COORDINATOR_HARNESS"), *sys.argv[1:]]))\n')
+        agent.chmod(0o755)
+        (self.root / 'codex').symlink_to(agent)
         os.environ['COORDINATOR_HARNESS'] = 'codex'
         self.addCleanup(os.environ.pop, 'COORDINATOR_HARNESS')
+
+        def child(run):
+            command = run[run.index('--') + 1:]
+            output = subprocess.check_output(command, text=True,
+                                             env=dict(os.environ, PATH=str(self.root)))
+            harness, *args = json.loads(output)
+            self.assertIsNone(harness)
+            return args
+
+        for entry in (SCRIPT, SCRIPT.with_name('coordinator-start-codex')):
+            with self.subTest(entry=entry.name):
+                self.entry = entry
+                pair = ('--pair', '--agent', 'claude', '--chat-agent', 'claude')
+                result = self.launch(*pair)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
+                self.assertIn('orient', child(coord)[-1])
+                self.assertIn('dispatch/chat.md', child(chat)[-1])
+                roles = [self.live('coordinator', 't1'), self.live('owner-chat', 't2')]
+                result = self.launch(*pair, listing=json.dumps({'terminals': roles}))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+                ended_chat = dict(self.finished, role='owner-chat')
+                _, resumed = self.after(roles[0], ended_chat, args=pair)
+                self.assertEqual(child(resumed)[:-1], ['--resume', SESSION])
+                self.assertIn('dispatch/chat.md', resumed[-1])
+
+                result = self.launch('--pair', '--agent', 'codex', '--chat-agent', 'claude')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
+                self.assertIn('session-agent=codex', coord)
+                output = subprocess.check_output(coord[coord.index('--') + 1:], text=True,
+                                                 env={'PATH': str(self.root), 'HOME': str(self.root)})
+                self.assertEqual(json.loads(output)[:2], ['codex', '--no-daemon'])
+                self.assertIn('dispatch/chat.md', child(chat)[-1])
+
+                ended = dict(self.finished, labels=dict(session=SESSION, scope='demo-a'))
+                _, run = self.after(ended, args=('--scope', 'demo-a', '--agent', 'claude',
+                                                '--headless', '--json', '--resume-from', 't4'))
+                args = child(run)
+                self.assertEqual(args[:-1], ['--resume', SESSION])
+                self.assertIn('--scope demo-a', args[-1])
+                self.assertIn('scope=demo-a', run)
+
+                ended = dict(self.finished, labels={'session-agent': 'codex'})
+                _, run = self.after(ended, args=('--agent', 'claude'))
+                self.assertEqual(child(run)[0], '--session-id')
+
+    def test_generic_defaults_to_claude_even_inside_codex(self):
+        os.environ['COORDINATOR_HARNESS'] = 'codex'
+        self.addCleanup(os.environ.pop, 'COORDINATOR_HARNESS')
+        ended = dict(self.finished, labels={'session-agent': 'codex'})
+        result = self.launch('--pair', listing=json.dumps({'terminals': [ended]}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        for run in (coord, chat):
+            self.assertEqual(self.non_codex_command(run)[0], 'claude')
+            self.assertNotIn('--resume', run)
+        result = self.launch('--pair', '--chat-agent', 'codex')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(self.non_codex_command(coord)[0], 'claude')
+        self.assertIn('session-agent=codex', chat)
+
+    def test_codex_pair_uses_relative_wrapper_for_both_roles(self):
+        self.entry = SCRIPT.with_name('coordinator-start-codex')
+        result = self.launch('--pair', '--headless', '--json')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        runs = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(len(runs), 2)
+        for call in runs:
+            self.assertIn('session-agent=codex', call)
+            self.assertEqual(call[call.index('--') + 1], str(SCRIPT.with_name('codex-docket')))
+            self.assertNotIn('--session-id', call)
+        self.assertIn(str(SCRIPT.parents[1]/'chat.md'), runs[1][-1])
+        self.assertEqual(json.loads(result.stdout)['chat']['address'], 't10')
+
+    def test_codex_harness_starts_fresh_codex(self):
+        self.entry = SCRIPT.with_name('coordinator-start-codex')
         out, run = self.after(self.finished)
         command = run[run.index('--') + 1:]
         self.assertEqual(command[0], str(SCRIPT.with_name('codex-docket')))
@@ -279,14 +590,49 @@ else:
         live = dict(self.finished, state='live', address='t9')
         result = self.launch('--fresh', listing=json.dumps({'terminals': [self.finished, live]}))
         self.assertEqual(result.stdout, 'demo: already running at t9\n')
-        self.assertFalse(any(c[1] in ('get', 'read', 'run') for c in self.calls))
+        self.assertEqual([c for c in self.calls if c[1] in ('get', 'read', 'run')],
+                         [['hc', 'get', 't9', '--json']])
         self.assert_refused([self.finished])
         self.assertFalse(any('--all' in c or c[1] in ('get', 'read') for c in self.calls))
+
+    def test_scope_launch_and_recovery(self):
+        repo = self.live('coordinator', 't1')
+        ended = dict(self.finished, labels=dict(session=SESSION, scope='demo-a'))
+        args = ('--scope', 'demo-a', '--headless', '--json')
+        out, run = self.after(repo, ended, args=(*args, '--resume-from', 't4'))
+        self.assertEqual(json.loads(out), {'address': 't9'})
+        self.assertIn('scope=demo-a', run)
+        self.assertIn('role=coordinator', run)
+        self.assertIn('--resume', run)
+        self.assertIn('--scope demo-a', run[-1])
+        _, run = self.after(ended)
+        self.assertNotIn('--resume', run)
+        self.after(self.finished, args=('--scope', 'demo-a', '--focus'))
+        self.assertTrue(any('tab.rename' in c and 'coordinator demo-a' in c for c in self.calls))
+
+    def test_scope_lookup(self):
+        scoped = self.live('coordinator', 't2')
+        scoped['labels']['scope'] = 'demo-a'
+        repo = self.live('coordinator', 't1')
+        listing = json.dumps({'terminals': [repo, scoped]})
+        for args, address in [((), 't1'), (('--scope', 'demo-a'), 't2')]:
+            result = self.launch(*args, '--headless', '--json', listing=listing)
+            self.assertEqual(json.loads(result.stdout), {'address': address})
+            result = self.launch(*args, '--focus', '--expect', 't2', listing=listing)
+            self.assertEqual(result.returncode == 0, address == 't2')
+        duplicate = json.dumps({'terminals': [scoped, dict(scoped, address='t3')]})
+        self.assertIn('duplicate', self.launch('--scope', 'demo-a', listing=duplicate).stderr)
+
+    def test_scope_requires_top_level_epic_and_single_role(self):
+        for args in [('demo-child',), ('demo-task',), ('demo/a',), ('',),
+                     ('demo-a', '--pair'), ('demo-a', '--global')]:
+            self.assertNotEqual(self.launch('--scope', *args).returncode, 0)
+            self.assertFalse(any('run' in c for c in self.calls))
 
     def test_global_start(self):
         out, run = self.after(args=['--global', '--focus'])
         self.assertEqual(out, 'global: started at t9\n')
-        command, flag, session, prompt = run[run.index('--') + 1:]
+        command, flag, session, prompt = self.non_codex_command(run)
         self.assertEqual((command, flag, UUID(session).version), ('claude', '--session-id', 4))
         self.assertEqual(run[:run.index('--')], [
             'hc', 'run', '--bg', '--outlive-parent', '--json', '--name', 'global',
@@ -348,7 +694,7 @@ else:
         out, run = self.after(last, args=['--global'])
         self.assertEqual(out, 'global: last coordinator t4 ended by hang-up at 2023-11-14T22:13:20+00:00\n'
                          'global: resumed t4 at t9\n')
-        self.assertEqual(run[run.index('--') + 1:-1], ['claude', '--resume', SESSION])
+        self.assertEqual(self.non_codex_command(run)[:-1], ['claude', '--resume', SESSION])
         self.assertIn(f'session={SESSION}', run)
         self.assertRegex(run[-1], r'resumed.*\$HC_TERMINAL_ID.*dispatch/global\.md')
         self.assertNotIn('find your builds', run[-1])
@@ -477,7 +823,7 @@ else:
         launches = [c for c in self.calls if c[:2] == ['hc', 'run']]
         self.assertEqual(len(launches), 1)
         args = launches[0]
-        command, flag, session, prompt = args[args.index('--') + 1:]
+        command, flag, session, prompt = self.non_codex_command(args)
         self.assertEqual(UUID(session).version, 4)
         self.assertEqual(flag, '--session-id')
         self.assertEqual(args[:args.index('--')], [

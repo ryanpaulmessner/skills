@@ -1,3 +1,0 @@
-#!/Users/ryanmessner/.asdf/installs/nodejs/26.5.0/bin/node
-import {appendFileSync} from 'node:fs';
-appendFileSync("/Users/ryanmessner/dev/skills-worktrees/adopt-upstream/pi/foreman-wait/.test-qnAfsx/calls.jsonl", JSON.stringify(process.argv.slice(2))+'\n');

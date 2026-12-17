@@ -183,9 +183,10 @@ Concrete evidence that the change works. Show a before and after.
 
 Screenshots are S-tier, and required when the change alters anything the user sees (a window, page, terminal layout, theme): the reviewer sees the change in the PR without running it (user, 2026-12-13).
 
-- Embed them; a link to a file is not a screenshot. Show before and after side by side in a two-column table, one row per screen or state that changed (rest/hover, empty/loaded, narrow/wide).
+- Embed captures in a Change / Before / After table, one row per `TICKET/CHANGE`. Put extra states below the table.
 - Use full final base and head commit IDs for `Captured:`. Capture both revisions at the same width, theme and data, even for new UI (show the previous screen). Never reuse proposal URLs. Recapture after a push changes either revision.
-- Captures come from the build's evidence folder. Keep them out of the main history: commit them to the repo's `pr-assets` branch (an orphan branch, never merged; one folder per ticket; create it if missing), push it, then embed by that commit's SHA: `![after](https://github.com/<owner>/<repo>/blob/<full sha>/<ticket>/<name>/<file>.png?raw=true)`. Fetch every URL after pushing and require HTTP 200 (public repo) or check the rendered PR (private).
+- For `closeout.py publish`, leave the table out of `pr.md`. Write `builds/<primary>/evidence/manifest.json`, e.g. `[{"change":"app-1/badge","before":"old.png","after":"new.png","extra":["hover.png"]}]`. Use PNG filenames in that folder or absolute paths, with distinct names per change. `extra` is optional. Match every selected design change exactly. `publish` pushes only listed pictures to the orphan `pr-assets` branch, checks the pinned blobs and inserts the table and extras. Check the rendered PR.
+- Without a manifest, provide the table yourself. Keep captures off the code branch. Embed `![after](https://github.com/<owner>/<repo>/blob/<full sha>/<ticket>/<name>/<file>.png?raw=true)` pinned to `pr-assets` (never merge it). Require HTTP 200 for public images or check the private PR.
 - Crop to the part that changed, or add one full-window capture for context plus crops. Caption each with what to look at.
 - Captures of made-up data say so. Never capture the user's real private data into a public repo.
 - No "before" exists for a new screen: say "new" in that cell.

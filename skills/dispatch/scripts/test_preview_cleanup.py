@@ -49,7 +49,7 @@ else:
 
     def seed(self, previews):
         self.state.write_text(json.dumps({"previews": previews, "main_units": [
-            {"unit": "foreman-web.service", "owner": "build-one"}]}))
+            {"unit": "docket-web.service", "owner": "build-one"}]}))
 
     def run_cleanup(self, *args):
         return subprocess.run([sys.executable, str(SCRIPT), *args],
@@ -77,10 +77,11 @@ else:
         self.assertEqual(self.run_cleanup("try-it-sk-a1b").returncode, 0)
         self.assertEqual(json.loads(self.state.read_text())["previews"], [])
 
-    def stub_foreman(self):
+    def stub_docket(self):
         repo = self.root / "ticket-repo"
         repo.mkdir()
-        cli = self.root / "foreman"
+        (repo / "docket.toml").touch()
+        cli = self.root / "docket"
         cli.write_text(f"#!{sys.executable}\n" + f'''import json, os, sys
 args = sys.argv[1:]
 repo = {str(repo)!r}
@@ -89,10 +90,10 @@ if args[:3] == ["doc", "path", "report"]:
     print(json.dumps({{"path": repo + "/builds/" + args[3] + "/report.md"}}))
 elif args[0] == "show":
     assert os.getcwd() == repo
-    expected = "docket" if os.path.isfile("docket.toml") else "foreman"
+    expected = "docket"
     assert os.path.basename(sys.argv[0]) == expected
     ticket = args[1]
-    if os.environ.get("WARN_FOREMAN"):
+    if os.environ.get("WARN_DOCKET"):
         print(json.dumps({{"warning": "offline"}}))
     else:
         assert args == ["show", ticket, "--json"], "only offline ticket reads allowed"
@@ -103,25 +104,25 @@ else:
         cli.chmod(0o755)
 
     def test_cutover_uses_docket_outside_code_repo_then_in_ticket_repo(self):
-        self.stub_foreman()
+        self.stub_docket()
         repo = self.root / "ticket-repo"
         (repo / "docket.toml").write_text('prefix = "sk"\n')
-        (self.root / "foreman").rename(self.root / "docket")
         self.seed([{"unit": "devserve-one.service", "owner": "try-it-sk-closed"}])
         result = self.run_cleanup("--list-stale")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("ticket closed", result.stdout)
 
-    def test_legacy_repo_uses_foreman_for_show_even_with_docket_installed(self):
-        self.stub_foreman()
-        (self.root / "docket").symlink_to(self.root / "foreman")
+    def test_unconfigured_repo_reports_unknown(self):
+        self.stub_docket()
+        (self.root / "ticket-repo/docket.toml").unlink()
         self.seed([{"unit": "devserve-one.service", "owner": "try-it-sk-closed"}])
         result = self.run_cleanup("--list-stale")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("ticket closed", result.stdout)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no docket.toml", result.stderr)
+        self.assertEqual(result.stdout, "")
 
     def test_list_stale_resolves_ticket_repo_and_never_removes(self):
-        self.stub_foreman()
+        self.stub_docket()
         rows = [{"unit": f"devserve-{ticket}.service", "owner": f"try-it-{ticket}"}
                 for ticket in ["sk-closed", "fm-old", "sk-live"]]
         rows.append({"unit": "devserve-build.service", "owner": "build-one"})
@@ -135,7 +136,7 @@ else:
         self.assertEqual(self.commands(), [["ls", "--json"]])
 
     def test_open_and_in_progress_previews_are_retained_with_only_offline_reads(self):
-        self.stub_foreman()
+        self.stub_docket()
         rows = [{"unit": "devserve-a.service", "owner": "try-it-sk-live"}]
         self.seed(rows)
         for status in ["open", "in_progress"]:
@@ -149,9 +150,9 @@ else:
         self.assertEqual(self.commands(), [["ls", "--json"]] * 2)
 
     def test_list_stale_read_failure_is_unknown_not_empty(self):
-        self.stub_foreman()
+        self.stub_docket()
         self.seed([{"unit": "devserve-a.service", "owner": "try-it-sk-live"}])
-        for key, value in [("WARN_FOREMAN", "1"), ("TICKET_STATUS", ""), ("TICKET_STATUS", "unexpected")]:
+        for key, value in [("WARN_DOCKET", "1"), ("TICKET_STATUS", ""), ("TICKET_STATUS", "unexpected")]:
             self.env[key] = value
             result = self.run_cleanup("--list-stale")
             del self.env[key]

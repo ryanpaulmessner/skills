@@ -16,13 +16,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--replace-from", action="append", default=[])
+    ap.add_argument("--codex-docket", action="store_true",
+                    help="also link skills in the dedicated Docket Codex home")
     args = ap.parse_args()
+    targets = list(TARGETS)
+    if args.codex_docket:
+        home = os.environ.get("CODEX_DOCKET_HOME") or "~/.codex-docket"
+        targets.append(os.path.join(os.path.expanduser(home), "skills"))
     old_roots = [os.path.realpath(os.path.expanduser(p)) for p in args.replace_from]
     house = sorted(d for d in os.listdir(SKILLS) if os.path.isfile(os.path.join(SKILLS, d, "SKILL.md")))
     actions = []
 
-    for target in TARGETS:
-        os.makedirs(target, exist_ok=True)
+    for target in dict.fromkeys(targets):
+        if args.apply:
+            os.makedirs(target, exist_ok=True)
         for name in house:
             link, src = os.path.join(target, name), os.path.join(SKILLS, name)
             if os.path.islink(link):
@@ -34,6 +41,8 @@ def main():
                 continue
             else:
                 actions.append(("link", link, src))
+        if not os.path.isdir(target):
+            continue
         for entry in sorted(os.listdir(target)):
             link = os.path.join(target, entry)
             if not os.path.islink(link) or entry in house:
@@ -41,8 +50,7 @@ def main():
             dest = os.path.realpath(link)
             ours = os.readlink(link).startswith(SKILLS + os.sep)
             old = any(dest == r or dest.startswith(r + os.sep) for r in old_roots)
-            broken = not os.path.exists(link)
-            if ours or old or broken:
+            if ours or old:
                 actions.append(("unlink", link, os.readlink(link)))
 
     for kind, link, src in actions:

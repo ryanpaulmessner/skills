@@ -16,8 +16,6 @@ def repositories(root):
         if ".git" in dirs:
             if "docket.toml" in files:
                 yield path, "files", "docket"
-            elif "tickets" in dirs:
-                yield path, "files", "foreman"
             else:
                 yield path, "untracked", None
         dirs[:] = sorted(set(dirs) - {".git", "tickets", "node_modules", "deps", "_build"})
@@ -32,7 +30,22 @@ def main():
     if not root.is_dir():
         print(f"{root}: not a directory", file=sys.stderr)
         return 1
+    try:
+        result = subprocess.run(["docket", "coordinator", "--json"], text=True,
+                                capture_output=True, check=True, timeout=30)
+        if result.stderr.strip():
+            print(result.stderr.strip(), file=sys.stderr)
+        sources = json.loads(result.stdout)
+        if not isinstance(sources, dict) or not all(isinstance(v, dict) and v.get("source")
+                                                   for v in sources.values()):
+            raise ValueError("invalid coordinator listing")
+        parked = {Path(k).resolve() for k, v in sources.items() if v["source"] == "parked"}
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"Cannot check parked repositories: {error}", file=sys.stderr)
+        return 1
     for repo, tracker, cli in repositories(root):
+        if repo.resolve() in parked:
+            continue
         if tracker == "untracked":
             results.append({"repo": str(repo), "tracker": tracker, "tickets": [],
                             "guidance": "Ask for owner approval before onboarding in the main checkout (see the `tickets` skill)"})

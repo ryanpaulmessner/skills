@@ -130,7 +130,10 @@ def shell(command, cwd):
         for redirect in node.get('Redirs', []):
             if 'Hdoc' in redirect:
                 program(word(redirect['Hdoc'].get('Parts', [])))
-            if '>' in redirect['Op']:
+            # Some shfmt releases emit numeric tokens whose values vary by version.
+            # Check every possible destination in that format, never guess token IDs.
+            op = redirect['Op']
+            if type(op) is int or '>' in op:
                 operand(word(redirect['Word']['Parts']))
         if node.get('Type') != 'CallExpr':
             return node

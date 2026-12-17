@@ -1,6 +1,7 @@
-import type { EditToolInput, ExtensionAPI, WriteToolInput } from "@earendil-works/pi-coding-agent";
-import { spawnSync } from "node:child_process";
-import { homedir } from "node:os";
+import type { AgentBeforeSettleEvent, EditToolInput, ExtensionAPI, WriteToolInput } from "@earendil-works/pi-coding-agent";
+import { execFile, spawnSync } from "node:child_process";
+import { accessSync, constants, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -40,7 +41,97 @@ function checkDestination(request: { cwd: string } & ({ path: string } | { comma
 	return `BLOCKED: docket-owner.py: ${r.error?.message || r.stderr?.trim() || "could not verify write"}`;
 }
 
+type StopResult = { reason?: string; notice?: string };
+
+function stopHook(name: string, timeout: number, input: string): Promise<StopResult> {
+	return new Promise((resolve) => {
+		// Python also exits 2 when it cannot open the script. That isn't a Stop block.
+		const script = join(hooksDir, name);
+		try {
+			accessSync(script, constants.R_OK);
+		} catch (error) {
+			return resolve({ notice: `house-guard: ${error}` });
+		}
+		const child = execFile(join(hooksDir, "hook-python.sh"), ["--stop", script],
+			{ timeout, killSignal: "SIGKILL", encoding: "utf8" }, (error, stdout, stderr) => {
+				const notice = stderr.trim();
+				if (error?.code === 2) return resolve({ reason: notice || `${name} blocked Stop.` });
+				if (error) return resolve({ notice: `house-guard: ${name}: ${notice || error.message}` });
+				if (!stdout.trim()) return resolve({ notice });
+				try {
+					const result = JSON.parse(stdout);
+					if (result.decision === "block" && typeof result.reason === "string" && result.reason.trim()) {
+						return resolve({ reason: result.reason, notice });
+					}
+				} catch { /* Invalid hook output is diagnostic, never a reason to continue. */ }
+				resolve({ notice: `house-guard: invalid Stop response from ${name}` });
+			});
+		// A broken wrapper may exit before reading stdin. Report its exit above.
+		child.stdin?.on("error", () => {}).end(input);
+	});
+}
+
+// recorded-asks reads Claude JSONL. Project only successful Bash calls since the
+// last prompt; neither tool output nor the rest of the conversation belongs here.
+function bashTranscript(messages: AgentBeforeSettleEvent["context"]["contextMessages"]) {
+	const commands = new Map<string, string>();
+	const lines: string[] = [];
+	for (const message of messages.slice(messages.findLastIndex(m => m.role === "user") + 1)) {
+		if (message.role === "assistant") {
+			for (const block of message.content) {
+				if (block.type === "toolCall" && block.name === "bash" && typeof block.arguments.command === "string") {
+					commands.set(block.id, block.arguments.command);
+				}
+			}
+		} else if (message.role === "toolResult" && !message.isError) {
+			const id = message.toolCallId;
+			const command = commands.get(id);
+			if (!command) continue;
+			const call = { type: "tool_use", id, name: "Bash", input: { command } };
+			const result = { type: "tool_result", tool_use_id: id };
+			lines.push(JSON.stringify({ type: "assistant", message: { content: [call] } }),
+				JSON.stringify({ type: "user", message: { content: [result] } }));
+		}
+	}
+	return lines.join("\n");
+}
+
+async function checkStop(event: AgentBeforeSettleEvent, cwd: string) {
+	const messages = event.context.contextMessages;
+	const last = messages.findLast(m => m.role === "assistant");
+	const text = last?.content.filter(b => b.type === "text").map(b => b.text).join("\n") ?? "";
+	const transcript = text.includes("?") && bashTranscript(messages);
+	let dir: string | undefined;
+	try {
+		if (transcript) dir = mkdtempSync(join(tmpdir(), "house-guard-stop-"));
+		const path = dir && join(dir, "commands.jsonl");
+		if (path && transcript) writeFileSync(path, transcript, { mode: 0o600 });
+		const input = JSON.stringify({ hook_event_name: "Stop", stop_hook_active: false,
+			cwd, last_assistant_message: text, transcript_path: path });
+		return await Promise.all([
+			stopHook("recorded-asks.py", 5000, input), stopHook("stalled-go.py", 15000, input),
+		]);
+	} finally {
+		if (dir) rmSync(dir, { recursive: true, force: true });
+	}
+}
+
 export default function (pi: ExtensionAPI) {
+	let stopActive = false;
+	pi.on("agent_settled", () => { stopActive = false; });
+	pi.on("agent_before_settle", async (event, ctx) => {
+		if (stopActive || event.outcome !== "completed" || event.continue) return;
+		const results: StopResult[] = await checkStop(event, ctx.cwd).catch(error => [
+			{ notice: `house-guard: Stop check failed: ${error}` },
+		]);
+		const reasons = results.map(r => r.reason).filter(Boolean);
+		const notices = new Set(results.map(r => r.notice).filter(Boolean));
+		if (!reasons.length && !notices.size) return;
+		stopActive = true;
+		return { entries: [...event.entries, { type: "custom_message", customType: "house-guard",
+			content: [...reasons, ...notices].join("\n\n"), display: false }], continue: reasons.length > 0 };
+	});
+
 	pi.on("tool_call", async (event, ctx) => {
 		let reason;
 		if (event.toolName === "bash") {

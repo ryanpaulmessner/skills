@@ -13,7 +13,7 @@ Vocabulary used below (context pointer, the two loads, information hierarchy, co
 
 ## Steps
 
-1. **Name the failure.** Say what agents do wrong today that this document should change. For behavior-shaping guidance, watch it happen first: run the tempting task without the guidance, in fresh context (a subagent or a raw call), 5+ reps, beside a no-guidance control. If the control does not fail, there is nothing to write: stop. Pure reference skips this; test retrieval instead. Method: [references/testing-skills.md](references/testing-skills.md).
+1. **Name the failure.** Say what agents do wrong today that this document should change. For behavior rules, run the tempting task without the rule in five fresh sessions. If none fail, stop. Reference text skips the baseline. Method: [references/testing-skills.md](references/testing-skills.md).
 2. **Pick the form that fits the failure.**
 
    | Baseline failure | Form |
@@ -28,6 +28,6 @@ Vocabulary used below (context pointer, the two loads, information hierarchy, co
 4. **Place each piece.** In-file steps first, in-file reference next, disclosed reference behind a pointer. Inline what every branch needs; disclose what only some branches reach. Keep a concept's rules and caveats under one heading.
 5. **End every step on a completion criterion** the agent can check, demanding enough to force the legwork ("every modified model accounted for", not "produce a list").
 6. **Prune.** One source of truth per meaning. Do not restate what the environment answers in one lookup (`--help`, config, layout). Delete whole sentences that do not change behavior versus the default. Replace a spelled-out idea with a leading word where one exists.
-7. **Prove it binds.** Rerun the step-1 scenarios with the document present. Reps that converge on one shape mean the wording binds; divergent reps mean tighten the form before adding words. A new rationalization gets an explicit counter, then rerun.
+7. **Prove it binds.** For reference text, run one lookup check with five reps after editing. For behavior rules, repeat the baseline with the rule in five new sessions. Reps that converge on one shape mean the wording binds; divergent reps mean tighten the form before adding words. A new rationalization gets an explicit counter, then rerun.
 
-Report the baseline failure, the form chosen, and the before and after reps.
+Report lookup results for reference text; for behavior rules, report the baseline failure, form chosen and before/after counts.

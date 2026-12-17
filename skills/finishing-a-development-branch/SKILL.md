@@ -3,7 +3,7 @@ name: finishing-a-development-branch
 description: Use when implementation is complete, all tests pass, and you need to decide how to integrate the work
 ---
 
-<!-- house: adapt; from: superpowers:skills/finishing-a-development-branch@bb92a77. Edits: push/PR options run only on an explicit user request, otherwise report the exact commands (agents never git push here; hooks block it); "Superpowers created this worktree" -> using-git-worktrees; Quick Reference push column; human-merge repos (foreman `merge_policy = "human"`) get no local-merge option and the PR targets their `merge_base`. -->
+<!-- house: adapt; from: superpowers:skills/finishing-a-development-branch@bb92a77. Edits: push/PR options run only on an explicit user request, otherwise report the exact commands (agents never git push here; hooks block it); "Superpowers created this worktree" -> using-git-worktrees; Quick Reference push column; owner-merged repos use the Docket work branch. -->
 
 # Finishing a Development Branch
 
@@ -46,11 +46,7 @@ This determines which menu to show and how cleanup works:
 | `GIT_DIR != GIT_COMMON`, detached HEAD | Reduced 2 options (no merge) | Externally managed — leave in place |
 | Human-merge repo (any of the above) | Human-merge 2 options (no merge) | Worktree kept (PR or keep as-is) |
 
-**Human-merge repo:** the repo's config entry (see the `tickets` skill's fallback for legacy config paths) has `merge_policy = "human"`, or the file sets it at the top level
-and the entry does not override it. Every change reaches a shared branch through a GitHub
-PR that a person merges on GitHub; agents never merge, locally or on the forge. The base
-branch is the entry's `merge_base` (ReportSystem: `staging`), or for a stack the parent
-PR's branch.
+**Human-merge repo** — Follow the repository’s owner-only publication rules. Prepare a local branch and review notes. Leave pushes and merges to the owner. Read `work_branch` from `docket branch --json` for the base, or use the parent branch for a stack.
 
 ## Step 3: Determine Base Branch
 

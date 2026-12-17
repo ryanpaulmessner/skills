@@ -1,4 +1,4 @@
-"""Every script that imports house_toml or loop_record must start under `python -I`.
+"""Every script that imports house_toml, docket_query or loop_record must start under `python -I`.
 
 ~/.claude/hooks/stalled-go.py runs go-state.py that way, through the
 ~/.claude/skills symlink. Isolated mode leaves the script's folder off the
@@ -12,6 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 IMPORTERS = {
+    'skills/dispatch/scripts/ask.py': ['--help'],
+    'skills/dispatch/scripts/instruct.py': ['--help'],
     'skills/dispatch/scripts/go-state.py': [],
     'skills/dispatch/scripts/launch.py': ['--help'],
     'skills/dispatch/scripts/closeout.py': ['--help'],
@@ -29,7 +31,7 @@ class IsolatedImportTest(unittest.TestCase):
                 if (path.is_file() and not path.is_symlink() and not path.name.startswith('test_')
                         and path.name != 'house_toml.py'
                         and any(f'import {module}' in path.read_text(errors='ignore')
-                                for module in ('house_toml', 'loop_record'))):
+                                for module in ('house_toml', 'loop_record', 'docket_query'))):
                     found.add(str(path.relative_to(ROOT)))
         self.assertEqual(found, set(IMPORTERS))
 

@@ -66,6 +66,20 @@ exit 2
         self.assertIn(reason, self.sync(code=2))
         self.assertEqual(self.snapshot(), before)
 
+    def test_only_home_prefix_differences_drop(self):
+        self.publish({'tickets/t.md': 'open', 'builds/t/report.md': 'draft'})
+        self.sync()
+        ticket = self.repo/'tickets/t.md'
+        report = self.repo/'builds/t/report.md'
+        ticket.write_text(f'closed at {self.repo}')
+        report.write_text(f'{self.repo} plus local notes')
+        self.publish({'tickets/t.md': 'closed at ~/checkout', 'builds/t/report.md': '~/checkout'})
+        self.assertIn('dropped tickets/t.md', self.sync('--dry-run'))
+        self.assertIn(str(self.repo), ticket.read_text())
+        self.assertIn('kept builds/t/report.md', self.sync())
+        self.assertEqual(ticket.read_text(), 'closed at ~/checkout')
+        self.assertEqual(report.read_text(), f'{self.repo} plus local notes')
+
     def test_work_branch(self):
         self.env['BRANCHES'] = '{"work_branch":"work","default_branch":"main"}'
         self.git(self.origin, 'switch', '-qc', 'work')
