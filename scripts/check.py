@@ -12,7 +12,8 @@ MODES = {"own", "adopt", "adapt", "merge"}
 
 
 def front_matter(path):
-    text = open(path, encoding="utf-8").read()
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
     if not text.startswith("---\n"):
         return None
     end = text.find("\n---", 4)
@@ -28,6 +29,12 @@ def front_matter(path):
         elif key and line.startswith((" ", "\t")):
             fm[key] = (fm[key] + " " + line.strip()).strip()
     return fm
+
+
+def always_on_tokens(name, fm):
+    if fm.get("disable-model-invocation", "").lower() == "true":
+        return 0
+    return (len(name) + len(fm.get("description", ""))) // 4
 
 
 def plain_scalar_hazards(path):
@@ -168,8 +175,7 @@ def main():
             errors.append(f"skills/{d}/SKILL.md: missing description")
         for key in plain_scalar_hazards(path):
             errors.append(f"skills/{d}/SKILL.md: quote the '{key}' value; strict YAML (pi) rejects it unquoted")
-        if fm.get("disable-model-invocation", "").lower() != "true":
-            always_on += (len(d) + len(fm.get("description", ""))) // 4
+        always_on += always_on_tokens(d, fm)
 
     budget = catalog.get("budget", {}).get("always_on_tokens", 0)
     if budget and always_on > budget:
