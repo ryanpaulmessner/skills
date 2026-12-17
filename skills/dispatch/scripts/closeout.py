@@ -391,15 +391,19 @@ def check_captures(a, approvals):
             f'recapture the final comparison and put "Captured: {a.target} {a.head}" in Evidence')
 
 
-def check_publish(a):
-    build(a)
+def lock_publish_tickets(a):
     for ticket_id in sorted(set(a.tickets)):
         path = safe_path(Path.cwd(), Path('.git') / f'dispatch-publish-{ticket_id}.lock')
         lock = a.locks.enter_context(path.open('a'))
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
-            raise ValueError(f'publish already running for {ticket_id}') from error
+            raise ValueError(f'publish or regate already running for {ticket_id}') from error
+
+
+def check_publish(a):
+    build(a)
+    lock_publish_tickets(a)
     instruct.check_stops(a.tickets)
     require(a.gate and all(g.strip() for g in a.gate), 'provide at least one --gate')
     clean(a)
@@ -883,6 +887,28 @@ def terminals(a):
     return children + ([parent] if parent else [])
 
 
+RECEIPT = {
+    ('missing', 'use'): ('missing', 'request-gates'),
+    ('fresh', 'use'): ('fresh', 'accept'),
+    ('stale', 'use'): ('stale', 'refuse'),
+    ('fresh', 'regate'): ('stale', 'mark'),
+    ('stale', 'regate'): ('stale', 'keep'),
+    ('missing', 'regate'): ('missing', 'keep'),
+    ('stale', 'pass'): ('fresh', 'replace'),
+    ('missing', 'pass'): ('fresh', 'replace'),
+}
+
+
+def receipt_step(state, event):
+    return RECEIPT.get((state, event), ('invalid', 'refuse'))
+
+
+def receipt_state(record):
+    if record is None:
+        return 'missing'
+    return 'fresh' if record.get('stale', False) is False else 'stale'
+
+
 def gate_record(a, head):
     retry = 'invalid gates or changed head; review and publish again, then get fresh approval'
     path = safe_path(Path.cwd(), a.pr.parent/'gates.json')
@@ -903,7 +929,9 @@ def gate_record(a, head):
 def require_gates(a, listed_head):
     record = gate_record(a, listed_head)
     command = f'closeout.py regate {a.ticket}'
-    require(record, f"missing gates; run {command} --gate '<command>' for all checks")
+    _, effect = receipt_step(receipt_state(record), 'use')
+    require(effect != 'request-gates', f"missing gates; run {command} --gate '<command>' for all checks")
+    require(effect == 'accept', f'stale gates; run {command}')
     # GitHub's baseRefOid is the base at the last head push, not the branch tip.
     if a.command != 'queue':
         require(record.get('base') == a.target, f'base moved; run {command}')
@@ -1553,15 +1581,16 @@ def install(a):
 
 def check_regate(a):
     build(a)
+    lock_publish_tickets(a)
     pr = build_pull(a)
     require(pr['state'] == 'OPEN' and pr['isCrossRepository'] is False, 'need an open same-repo PR')
     a.head = pr['headRefOid']
     require(re.fullmatch('[0-9a-f]{40}', a.head) and
             git('.', 'rev-parse', 'refs/remotes/origin/' + a.branch) == a.head,
             'PR head differs from origin; review and publish again')
-    record = gate_record(a, a.head)
-    if not a.gate and record:
-        a.gate = [g['command'] for g in record['gates']]
+    a.receipt = gate_record(a, a.head)
+    if not a.gate and a.receipt:
+        a.gate = [g['command'] for g in a.receipt['gates']]
     require(a.gate and all(g.strip() for g in a.gate), 'provide --gate for every repo and ticket check')
 
 
@@ -1587,11 +1616,16 @@ def trial_tree(a, start, revision, subject):
 
 def regate(a):
     path = safe_path(Path.cwd(), a.pr.parent/'gates.json')
-    path.unlink(missing_ok=True)  # Even a same-base rerun can fail.
+    state, effect = receipt_step(receipt_state(a.receipt), 'regate')
+    require(effect in ('mark', 'keep'), 'invalid regate transition')
+    if effect == 'mark':
+        save_record(path, dict(a.receipt, stale=True))
     subject = f'chore({a.ticket}): merge {a.base} into {a.branch}'
     with trial_tree(a, a.head, a.target, subject) as (tree, commit):
         tree_id = git(tree, 'rev-parse', 'HEAD^{tree}')
         results = run_gates(a, tree, '', commit)
+    _, effect = receipt_step(state, 'pass')
+    require(effect == 'replace', 'invalid regate transition')
     save_record(path, dict(base=a.target, tip=a.head, tree=tree_id, gates=results))
 
 
@@ -1843,7 +1877,7 @@ def execute(a):
             if effect is approved:
                 return 2
             if effect is regate:
-                print('trial failed; resolve and publish again', file=sys.stderr)
+                print(f'trial failed; resolve and retry closeout.py regate {a.ticket}', file=sys.stderr)
             for label, steps in [('completed', plan[:index]), ('remaining', plan[index:])]:
                 print(label + ':', ', '.join(f.__name__ for f in steps) or 'none', file=sys.stderr)
             return 2 if state == 'refused' else 1

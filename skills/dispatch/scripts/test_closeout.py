@@ -1,6 +1,8 @@
+from contextlib import contextmanager
 import json
 import os
 import re
+import signal
 from pathlib import Path
 import subprocess
 import sys
@@ -1105,7 +1107,7 @@ esac
     def require_conventional_commits(self):
         hook = self.repo/'.git/hooks/commit-msg'
         hook.parent.mkdir(exist_ok=True)
-        hook.write_text('#!/bin/sh\ngrep -Eq "^(chore|docs)\\(.+\\): " "$1"\n')
+        hook.write_text('#!/bin/sh\nhead -1 "$1" > "$HOME/subject"\ngrep -Eq "^(chore|docs)\\(.+\\): " "$1"\n')
         hook.chmod(0o755)
 
     def test_conventional_merge(self):
@@ -2068,16 +2070,43 @@ No'''
         self.env.update(PRS=json.dumps([pr]), VIEW=json.dumps(pr), URL=PULL, RECORD=json.dumps(approval),
                         CHECKOUT=json.dumps(dict(checkout=str(self.repo), reason='tracked')))
 
+    def test_receipt_transitions(self):
+        import random
+        from closeout import RECEIPT, receipt_step
+        expected = {
+            'missing': {'use': ('missing', 'request-gates'), 'regate': ('missing', 'keep'),
+                        'pass': ('fresh', 'replace')},
+            'fresh': {'use': ('fresh', 'accept'), 'regate': ('stale', 'mark')},
+            'stale': {'use': ('stale', 'refuse'), 'regate': ('stale', 'keep'),
+                      'pass': ('fresh', 'replace')},
+        }
+        self.assertEqual(set(RECEIPT), {(s, e) for s, row in expected.items() for e in row})
+        for state, row in expected.items():
+            for event in ('use', 'regate', 'pass'):
+                self.assertEqual(receipt_step(state, event), row.get(event, ('invalid', 'refuse')))
+
+        rng = random.Random(7)
+        state = 'missing'
+        for _ in range(100):
+            event = rng.choice(list(expected[state]))
+            state, _ = receipt_step(state, event)
+            if event == 'regate':
+                self.assertNotEqual(receipt_step(state, 'use')[1], 'accept')
+            if event == 'pass':
+                self.assertEqual(receipt_step(state, 'use')[1], 'accept')
+
     def test_queue_conventional_merge(self):
         self.advance_base()
         self.require_conventional_commits()
         self.assertIn(f'--match-head-commit {self.tip}', self.cli('queue', '--gate'))
+        self.assertEqual((self.root/'subject').read_text().strip(), 'chore(x-1): merge feat/demo into main')
 
     def test_regate_preserves_approval(self):
         self.advance_base()
         self.require_conventional_commits()
         self.assertIn('closeout.py regate x-1', self.cli('approved', 'x-1', code=2))
         self.cli('regate', 'x-1')
+        self.assertEqual((self.root/'subject').read_text().strip(), 'chore(x-1): merge main into feat/demo')
         record = json.loads(self.receipt.read_text())
         self.assertEqual(record['base'], self.base)
         self.assertEqual(record['tip'], self.tip)
@@ -2099,28 +2128,84 @@ No'''
 
     def test_regate_failed_checkout(self):
         self.advance_base()
+        previous = json.loads(self.receipt.read_text())
         hook = self.repo/'.git/hooks/post-checkout'
         hook.parent.mkdir(exist_ok=True)
         hook.write_text('#!/bin/sh\nexit 1\n')
         hook.chmod(0o755)
         self.cli('regate', 'x-1', code=1)
         self.assertEqual(self.worktrees, self.git(self.repo, 'worktree', 'list', '--porcelain'))
+        self.assert_stale_receipt(previous)
 
     def test_regate_conflict(self):
         self.advance_base(conflict=True)
+        previous = json.loads(self.receipt.read_text())
         out = self.cli('regate', 'x-1', code=1)
         self.assertEqual(self.worktrees, self.git(self.repo, 'worktree', 'list', '--porcelain'))
         log = self.docs/'gate-fail-1.log'
         self.assertIn(str(log), out)
         self.assertIn('CONFLICT', log.read_text())
+        self.assert_stale_receipt(previous)
+
+    @contextmanager
+    def running_regate(self):
+        import time
+        cmd = [sys.executable, '-S', SCRIPT, 'regate', 'x-1', '--gate', 'touch "$HOME/entered"; read go; exit 7']
+        with subprocess.Popen(cmd, cwd=self.repo, env=dict(self.env, TMPDIR=str(self.root)),
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as trial:
+            try:
+                deadline = time.monotonic() + 10
+                while not (self.root/'entered').exists():
+                    self.assertIsNone(trial.poll())
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(.02)
+                yield trial
+            finally:
+                if trial.poll() is None:
+                    trial.kill()
+                    trial.communicate(timeout=10)
+
+    def test_regate_interrupted(self):
+        self.advance_base()
+        previous = json.loads(self.receipt.read_text())
+        with self.running_regate() as trial:
+            trial.kill()
+            trial.communicate(timeout=10)
+        self.assertEqual(trial.returncode, -signal.SIGKILL)
+        self.assert_stale_receipt(previous)
+
+    def test_regate_refuses_overlapping_writers(self):
+        self.advance_base()
+        previous = json.loads(self.receipt.read_text())
+        with self.running_regate() as trial:
+            self.assertEqual(json.loads(self.receipt.read_text()), dict(previous, stale=True))
+            for args in [('regate', 'x-1'), (*PUBLISH, '--gate', 'true')]:
+                self.assertIn('already running for x-1', self.cli(*args, code=2))
+            out, _ = trial.communicate(b'go\n', timeout=10)
+        self.assertEqual(trial.returncode, 1, out)
+        self.assert_stale_receipt(previous)
+
+    def assert_stale_receipt(self, previous):
+        self.assertTrue(self.receipt.is_file())
+        self.assertEqual(json.loads(self.receipt.read_text()), dict(previous, stale=True))
+        for args in [('approved', 'x-1'), ('queue', '--gate')]:
+            with self.subTest(args=args):
+                out = self.cli(*args, code=2)
+                self.assertIn('stale', out)
+                self.assertIn('closeout.py regate x-1', out)
+                self.assertNotIn('gh pr merge', out)
 
     def test_regate_failure(self):
         self.advance_base()
+        self.cli('regate', 'x-1')
+        previous = json.loads(self.receipt.read_text())
         out = self.cli('regate', 'x-1', '--gate', 'touch dirt; echo failed >&2; exit 7', code=1)
         self.assertEqual(self.worktrees, self.git(self.repo, 'worktree', 'list', '--porcelain'))
         self.assertIn('stderr:\nfailed', (self.docs/'gate-fail-1.log').read_text())
-        self.assertIn('publish again', out)
-        self.assertFalse(self.receipt.exists())
+        self.assert_stale_receipt(previous)
+        self.assertIn('closeout.py regate x-1', out)
+        self.cli('regate', 'x-1')
+        self.assertIn(f'--match-head-commit {self.tip}', self.cli('approved', 'x-1'))
 
     def test_regate_changed_head(self):
         self.advance_base()
