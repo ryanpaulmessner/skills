@@ -3,18 +3,7 @@
 // Draw every Mermaid block of a Markdown file with the Mermaid build the reader uses, headless,
 // with a time limit for each block. Exit 1 when a block does not parse, does not draw or hangs.
 const fs = require('node:fs');
-const path = require('node:path');
-const os = require('node:os');
-
-function playwright() {
-  if (process.env.WALKTHROUGH_PLAYWRIGHT) return require(process.env.WALKTHROUGH_PLAYWRIGHT);
-  try { return require('playwright'); } catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; }
-  const cache = path.join(process.env.npm_config_cache || path.join(os.homedir(), '.npm'), '_npx');
-  const found = fs.existsSync(cache) ? fs.readdirSync(cache).map(n => path.join(cache, n, 'node_modules/playwright')).filter(p => fs.existsSync(path.join(p, 'package.json'))) : [];
-  found.sort((a, b) => require(path.join(b, 'package.json')).version.localeCompare(require(path.join(a, 'package.json')).version, undefined, {numeric: true}));
-  if (found.length) return require(found[0]);
-  throw Error('Playwright not found. Set WALKTHROUGH_PLAYWRIGHT to an installed package directory; ask before installing.');
-}
+const {launch} = require('../../walkthrough/scripts/playwright.cjs');
 
 function args(argv) {
   const out = {files: [], limit: 15000, mermaid: process.env.MERMAID_JS, browser: 'chromium'};
@@ -43,14 +32,13 @@ function blocks(text) {
   const lib = fs.readFileSync(opt.mermaid, 'utf8').replace(/export default ([\w.$]+);\s*$/, 'window.__mermaid = $1;');
   const readme = opt.mermaid.replace(/\.min\.js$/, '.README.md');
   const version = fs.existsSync(readme) ? ((fs.readFileSync(readme, 'utf8').match(/Mermaid \*\*([\d.]+)\*\*/) || [])[1] || 'unknown version') : 'unknown version';
-  const pw = playwright();
   let bad = 0, total = 0;
   for (const file of opt.files) {
     for (const block of blocks(fs.readFileSync(file, 'utf8'))) {
       total++;
       const kind = block.source.trim().split(/\s/)[0];
       // A new browser for each block: a block that hangs the page must not stop the next one.
-      const browser = await pw[opt.browser].launch({headless: true});
+      const {browser} = await launch(opt.browser, {headless: true});
       let result;
       try {
         const page = await browser.newPage({viewport: {width: 1440, height: 900}});
@@ -76,4 +64,4 @@ function blocks(text) {
   }
   console.log(`${total} blocks, ${bad} bad. Mermaid ${version} (${opt.mermaid}), ${opt.browser}.`);
   process.exit(bad ? 1 : 0);
-})();
+})().catch(error => { console.error(error.message); process.exit(1); });
