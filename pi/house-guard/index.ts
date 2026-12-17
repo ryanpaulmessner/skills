@@ -1,16 +1,22 @@
 import type { AgentBeforeSettleEvent, EditToolInput, ExtensionAPI, WriteToolInput } from "@earendil-works/pi-coding-agent";
 import { execFile, spawnSync } from "node:child_process";
-import { accessSync, constants, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Feed the shared hooks PreToolUse JSON. Check approval paths first, independently of hook version.
-const hooksDir = process.env.HOUSE_GUARD_HOOKS_DIR ?? join(homedir(), ".claude", "hooks");
+// A machine can keep its own command rules in hooks and Docket's in docket-hooks. Run both sets, as
+// Claude Code does: choosing one folder would silently drop the other's rules.
+const override = process.env.HOUSE_GUARD_HOOKS_DIR;
+const searched = override ? [override] : ["hooks", "docket-hooks"].map((d) => join(homedir(), ".claude", d));
+const found = searched.filter((d) => existsSync(d));
+export const docketDir = searched.find((d) => existsSync(join(d, "docket-owner.py")));
 const fileCheck = fileURLToPath(new URL("./check-file.py", import.meta.url));
-const hooks = ["block-dangerous-shell.sh", "block-sensitive-commit.sh"].map((f) => join(hooksDir, f));
+const hooks = found.flatMap((d) => ["block-dangerous-shell.sh", "block-sensitive-commit.sh"].map((f) => join(d, f)));
 
 export function check(command: string, cwd: string): string | undefined {
+	if (!found.length) return `BLOCKED: house-guard found no hooks in ${searched.join(" or ")}.`;
 	const refusal = checkDestination({ command, cwd });
 	if (refusal) return refusal;
 	const input = JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd });
@@ -33,9 +39,14 @@ function target(raw: string) {
 }
 
 function checkDestination(request: { cwd: string } & ({ path: string } | { command: string })) {
-	const hook = join(hooksDir, "docket-owner.py");
+	// Only a file write runs docket-owner.py. A command check needs just its folder.
+	if (!docketDir && "path" in request) return `BLOCKED: house-guard found no docket-owner.py in ${searched.join(" or ")}.`;
+	const hook = join(docketDir ?? found[0], "docket-owner.py");
 	const input = JSON.stringify(request);
-	const r = spawnSync("python3", ["-I", fileCheck, hook],
+	// The installed hooks can need a newer Python than python3. Their launcher picks it and adds -I.
+	const launcher = join(docketDir ?? found[0], "hook-python.sh");
+	const [python, flags] = existsSync(launcher) ? [launcher, []] : ["python3", ["-I"]];
+	const r = spawnSync(python, [...flags, fileCheck, hook],
 		{ input, encoding: "utf8", timeout: 15_000 });
 	if (r.status === 0 && r.stdout.trim() === "allow") return undefined;
 	return `BLOCKED: docket-owner.py: ${r.error?.message || r.stderr?.trim() || "could not verify write"}`;
@@ -46,13 +57,14 @@ type StopResult = { reason?: string; notice?: string };
 function stopHook(name: string, timeout: number, input: string): Promise<StopResult> {
 	return new Promise((resolve) => {
 		// Python also exits 2 when it cannot open the script. That isn't a Stop block.
-		const script = join(hooksDir, name);
+		const dir = docketDir ?? searched[0];
+		const script = join(dir, name);
 		try {
 			accessSync(script, constants.R_OK);
 		} catch (error) {
 			return resolve({ notice: `house-guard: ${error}` });
 		}
-		const child = execFile(join(hooksDir, "hook-python.sh"), ["--stop", script],
+		const child = execFile(join(dir, "hook-python.sh"), ["--stop", script],
 			{ timeout, killSignal: "SIGKILL", encoding: "utf8" }, (error, stdout, stderr) => {
 				const notice = stderr.trim();
 				if (error?.code === 2) return resolve({ reason: notice || `${name} blocked Stop.` });
