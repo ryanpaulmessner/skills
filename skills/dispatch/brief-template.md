@@ -3,7 +3,7 @@ Default model: openai-codex/gpt-6.3-astra
 # Brief: {tickets}
 
 ## Standing rules
-- You are a build session. Your coordinator is the Claude Code session in Herdr terminal {coordinator}. Read `hc --skill` before driving terminals.
+- You are a build session. Your coordinator is the session in Herdr terminal {coordinator}. Read `hc --skill` before driving terminals.
 - Work only in {worktree} on {branch}. One writer per worktree. Start no child agents unless this brief explicitly authorizes them. Authorized without asking: the fresh test sessions this brief requires, as read-only interactive pi (`hc run --bg`, `--tools read --no-mcp --no-skills --no-context-files --no-session`) labelled `scratch=1` and `ticket={ticket}`, at most five at a time. No other child sessions.
 - Run one heavy command at a time (full suites, compiles, bundlers) under `nice -n 19`. Cap parallel jobs at about a quarter of the machine’s cores using the stack’s settings (e.g. `CARGO_BUILD_JOBS`, `RUST_TEST_THREADS`, `mix test --max-cases`, `-j`). Run focused tests while working, then the full gate once at the end.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.

@@ -222,6 +222,22 @@ else:
                 self.assertEqual('hang-up' in out, bool(args))
                 self.assertTrue(out.endswith('demo: started at t9\n'))
 
+    def test_codex_harness_starts_fresh_codex(self):
+        os.environ['COORDINATOR_HARNESS'] = 'codex'
+        self.addCleanup(os.environ.pop, 'COORDINATOR_HARNESS')
+        out, run = self.after(self.finished)
+        command = run[run.index('--') + 1:]
+        self.assertEqual(command[0], str(SCRIPT.with_name('codex-docket')))
+        self.assertRegex(command[1], r'orient.*dispatch')
+        self.assertEqual(len(command), 2)
+        self.assertFalse(any(part.startswith('session=') for part in run))
+        self.assertTrue(out.endswith('demo: started at t9\n'))
+
+    def test_other_machines_coordinator_does_not_cover_this_one(self):
+        remote = dict(state='live', address='box/t1', cwd=str(self.root), role='global-coordinator')
+        out, run = self.after(remote, args=['--global'])
+        self.assertIn('role=global-coordinator', run)
+
     def test_legacy_requires_final_footer_and_checkout_file(self):
         footer = f'claude --resume {SESSION}'
         row = dict(self.finished, labels={}, screen=footer)

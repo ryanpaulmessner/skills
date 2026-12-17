@@ -1,0 +1,4 @@
+#!/bin/sh
+# coordinator-start, with Codex as the coordinator and build harness.
+export COORDINATOR_HARNESS=codex
+exec "$(dirname "$0")/coordinator-start" "$@"

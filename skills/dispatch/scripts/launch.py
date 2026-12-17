@@ -253,6 +253,8 @@ def prepare(args):
             raise ValueError(f'existing build documents in {loop.parent}; inspect before preparing')
     header, template = TEMPLATE.read_text().split('\n\n', 1)
     model = args.model or header.split(': ', 1)[1]
+    if os.environ.get('COORDINATOR_HARNESS') == 'codex':
+        model = model.removeprefix('openai-codex/')
     coordinator = os.environ['HC_TERMINAL_ID']
     if any('\n' in str(v) or '\r' in str(v) for v in (tree, repo, model, coordinator, *tickets)):
         raise ValueError('multiline loop field')
@@ -671,10 +673,15 @@ def start(ticket):
             if not (resuming and capacity.get('status') == 'available' and type(remaining) is int and remaining > 0):
                 raise ValueError(f'{ticket} not in docket capacity next')
 
+        agent = ['pi', '--model', fields['Model']]
+        if os.environ.get('COORDINATOR_HARNESS') == 'codex':
+            # The report and ticket edits go to the main checkout, outside the worktree.
+            agent = [Path(__file__).resolve().with_name('codex-docket'), '--model', fields['Model'],
+                     '--add-dir', Path.cwd()]
         prompt = f'Read {brief} and do what it says.'
         command = ['hc', 'run', '--bg', '--outlive-parent', '--json', '--name', name,
                    '--cwd', tree, '--label', f'ticket={ticket}', '--label', f'herdr.space={name}',
-                   '--', 'env', f'DEVSERVE_OWNER={name}', 'pi', '--model', fields['Model'], prompt]
+                   '--', 'env', f'DEVSERVE_OWNER={name}', *agent, prompt]
         approved = check_approval(design, tickets, launching=not resuming, records=False)
         if resuming:
             old = fields['Design']

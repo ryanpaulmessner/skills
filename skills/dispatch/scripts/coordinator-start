@@ -12,6 +12,9 @@ import sys
 import time
 from uuid import uuid4
 
+SCRIPTS = Path(__file__).resolve().parent
+GLOBAL_RULES = SCRIPTS.parent / 'global.md'
+
 
 REPO_PROMPT = (
     'You are the coordinator for this repo. Run the orient skill read-only, consulting a standing '
@@ -21,7 +24,7 @@ REPO_PROMPT = (
 )
 
 GLOBAL_PROMPT = (
-    'You are the global coordinator. Read and follow ~/dev/utils/skills/skills/dispatch/global.md '
+    f'You are the global coordinator. Read and follow {GLOBAL_RULES} '
     'instead of repo dispatch. Wait for notices.'
 )
 
@@ -35,7 +38,7 @@ RESUME_PROMPT = (
 
 GLOBAL_RESUME_PROMPT = (
     'You have resumed as the global coordinator. Read your new address from $HC_TERMINAL_ID, '
-    'then re-read and follow ~/dev/utils/skills/skills/dispatch/global.md instead of repo dispatch.'
+    f'then re-read and follow {GLOBAL_RULES} instead of repo dispatch.'
 )
 
 
@@ -73,6 +76,8 @@ def existing(repo, role, expected, headless):
             continue  # Docket addresses this machine only.
         if expected is not None and terminal['address'] != expected:
             continue
+        if '/' in terminal['address']:
+            continue  # another machine's coordinator never covers this one
         if terminal['state'] == 'finished':
             if expected is not None:
                 continue
@@ -166,7 +171,11 @@ def recovery(repo, name, finished, fresh, *, headless=False):
 
 
 def start(repo, name, role, space, session):
-    if session:
+    if os.environ.get('COORDINATOR_HARNESS') == 'codex':
+        # Codex picks its own session ID, so a Codex coordinator always starts fresh.
+        session = None
+        command = [str(SCRIPTS / 'codex-docket'), GLOBAL_PROMPT if role == 'global-coordinator' else REPO_PROMPT]
+    elif session:
         prompt = GLOBAL_RESUME_PROMPT if role == 'global-coordinator' else RESUME_PROMPT
         command = ['claude', '--resume', session, prompt]
     else:
@@ -255,7 +264,8 @@ def main():
     if reuse:
         print(f'{name}: already running at {address}')
     else:
-        session, previous = recovery(repo, name, finished, args.fresh)
+        fresh = args.fresh or os.environ.get('COORDINATOR_HARNESS') == 'codex'
+        session, previous = recovery(repo, name, finished, fresh)
         space = name if args.global_role else launch_space(repo, layout)
         address = start(repo, name, role, space, session)
         action = f'resumed {previous}' if session else 'started'

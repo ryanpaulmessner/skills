@@ -1,0 +1,6 @@
+#!/bin/sh
+# Codex with the docket/Herdr skills only. Its home is separate from ~/.codex.
+# --no-daemon: a shared daemon would run commands outside the caller's hc terminal.
+export CODEX_HOME="${CODEX_DOCKET_HOME:-$HOME/.codex-docket}"
+export COORDINATOR_HARNESS=codex
+exec codex --no-daemon "$@"
