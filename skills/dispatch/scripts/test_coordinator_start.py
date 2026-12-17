@@ -23,6 +23,9 @@ class CoordinatorStartTest(unittest.TestCase):
         self.root = Path(temp.name).resolve()
         self.repo = self.root / 'demo'
         subprocess.run(['git', 'init', '-q', self.repo], check=True)
+        self.entry = SCRIPT
+        (self.root / 'dirname').symlink_to(shutil.which('dirname'))
+        (self.root / 'python3').symlink_to(sys.executable)
         self.log = self.root / 'calls'
         self.log.touch()
         self.finished = dict(state='finished', address='t4', cwd=str(self.repo),
@@ -136,7 +139,7 @@ else:
         if caller:
             env['HC_TERMINAL_ID'] = caller
         self.log.write_text('')
-        result = subprocess.run([sys.executable, SCRIPT, *args], cwd=self.repo,
+        result = subprocess.run([self.entry, *args], cwd=self.repo,
                                 env=env, capture_output=True, text=True)
         self.calls = [json.loads(line) for line in self.log.read_text().splitlines()]
         if '--headless' in args:
@@ -151,8 +154,13 @@ else:
         run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
         return result.stdout, run
 
+    def non_codex_command(self, run):
+        argv = run[run.index('--') + 1:]
+        self.assertEqual(argv[:3], ['/usr/bin/env', '-u', 'COORDINATOR_HARNESS'])
+        return argv[3:]
+
     def assert_resume(self, run):
-        self.assertEqual(run[run.index('--') + 1:-1], ['claude', '--resume', SESSION])
+        self.assertEqual(self.non_codex_command(run)[:-1], ['claude', '--resume', SESSION])
         self.assertRegex(run[-1], r'closed.*resumed.*new terminal.*\$HC_TERMINAL_ID.*dispatch/recovery\.md'
                          r'.*docket ready --go --json.*go-state\.py.*find your builds.*each live build.*new address')
 
@@ -241,7 +249,7 @@ else:
                               args=('--pair',), caller='t3')
         self.assertIn('herdr.space=custom', run)
         self.assertIn('demo-chat: resumed t4', out)
-        self.assertEqual(run[run.index('--') + 1:-1], ['claude', '--resume', SESSION])
+        self.assertEqual(self.non_codex_command(run)[:-1], ['claude', '--resume', SESSION])
         self.assertIn('dispatch/chat.md', run[-1])
         self.assertNotIn('dispatch/recovery.md', run[-1])
 
@@ -256,7 +264,7 @@ else:
         _, run = self.after(self.live('owner-chat', 't9'), args=('--pair', '--agent', 'pi'))
         self.assertIn('herdr.space=custom', run)
         self.assertIn('role=coordinator', run)
-        self.assertEqual(run[run.index('--') + 1], 'pi')
+        self.assertEqual(self.non_codex_command(run)[0], 'pi')
         self.assertEqual([c[-1] for c in self.calls if 'agent.focus' in c], ['t9'])
 
     def test_pair_pi_launch_and_recovery_by_role(self):
@@ -269,11 +277,11 @@ else:
             session = run[run.index('--session-id') + 1]
             self.assertEqual(UUID(session).version, 4)
             self.assertIn('session=' + session, run)
-            self.assertEqual(run[run.index('--') + 1:-1], ['pi', '--model', model, '--session-id', session])
+            self.assertEqual(self.non_codex_command(run)[:-1], ['pi', '--model', model, '--session-id', session])
         rows = json.loads((self.root / 'launched').read_text())
         chat = dict(self.finished, role='owner-chat', labels=rows['t10']['labels'])
         _, resumed = self.after(rows['t9'], chat, args=('--pair',))
-        self.assertEqual(resumed[resumed.index('--') + 1:-1], ['pi', '--session-id', session])
+        self.assertEqual(self.non_codex_command(resumed)[:-1], ['pi', '--session-id', session])
         self.assertIn('dispatch/chat.md', resumed[-1])
 
     def test_pair_headless_start_and_reuse(self):
@@ -377,7 +385,7 @@ else:
                         self.assertIn('--session-id', run)
                         self.assertNotIn(SESSION, run)
                     else:
-                        self.assertEqual(run[run.index('--') + 1:-1], ['claude', '--resume', SESSION])
+                        self.assertEqual(self.non_codex_command(run)[:-1], ['claude', '--resume', SESSION])
                         self.assertIn(f'session={SESSION}', run)
 
     def test_headless_resume_refuses_stale_or_unresumable_target(self):
@@ -439,9 +447,82 @@ else:
                 self.assertEqual('hang-up' in out, bool(args))
                 self.assertTrue(out.endswith('demo: started at t9\n'))
 
-    def test_codex_pair_uses_relative_wrapper_for_both_roles(self):
+    def test_explicit_claude_overrides_both_entry_points(self):
+        # Exercise the real wrapper and the exact child argv, never a live terminal.
+        agent = self.root / 'claude'
+        agent.write_text(f'#!{sys.executable}\nimport os,sys,json\n'
+                         'print(json.dumps([os.getenv("COORDINATOR_HARNESS"), *sys.argv[1:]]))\n')
+        agent.chmod(0o755)
+        (self.root / 'codex').symlink_to(agent)
         os.environ['COORDINATOR_HARNESS'] = 'codex'
         self.addCleanup(os.environ.pop, 'COORDINATOR_HARNESS')
+
+        def child(run):
+            command = run[run.index('--') + 1:]
+            output = subprocess.check_output(command, text=True,
+                                             env=dict(os.environ, PATH=str(self.root)))
+            harness, *args = json.loads(output)
+            self.assertIsNone(harness)
+            return args
+
+        for entry in (SCRIPT, SCRIPT.with_name('coordinator-start-codex')):
+            with self.subTest(entry=entry.name):
+                self.entry = entry
+                pair = ('--pair', '--agent', 'claude', '--chat-agent', 'claude')
+                result = self.launch(*pair)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
+                self.assertIn('orient', child(coord)[-1])
+                self.assertIn('dispatch/chat.md', child(chat)[-1])
+                roles = [self.live('coordinator', 't1'), self.live('owner-chat', 't2')]
+                result = self.launch(*pair, listing=json.dumps({'terminals': roles}))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+                ended_chat = dict(self.finished, role='owner-chat')
+                _, resumed = self.after(roles[0], ended_chat, args=pair)
+                self.assertEqual(child(resumed)[:-1], ['--resume', SESSION])
+                self.assertIn('dispatch/chat.md', resumed[-1])
+
+                result = self.launch('--pair', '--agent', 'codex', '--chat-agent', 'claude')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
+                self.assertIn('session-agent=codex', coord)
+                output = subprocess.check_output(coord[coord.index('--') + 1:], text=True,
+                                                 env={'PATH': str(self.root), 'HOME': str(self.root)})
+                self.assertEqual(json.loads(output)[:2], ['codex', '--no-daemon'])
+                self.assertIn('dispatch/chat.md', child(chat)[-1])
+
+                ended = dict(self.finished, labels=dict(session=SESSION, scope='demo-a'))
+                _, run = self.after(ended, args=('--scope', 'demo-a', '--agent', 'claude',
+                                                '--headless', '--json', '--resume-from', 't4'))
+                args = child(run)
+                self.assertEqual(args[:-1], ['--resume', SESSION])
+                self.assertIn('--scope demo-a', args[-1])
+                self.assertIn('scope=demo-a', run)
+
+                ended = dict(self.finished, labels={'session-agent': 'codex'})
+                _, run = self.after(ended, args=('--agent', 'claude'))
+                self.assertEqual(child(run)[0], '--session-id')
+
+    def test_generic_defaults_to_claude_even_inside_codex(self):
+        os.environ['COORDINATOR_HARNESS'] = 'codex'
+        self.addCleanup(os.environ.pop, 'COORDINATOR_HARNESS')
+        ended = dict(self.finished, labels={'session-agent': 'codex'})
+        result = self.launch('--pair', listing=json.dumps({'terminals': [ended]}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        for run in (coord, chat):
+            self.assertEqual(self.non_codex_command(run)[0], 'claude')
+            self.assertNotIn('--resume', run)
+        result = self.launch('--pair', '--chat-agent', 'codex')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(self.non_codex_command(coord)[0], 'claude')
+        self.assertIn('session-agent=codex', chat)
+
+    def test_codex_pair_uses_relative_wrapper_for_both_roles(self):
+        self.entry = SCRIPT.with_name('coordinator-start-codex')
         result = self.launch('--pair', '--headless', '--json')
         self.assertEqual(result.returncode, 0, result.stderr)
         runs = [c for c in self.calls if c[:2] == ['hc', 'run']]
@@ -454,8 +535,7 @@ else:
         self.assertEqual(json.loads(result.stdout)['chat']['address'], 't10')
 
     def test_codex_harness_starts_fresh_codex(self):
-        os.environ['COORDINATOR_HARNESS'] = 'codex'
-        self.addCleanup(os.environ.pop, 'COORDINATOR_HARNESS')
+        self.entry = SCRIPT.with_name('coordinator-start-codex')
         out, run = self.after(self.finished)
         command = run[run.index('--') + 1:]
         self.assertEqual(command[0], str(SCRIPT.with_name('codex-docket')))
@@ -552,7 +632,7 @@ else:
     def test_global_start(self):
         out, run = self.after(args=['--global', '--focus'])
         self.assertEqual(out, 'global: started at t9\n')
-        command, flag, session, prompt = run[run.index('--') + 1:]
+        command, flag, session, prompt = self.non_codex_command(run)
         self.assertEqual((command, flag, UUID(session).version), ('claude', '--session-id', 4))
         self.assertEqual(run[:run.index('--')], [
             'hc', 'run', '--bg', '--outlive-parent', '--json', '--name', 'global',
@@ -614,7 +694,7 @@ else:
         out, run = self.after(last, args=['--global'])
         self.assertEqual(out, 'global: last coordinator t4 ended by hang-up at 2023-11-14T22:13:20+00:00\n'
                          'global: resumed t4 at t9\n')
-        self.assertEqual(run[run.index('--') + 1:-1], ['claude', '--resume', SESSION])
+        self.assertEqual(self.non_codex_command(run)[:-1], ['claude', '--resume', SESSION])
         self.assertIn(f'session={SESSION}', run)
         self.assertRegex(run[-1], r'resumed.*\$HC_TERMINAL_ID.*dispatch/global\.md')
         self.assertNotIn('find your builds', run[-1])
@@ -743,7 +823,7 @@ else:
         launches = [c for c in self.calls if c[:2] == ['hc', 'run']]
         self.assertEqual(len(launches), 1)
         args = launches[0]
-        command, flag, session, prompt = args[args.index('--') + 1:]
+        command, flag, session, prompt = self.non_codex_command(args)
         self.assertEqual(UUID(session).version, 4)
         self.assertEqual(flag, '--session-id')
         self.assertEqual(args[:args.index('--')], [

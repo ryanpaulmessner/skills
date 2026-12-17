@@ -7,11 +7,13 @@ description: "Coordinator only: use for pi build sessions, build questions or re
 
 # Dispatch
 
-Coordinators and builds run in Herdr with a separate worktree per build. With `COORDINATOR_HARNESS=codex`, use `coordinator-start-codex` and Codex builds. Select an exact slug from `codex debug models`. Otherwise use Claude Code or pi for coordination and pi for builds. Read `hc --skill` before driving terminals, and the relevant command's `--help` for syntax. Use native `hc` status and messages, not output markers. Do not use a herdr-core template: the model is chosen per build and can change during it.
+Coordinators and builds run in Herdr with a separate worktree per build. Codex coordinators set `COORDINATOR_HARNESS=codex` for their builds. Select an exact slug from `codex debug models`. Claude Code and pi coordinators use pi for builds. Read `hc --skill` before driving terminals, and the relevant command's `--help` for syntax. Use native `hc` status and messages, not output markers. Do not use a herdr-core template: the model is chosen per build and can change during it.
 
 Use `tickets` → Ticket tool for `$TICKETS`. After owner approval follow `tickets` → Onboard a repo in the main checkout; only Ryan adds it. Dispatch never migrates repos or starts tracker services. Subagents require explicit user request.
 
 Set `D` to the absolute path of the scripts directory beside this file. `coordinator-start [repo-path]` starts or focuses the repo's coordinator. Add `--pair` to start or reuse both roles and focus owner chat (`chat.md`). For `coordinator-start --global`, follow `global.md` instead.
+
+New sessions default to Claude Code even from a Codex shell. Select roles independently with `--agent` and `--chat-agent` (`claude`, `pi` or `codex`). For example, `coordinator-start --pair --agent codex <repo>` starts a Codex coordinator with Claude chat. The `coordinator-start-codex` wrapper defaults both roles to Codex. Explicit flags override either default. Both launchers reuse live roles and resume compatible sessions when possible.
 
 When the owner handles publication, stop at a local branch and PR draft. Never push or merge in those repos, even with a receipt or printed command. Never push a default branch. **Never file a question to merge or approve a PR**, including `--pull` or a URL as evidence. Only docket’s Approve authorizes the current PR head. Never merge without the pinned command printed by `closeout.py approved`.
 

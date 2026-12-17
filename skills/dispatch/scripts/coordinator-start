@@ -266,8 +266,7 @@ def recovery(repo, name, role, finished, fresh, agent, *, headless=False, scope=
     if fresh or (agent and agent != previous_agent):
         session, reason = None, '--fresh' if fresh else 'agent changed'
     elif previous_agent == 'codex':
-        session, reason = None, 'Codex starts fresh'
-        agent = 'codex'
+        session, reason = None, 'no resumable Codex session'
     elif previous_agent == 'pi' and 'session' not in last['labels']:
         session, reason = None, 'missing pi session label'
     elif previous_agent in ('claude', 'pi'):
@@ -291,7 +290,10 @@ def start(repo, name, role, space, session, agent, model, headless, scope):
         'coordinator': RESUME_PROMPT if session else REPO_PROMPT,
         'owner-chat': CHAT_PROMPT,
     }[role]
-    command = [str(SCRIPTS / 'codex-docket') if agent == 'codex' else agent]
+    # Herdr launches with its own environment. Clear stale build selection in the child.
+    executable = ([str(SCRIPTS / 'codex-docket')] if agent == 'codex'
+                  else ['/usr/bin/env', '-u', 'COORDINATOR_HARNESS', agent])
+    command = executable.copy()
     if model:
         command.extend(['--model', model])
     if agent == 'codex':
@@ -305,7 +307,7 @@ def start(repo, name, role, space, session, agent, model, headless, scope):
     else:
         # Probe the core's Claude, not the caller's PATH, before creating a terminal.
         session = str(uuid4())
-        probe = subprocess.run(['hc', 'exec', '--', 'claude', '--session-id', session, '--help'],
+        probe = subprocess.run(['hc', 'exec', '--', *executable, '--session-id', session, '--help'],
                                capture_output=True, text=True)
         if not probe.returncode and re.search(r'(?m)^\s*--session-id\s', probe.stdout):
             command.extend(['--session-id', session])
@@ -330,13 +332,14 @@ def start(repo, name, role, space, session, agent, model, headless, scope):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('repo', nargs='?')
+    parser.add_argument('--codex-default', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--scope', metavar='EPIC', help='coordinate one top-level epic')
     parser.add_argument('--global', dest='global_role', action='store_true',
                         help='use the global coordinator instead of a repo')
     parser.add_argument('--pair', action='store_true', help='ensure both repo roles and focus owner chat')
-    parser.add_argument('--agent', choices=('claude', 'pi', 'codex'), help='repo coordinator (fresh default: claude)')
+    parser.add_argument('--agent', choices=('claude', 'pi', 'codex'), help='repo coordinator (fresh default: claude, codex via wrapper)')
     parser.add_argument('--model', help='repo coordinator model')
-    parser.add_argument('--chat-agent', choices=('claude', 'pi', 'codex'), help='chat (fresh default: claude)')
+    parser.add_argument('--chat-agent', choices=('claude', 'pi', 'codex'), help='chat (fresh default: claude, codex via wrapper)')
     parser.add_argument('--chat-model', help='chat model')
     parser.add_argument('--focus', action='store_true', help='also focus a newly started coordinator')
     parser.add_argument('--expect', metavar='ADDRESS',
@@ -433,7 +436,7 @@ def ensure(args, repo, name, role):
     for kind in starts:
         agent, model = ((args.chat_agent, args.chat_model) if kind == 'owner-chat'
                         else (args.agent, args.model))
-        if agent is None and os.environ.get('COORDINATOR_HARNESS') == 'codex':
+        if agent is None and args.codex_default:
             agent = 'codex'
         session, previous, agent = recovery(repo, names[kind], kind, history[kind], args.fresh,
                                             agent, headless=args.headless, scope=args.scope)
