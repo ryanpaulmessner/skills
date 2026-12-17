@@ -26,7 +26,7 @@ Only databases with the matching devserve ownership comment can be reused or dro
 
 ## Install (operator-approved)
 
-Requires Python 3.11+, git, and PostgreSQL client tools matching the server.
+Requires Python 3.9+, git, and PostgreSQL client tools matching the server.
 Linux uses user systemd (255+); macOS uses tmux (3.2+). `DEVSERVE_BACKEND=systemd|tmux` overrides selection.
 Keep the script beside its `devserve_tmux.py` and `devserve_data.py` modules when installing.
 After approval, link the script's absolute path into `~/.local/bin/devserve` with `ln -s`.
