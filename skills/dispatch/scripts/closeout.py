@@ -26,6 +26,7 @@ import house_toml
 import loop_record
 import merge_queue
 from docket_query import config_path, query, unique_keys
+from github_origin import origin_repo
 
 SCRIPTS = Path(__file__).resolve().parent
 SYNC = runpy.run_path(str(SCRIPTS / 'sync-main.py'))
@@ -63,6 +64,10 @@ def run(*args, cwd=None):
 def checkout(a):
     if a.ticket is not None:
         require(re.fullmatch(r'[a-zA-Z0-9][\w.-]*', a.ticket), 'invalid ticket')
+    if a.command != 'retire' and not (a.command == 'records' and a.list):
+        a.repo = origin_repo()
+    if a.command == 'publish' or (a.command == 'records' and not a.list):
+        require(origin_repo(push=True).lower() == a.repo.lower(), 'origin push target differs from fetch')
     a.default, a.base, a.target = SYNC['checkout_base'](dry_run=a.command == 'records' and a.list)
     a.separate = a.base != a.default
     a.protected = a.target if a.separate else 'HEAD'
@@ -129,7 +134,7 @@ def read_build(a):
                 'a design round never publishes; file the design question with its images')
     a.brief = fields.get('Brief')
     require(a.branch not in ('main', 'master', a.default, a.base), 'never operate on a default branch or work branch')
-    require(not a.branch.startswith(('-', 'refs/')), 'invalid branch')
+    require(not a.branch.startswith(('-', '+', 'refs/')), 'invalid branch')
     git('.', 'check-ref-format', 'refs/heads/' + a.branch)
     a.pr = document(a.ticket, 'pr').relative_to(Path.cwd())
     if not coordinator or a.mockups:
@@ -234,6 +239,7 @@ def prepare_pictures(a):
     a.manifest_changes = set()
     if not os.path.lexists(manifest):
         return None
+    require('pr-assets' not in (a.default, a.base, a.branch), 'pr-assets must be a separate evidence branch')
     require(manifest.resolve() == manifest and manifest.is_file(), 'unsafe evidence manifest')
     rows = json.loads(manifest.read_text(), object_pairs_hook=unique_keys)
     require(isinstance(rows, list) and rows, 'expected a list of evidence rows')
@@ -263,7 +269,7 @@ def prepare_pictures(a):
             files[dest] = SYNC['git']('hash-object', '-w', '--stdin', data=data).strip()
 
     pin = picture_commit(a.ticket, files)
-    repo = output('gh', 'repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner')
+    repo = a.repo
     table = ['| Change | Before | After |', '| --- | --- | --- |']
     extras = []
 
@@ -339,7 +345,7 @@ def check_captures(a, approvals):
     visual = [re.fullmatch(r'Visual change: (\S+): \S.*', line) for line in summary if line.startswith('Visual change:')]
     require(all(visual) and sorted(m[1] for m in visual) == sorted(changes),
             'need one Visual change: TICKET/NAME: description per selected change in Summary')
-    repo = output('gh', 'repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner')
+    repo = a.repo
     covered = set()
     for key, before, after in rows:
         require(key in changes, f'unapproved change: {key}')
@@ -709,9 +715,55 @@ def submit(a, *args, cwd=None):
         return os.fsdecode(stdout).removesuffix('\n')
 
 
+def pull_number(repo, url):
+    pull = re.fullmatch(r'https://github\.com/([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)/pull/([1-9][0-9]*)', url)
+    require(pull and int(pull[2]) < 2**64, 'invalid pull request URL')
+    require(pull[1].lower() == repo.lower(), 'pull request does not match checkout origin')
+    return pull[2]
+
+
+def check_pull(a, pr):
+    pull_number(a.repo, pr['url'])
+    require(pr['isCrossRepository'] is False, 'need a same-repo PR')
+    require(pr['headRefName'] == a.branch, 'wrong PR branch')
+    require(pr['baseRefName'] == a.base, 'PR targets a different base')
+
+
+def live_pull(a, url, *, checks=False):
+    number = pull_number(a.repo, url)
+    fields = 'url,state,baseRefName,headRefName,headRefOid,isCrossRepository'
+    if checks:
+        fields += ',statusCheckRollup'
+    view = json.loads(output('gh', 'pr', 'view', number, '--repo', a.repo, '--json', fields),
+                      object_pairs_hook=unique_keys)
+    require(view['url'] == url and view['isCrossRepository'] is False, 'wrong PR identity')
+    require(view['state'] == 'OPEN' and view['baseRefName'] == a.base, 'need an open PR into ' + a.base)
+    return view
+
+
+def verify_target(a):
+    require(origin_repo().lower() == a.repo.lower(), 'checkout origin changed')
+    target = output('gh', 'repo', 'view', a.repo, '--json', 'url', '--jq', '.url')
+    require(target.lower() == f'https://github.com/{a.repo}'.lower(), 'gh target differs from checkout origin')
+
+
+def open_pull(a):
+    prs = json.loads(output('gh', 'pr', 'list', '--repo', a.repo, '--head', a.branch, '--state', 'open',
+                            '--json', 'url,state,baseRefName,headRefName,isCrossRepository'),
+                     object_pairs_hook=unique_keys)
+    require(isinstance(prs, list) and len(prs) <= 1, 'ambiguous pull requests')
+    if prs:
+        check_pull(a, prs[0])
+        require(prs[0]['state'] == 'OPEN', 'expected an open PR')
+        return prs[0]['url']
+
+
 def push(a):
     clean(a)
     require(git(a.tree, 'rev-parse', 'HEAD') == a.head, 'commit changed before push')
+    for directory in ('.', a.tree):
+        require(origin_repo(directory).lower() == origin_repo(directory, push=True).lower() == a.repo.lower(),
+                'origin changed before push')
     require(SYNC['checkout_base']() == (a.default, a.base, a.target), 'base moved; sync and recapture')
     if a.command == 'publish' and a.design:
         approvals = LAUNCH['check_approval'](a.design, a.tickets)
@@ -719,6 +771,9 @@ def push(a):
             require(a.pr.read_text() == a.reviewed_body, 'pr.md changed; review again')
             check_captures(a, approvals)
             check_posted_body(a)
+    # A push updates an existing PR even if we never edit its body.
+    verify_target(a)
+    a.existing = open_pull(a)
     if a.command == 'publish' and a.pictures:
         pin, files = a.pictures
         submit(a, 'git', 'push', 'origin', f'{pin}:refs/heads/pr-assets')
@@ -748,24 +803,19 @@ def pull_request(a):
 
 
 def post_pull_request(a):
-    prs = json.loads(output('gh', 'pr', 'list', '--head', a.branch, '--state', 'open',
-                            '--json', 'url,baseRefName'))
-    require(isinstance(prs, list) and len(prs) <= 1, 'ambiguous pull requests')
     if a.command == 'publish' and a.design:
         LAUNCH['check_approval'](a.design, a.tickets)
-    if prs:
-        require(prs[0]['baseRefName'] == a.base, 'existing PR targets a different base')
-        url = prs[0]['url']
-        if a.command == 'publish' and a.pending.exists():
-            submit(a, 'gh', 'pr', 'edit', url, '--body-file', a.body)
-    else:
-        url = submit(a, 'gh', 'pr', 'create', '--base', a.base, '--head', a.branch,
+    url = a.existing
+    if not url:
+        url = submit(a, 'gh', 'pr', 'create', '--base', a.base, '--head', a.branch, '--repo', a.repo,
                      '--title', a.title, '--body-file', a.body)
-    if a.command == 'publish':
-        a.pending.unlink(missing_ok=True)
+    view = live_pull(a, url)
+    require(view['headRefName'] == a.branch and view['headRefOid'] == a.head, 'wrong PR head')
+    if a.existing and a.command == 'publish' and a.pending.exists():
+        submit(a, 'gh', 'pr', 'edit', url, '--body-file', a.body, '--repo', a.repo)
     a.url = url
     if a.command == 'publish':
-        require(re.fullmatch(r'https://github.com/[\w.-]+/[\w.-]+/pull/[1-9][0-9]*', url), 'invalid pull URL')
+        a.pending.unlink(missing_ok=True)
         with ask.checkout_lock():
             holds = json.loads(output('docket', 'hold', '--list', '--json'))
             for target in a.tickets:
@@ -834,26 +884,15 @@ def passing(check):
 
 
 def require_approval(a, url, *, listed_head=None):
-    pull = re.fullmatch(r'https://github\.com/([A-Za-z0-9_-]+)/([A-Za-z0-9_.-]+)/pull/([1-9][0-9]*)', url)
-    require(pull and pull[2] not in ('.', '..') and int(pull[3]) < 2**64, 'invalid pull request URL')
+    number = pull_number(a.repo, url)
     target = query('pull', 'checkout', url)
     if target is None:
-        # Legacy docket: bind the numbered gh command to a configured origin.
         require(Path.cwd() in configured_repos(), 'need a configured docket ticket repo; watch-only is not supported')
-        slug = f'{pull[1]}/{pull[2]}'.lower()
-        origin = output('git', 'remote', 'get-url', '--all', 'origin').lower().removesuffix('/').removesuffix('.git')
-        require(origin in (f'https://github.com/{slug}', f'git@github.com:{slug}', f'ssh://git@github.com/{slug}'),
-                'pull request does not match a single checkout origin')
     else:
         require(target.get('reason') == 'tracked' and target.get('checkout') == str(Path.cwd()),
                 'pull request does not match this tracked checkout')
-    # GH_REPO or gh's default remote can redirect a bare PR number.
-    target_url = output('gh', 'repo', 'view', '--json', 'url', '--jq', '.url')
-    require(target_url == url.rsplit('/pull/', 1)[0], 'gh target differs from the pull request repo')
-    repo = f'{pull[1]}/{pull[2]}'
-    view = json.loads(output('gh', 'pr', 'view', pull[3], '--repo', repo, '--json',
-                             'state,baseRefName,baseRefOid,headRefName,headRefOid,statusCheckRollup'))
-    require(view['state'] == 'OPEN' and view['baseRefName'] == a.base, 'need an open PR into ' + a.base)
+    verify_target(a)
+    view = live_pull(a, url, checks=True)
     if a.pull is None:
         require(view['headRefName'] == a.branch, 'wrong PR branch')
         require(listed_head == view['headRefOid'], 'head changed; review and publish again')
@@ -883,11 +922,11 @@ def require_approval(a, url, *, listed_head=None):
         at = merge_queue.parse_approved_at(url, at)
     if a.command == 'queue':
         require(checks_pass, f'{url}: PR checks missing, pending or failed')
-    return f"gh pr merge {pull[3]} --merge --repo {repo} --match-head-commit {record['head']}", at
+    return f"gh pr merge {number} --merge --repo {a.repo} --match-head-commit {record['head']}", at
 
 
 def build_pull(a):
-    prs = json.loads(output('gh', 'pr', 'list', '--head', a.branch, '--state', 'all',
+    prs = json.loads(output('gh', 'pr', 'list', '--repo', a.repo, '--head', a.branch, '--state', 'all',
                             '--json', 'state,url,headRefName,baseRefName,headRefOid,baseRefOid,isCrossRepository'))
     branch = [pr for pr in prs if pr['headRefName'] == a.branch]
     candidates = [pr for pr in branch if pr['state'] == 'OPEN']
@@ -896,7 +935,7 @@ def build_pull(a):
     require(candidates, f'no pull request open or merged for {a.branch}')
     require(len(candidates) == 1, 'ambiguous pull requests')
     pr = candidates[0]
-    require(pr['baseRefName'] == a.base, 'PR targets a different base')
+    check_pull(a, pr)
     return pr
 
 
@@ -977,7 +1016,7 @@ def verify_picture(pin, tip, image):
 
 def verify_images(a):
     report = safe_path(Path.cwd(), a.report).read_text()
-    repo = output('gh', 'repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner')
+    repo = origin_repo()
     pattern = (rf'Image: https://github.com/{re.escape(repo)}/blob/([0-9a-f]{{40}})/'
                r'([\w.-]+)/([\w-][\w.-]*/[\w-][\w.-]*\.png)\?raw=true')
     tip = assets_tip()
@@ -1051,8 +1090,11 @@ def check_retire(a):
 
 
 def merged_pull(a):
-    pr = json.loads(output('gh', 'pr', 'view', a.branch, '--json',
+    repo = origin_repo()
+    pr = json.loads(output('gh', 'pr', 'view', a.branch, '--repo', repo, '--json',
                            'state,url,headRefName,headRefOid,baseRefName,mergeCommit,isCrossRepository'))
+    pull_number(repo, pr['url'])
+    require(pr['isCrossRepository'] is False, 'need a same-repo PR')
     require(pr['state'] == 'MERGED' and pr['headRefName'] == a.branch and pr['baseRefName'] == a.base
             and pr['url'], f'need a MERGED pull request for {a.branch} into {a.base}')
     return pr
@@ -1372,8 +1414,9 @@ def records_branch(a):
             return branch
         refusal = f'inspect existing branch {branch}'
         try:
-            pr = json.loads(output('gh', 'pr', 'view', branch, '--json',
-                                   'state,headRefName,baseRefName,isCrossRepository'))
+            pr = json.loads(output('gh', 'pr', 'view', branch, '--repo', a.repo, '--json',
+                                   'url,state,headRefName,baseRefName,isCrossRepository'))
+            pull_number(a.repo, pr['url'])
             require(isinstance(pr, dict) and pr.get('isCrossRepository') is False and pr.get('state') == 'MERGED' and
                     pr.get('headRefName') == branch and pr.get('baseRefName') == a.base, refusal)
             for tip in existing:
@@ -1523,7 +1566,7 @@ def regate(a):
 
 def candidates(a):
     # Drive discovery from live PRs, not historical or retired loop records.
-    pulls = json.loads(output('gh', 'pr', 'list', '--state', 'open', '--base', a.base, '--limit', '1000',
+    pulls = json.loads(output('gh', 'pr', 'list', '--repo', a.repo, '--state', 'open', '--base', a.base, '--limit', '1000',
                               '--json', 'state,url,headRefName,baseRefName,headRefOid,isCrossRepository'))
     require(isinstance(pulls, list) and len(pulls) < 1000, 'incomplete open PR listing')
     branches = {}

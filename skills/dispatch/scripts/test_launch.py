@@ -154,7 +154,7 @@ elif name == 'hc' and args[0] == 'wait' and os.getenv('LIVE'):
 elif name == 'hc' and args[0] == 'run':
     print(json.dumps({'address':os.getenv('ADDRESS','t9')}))
 elif name == 'gh' and args[:2] == ['repo','view']:
-    print('trunk')
+    print('trunk' if args[2] == 'example/example' else 'unrelated')
 elif name == 'hc' and args == ['get',os.getenv('ADDRESS','t9'),'--json']:
     if os.getenv('LIVE'):
         status = os.environ['LIVE']

@@ -27,6 +27,7 @@ import sys
 # python -I (as the Stop hook runs these) leaves the script's folder off the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from docket_query import config_path, query
+from github_origin import origin_repo
 import house_toml
 import loop_record
 import instruct
@@ -145,7 +146,8 @@ def unreported(tickets, excluded):
         if not build or (build['state'] != 'finished' and build.get('status') not in
                          ('idle', 'done', 'blocked', 'error')):
             continue
-        prs = read(['gh', 'pr', 'list', '--head', fields['Branch'], '--state', 'open', '--json', 'url'])
+        prs = read(['gh', 'pr', 'list', '--head', fields['Branch'], '--state', 'open', '--json', 'url',
+                    '--repo', origin_repo()])
         if not isinstance(prs, list):
             raise ValueError(f'invalid pull request list for {key}')
         if not prs:

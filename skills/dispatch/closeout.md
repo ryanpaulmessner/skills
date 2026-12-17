@@ -9,9 +9,13 @@ Repeat close-out, rerun the gates and push the fix with `closeout.py publish` (s
 
 ## Close out
 
-**Owner-only publication** — Where repo rules reserve pushes and merges for the owner, prepare the local branch, review evidence and PR draft. Skip commands that publish, upload or merge. Continue after independently verifying the owner’s merge.
+**Owner-only publication** — Where harness or repo rules reserve pushes and merges for the owner, prepare the local branch, review evidence and PR draft. Skip commands that publish, upload or merge. Continue after independently verifying the owner’s merge.
 
-Code and records PRs target the repo’s base (`docket branch`: the work branch, else the default branch). Use the primary ticket’s `loop.md` throughout. For each fix round on a live terminal, update `- Report:` to the absolute path from `docket doc path report <ticket> --next`. With the terminal gone, `launch.py round <ticket>` updates it for you. For `--self`, review your own diff against the loop’s base SHA and skip terminal steps; skip the report except for design rounds.
+**Coordinator publication.** Where permitted, use step 6 without an owner step. Both ends of the PR belong to the single GitHub repository identified by `origin`, including on a fork. Its fetch and push URLs must agree. The base is `work_branch` from `docket branch --json`, which defaults to the remote default branch. The head is the named branch on that same origin. Never substitute the parent fork, CLI default or another remote. Stop on ambiguous targets, identity mismatches or guard refusals. Inspect failures before retrying. Reuse only a matching open PR.
+
+Check what will be published before running the helper. Step 9 explains the records it copies. Keep private records off feature branches. If records, attribution or any upload would violate a stricter rule, stop before publication and report the conflict. A merge restriction still applies after approval.
+
+Use the primary ticket’s `loop.md` throughout. For each fix round on a live terminal, update `- Report:` to the absolute path from `docket doc path report <ticket> --next`. With the terminal gone, `launch.py round <ticket>` updates it for you. For `--self`, review your own diff against the loop’s base SHA and skip terminal steps; skip the report except for design rounds.
 
 **Design round, before the report:** On `[<ticket> images]` (or yourself for `--self`), inspect each option. Copy only the reviewed PNGs from `.pi/design/` into the same `TICKET/NAME/FILE.png` paths on the orphan `pr-assets` branch per `pr`. Coordinator alone commits, pushes and checks the images. Return the full commit SHA to the builder. Require option and change names and one `Image: URL` line per image in the report (same-repo pinned form per `to-tickets`).
 

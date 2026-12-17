@@ -10,17 +10,18 @@ import unittest
 SCRIPT = Path(__file__).with_name('closeout.py').resolve()
 URL = 'https://github.com/test/demo/pull/1'
 HEAD = 'a' * 40
-PULL = 'https://github.com/demo/alpha/pull/7'
-RECORD = ('{"version":1,"pull":"https://github.com/demo/alpha/pull/7",'
+PULL = 'https://github.com/test/demo/pull/7'
+RECORD = ('{"version":1,"pull":"https://github.com/test/demo/pull/7",'
           '"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","approved":true,"reason":"owner_approved"}')
 FOOTER = '🤖 Generated with [Claude Code](https://claude.com/claude-code)'
 PUBLISH = ('publish', 'x-1', '--title', 'Demo')
 RETIRE = ('retire', 'x-1', '--close', 'verified')
 KEEP = ('retire', 'x-1', '--keep', 'needs review')
 RECORDS = ('records', '--ticket', 'x-1', '--title', 'Records')
+OPEN = dict(url=URL, state='OPEN', baseRefName='main', headRefName='feat/demo', isCrossRepository=False)
 
 FAKE = '''
-import json, os, sys
+import json, os, subprocess, sys
 from pathlib import Path
 root = Path.home()
 tool = Path(sys.argv[0]).name
@@ -37,6 +38,9 @@ if tool == 'docket' and args == ['branch', '--json']:
     sys.exit(0)
 with (root/'calls').open('a') as f:
     print(tool, *args, file=f)
+if tool == 'gh' and args[0] == 'pr':
+    if '--repo' not in args or args[args.index('--repo')+1].lower() != 'test/demo':
+        sys.exit('wrong GitHub target: ' + os.environ['GH_REPO'])
 if 'QUEUE' in os.environ:
     pulls = json.loads(os.environ['QUEUE'])
     if tool == 'gh' and args[:2] == ['pr','view']:
@@ -63,19 +67,36 @@ if tool == 'pi' and args[0] == '--list-models':
     print(args[1], 'example')
 elif tool == 'gh':
     if args == ['repo','view','--json','nameWithOwner','--jq','.nameWithOwner']:
-        print('test/demo')
+        print(os.environ['GH_REPO'])
     elif args == ['repo','view','--json','url','--jq','.url']:
-        print(os.getenv('GH_TARGET', 'https://github.com/demo/alpha'))
+        print('https://github.com/' + os.environ['GH_REPO'])
+    elif args[:2] == ['repo','view'] and args[3:] == ['--json','url','--jq','.url']:
+        print(os.getenv('GH_TARGET', 'https://github.com/' + args[2]))
     elif args[:2] == ['pr','list']:
         print(os.getenv('PRS','[]'))
     elif args[:2] in (['pr','create'], ['pr','edit']):
+        if os.getenv('GH_FAIL') == args[1]:
+            sys.exit('forge unavailable')
+        if args[1] == 'create':
+            pr = dict(url=os.environ['URL'], state='OPEN', isCrossRepository=False,
+                      baseRefName=args[args.index('--base')+1], headRefName=args[args.index('--head')+1])
+            (root/'created').write_text(json.dumps(pr))
         (root/'body').write_bytes(Path(args[args.index('--body-file')+1]).read_bytes())
-        print(os.environ['URL'])
+        repo = args[args.index('--repo')+1] if '--repo' in args else os.environ['GH_REPO']
+        print(os.environ['URL'].replace('test/demo', repo))
     elif args[:2] == ['pr','view']:
         if 'VIEW' in os.environ:
-            assert args[2:5] == ['7', '--repo', 'demo/alpha']
+            assert args[2] == os.environ['URL'].split('/')[-1]
             print(os.environ['VIEW'])
             sys.exit(0)
+        if args[2].isdigit():
+            rows = json.loads(os.getenv('PRS', '[]'))
+            pr = rows[0] if rows else json.loads((root/'created').read_text())
+            assert pr['url'].endswith('/' + args[2])
+            pr['headRefOid'] = subprocess.check_output(
+                ['git', 'rev-parse', 'refs/heads/' + pr['headRefName']], cwd=root/'origin.git', text=True).strip()
+            print(json.dumps(pr))
+            sys.exit()
         if os.getenv('NO_PR'): sys.exit('no pull requests found for branch')
         print(json.dumps(dict(url=os.environ['URL'],state=os.getenv('STATE','MERGED'),
                               headRefName=args[2] if args[2].startswith('chore/x-1-records') else 'feat/demo',
@@ -227,7 +248,8 @@ class CloseoutTest(unittest.TestCase):
         self.remote = self.root / 'origin.git'
         self.answer = dict(kind='confirm', pull=URL, evidence=[URL], status='answered', answer='accept')
         self.env = dict(os.environ, HOME=str(self.root), XDG_CONFIG_HOME=str(self.root), XDG_DATA_HOME=str(self.root),
-                        GIT_CONFIG_NOSYSTEM='1', PATH=f'{self.root}:/usr/bin:/bin',
+                        GIT_CONFIG_NOSYSTEM='1', GIT_ALLOW_PROTOCOL='file', GH_REPO='unrelated/default',
+                        PATH=f'{self.root}:/usr/bin:/bin',
                         URL=URL, ANSWERS=json.dumps([self.answer]))
         self.env.pop('COORDINATOR_HARNESS', None)  # This fixture provides a pi stub.
         self.env.pop('HC_TERMINAL_ID', None)  # Never inherit the runner's real Herdr address.
@@ -235,6 +257,21 @@ class CloseoutTest(unittest.TestCase):
             exe = self.root / name
             exe.write_text(f'#!{sys.executable}\n' + FAKE)
             exe.chmod(0o755)
+        # Advertise GitHub identities while Git only transports to the local bare repo.
+        git = self.root/'git'
+        git.write_text('''#!/bin/sh
+case "$*" in
+    'remote get-url --all origin') echo "${ORIGIN-git@github.com:test/demo.git}" ;;
+    'remote get-url --push --all origin')
+        if [ -f "$HOME/redirect" ] && [ "$PWD" = "$HOME/build" ]; then
+            echo git@github.com:other/demo.git
+        else
+            echo "${PUSH_ORIGIN-${ORIGIN-git@github.com:test/demo.git}}"
+        fi ;;
+    *) exec /usr/bin/git "$@" ;;
+esac
+''')
+        git.chmod(0o755)
         self.config = self.root / 'docket-config/docket/config.toml'
         self.config.parent.mkdir(parents=True)
         self.env['XDG_CONFIG_HOME'] = str(self.config.parent.parent)
@@ -299,11 +336,47 @@ class CloseoutTest(unittest.TestCase):
         self.git(self.repo, 'switch', '-q', 'main')
         return self.git(self.repo, 'rev-parse', 'origin/work')
 
+    def test_unsafe_origin_never_publishes(self):
+        tip = self.git(self.tree, 'rev-parse', 'HEAD')
+        for key, url in (
+                ('PUSH_ORIGIN', 'git@github.com:parent/demo.git'),
+                ('PUSH_ORIGIN', 'git@github.com:test/demo.git\nhttps://github.com/test/demo'),
+                ('ORIGIN', 'https://github.com/test/demo\nhttps://github.com/other/demo'),
+                ('ORIGIN', 'https://github.com.example/test/demo'),
+                ('ORIGIN', 'https://github.com/test/..'),
+                ('ORIGIN', 'https://github.com/--help/demo'),
+                ('ORIGIN', 'https://github.com/test/demo?next=other'),
+                ('ORIGIN', str(self.remote))):
+            with self.subTest(key=key, url=url):
+                self.env[key] = url
+                self.assertIn('origin', self.publish(2))
+                del self.env[key]
+        self.assertEqual(self.git(self.tree, 'rev-parse', 'HEAD'), tip)
+        self.assertFalse(self.git(self.remote, 'branch', '--list', 'feat/demo'))
+        self.assertNotIn('gh pr', self.calls.read_text())
+
+    def test_repo_redirect_blocks_push(self):
+        self.env['GH_TARGET'] = 'https://github.com/other/demo'
+        self.assertIn('gh target', self.publish(1))
+        self.assertFalse(self.git(self.remote, 'branch', '--list', 'feat/demo'))
+
+    def test_gate_changes_worktree_push_target(self):
+        self.assertIn('origin changed', self.cli(*PUBLISH, '--gate', 'touch "$HOME/redirect"', code=1))
+        self.assertFalse(self.git(self.remote, 'branch', '--list', 'feat/demo'))
+        self.assertNotIn('gh pr create', self.calls.read_text())
+
+    def test_unexpected_created_url_never_becomes_a_hold(self):
+        self.env['URL'] = 'https://github.com/parent/demo/pull/1'
+        self.assertIn('origin', self.publish(1))
+        self.assertNotRegex(self.calls.read_text(), r'gh pr view|docket hold|docket step')
+
     def test_work_publish_retire(self):
         base = self.work_branch()
         main = self.git(self.repo, 'rev-parse', 'HEAD')
         self.assertIn(URL, self.publish())
-        self.assertIn('gh pr create --base work', self.calls.read_text())
+        self.assertIn('gh pr create --base work --head feat/demo --repo test/demo', self.calls.read_text())
+        self.assertEqual(json.loads((self.root/'holds').read_text())['x-1']['waits_on'], URL)
+        self.assertNotIn('docket step create', self.calls.read_text())
         self.assertEqual(self.git(self.remote, 'merge-base', 'feat/demo', 'work'), base)
         self.assertIn('into work', self.cli(*RETIRE, code=2))
         self.env['PR_BASE'] = 'work'
@@ -312,6 +385,24 @@ class CloseoutTest(unittest.TestCase):
         self.cli(*RETIRE)
         self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD'), main)
         self.assertFalse(self.tree.exists())
+
+    def test_fork_approval(self):
+        self.publish()
+        head = self.git(self.remote, 'rev-parse', 'feat/demo')
+        pr = dict(OPEN, headRefOid=head, statusCheckRollup=[])
+        record = dict(json.loads(RECORD), pull=URL, approved_at='2026-12-17T01:00:00Z')
+        self.env.update(PRS=json.dumps([pr]), VIEW=json.dumps(pr),
+                        CHECKOUT=json.dumps(dict(checkout=str(self.repo), reason='tracked')),
+                        RECORD=json.dumps(record))
+        self.assertIn('press Approve', self.cli('approved', 'x-1', code=2))
+        self.env['RECORD'] = json.dumps(dict(record, head=head))
+        self.assertIn(f'--repo test/demo --match-head-commit {head}', self.cli('approved', 'x-1'))
+        for wrong in (dict(pr, url=PULL), dict(pr, isCrossRepository=True)):
+            self.env['VIEW'] = json.dumps(wrong)
+            self.assertNotIn('gh pr merge', self.cli('approved', 'x-1', code=2))
+        self.env['VIEW'] = json.dumps(pr)
+        self.env['ORIGIN'] = 'git@github.com:other/demo.git'
+        self.assertIn('origin', self.cli('approved', '--pull', URL, code=2))
 
     def test_work_approved(self):
         self.approval_build()
@@ -475,6 +566,14 @@ class CloseoutTest(unittest.TestCase):
         manifest.write_text(json.dumps(rows))
         self.publish()
         self.assertEqual(self.git(self.remote, 'rev-parse', 'pr-assets^'), tip)
+
+    def test_assets_cannot_update_work_branch(self):
+        self.env['BRANCHES'] = '{"work_branch":"pr-assets","default_branch":"main"}'
+        tip = self.git(self.repo, 'rev-parse', 'HEAD')
+        self.git(self.repo, 'push', '-q', 'origin', 'HEAD:pr-assets')
+        self.pictures()
+        self.assertIn('pr-assets', self.publish(2))
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'pr-assets'), tip)
 
     def test_specified_manifest(self):
         line = 'Specified: the owner described the look'
@@ -907,7 +1006,7 @@ class CloseoutTest(unittest.TestCase):
         self.prepare('--self')
         self.cli(*PUBLISH, '--gate', 'true')
         self.calls.write_text('')
-        pr = dict(url=URL, baseRefName='main', body=self.body.read_text())
+        pr = dict(OPEN, body=self.body.read_text())
         self.env['PRS'] = json.dumps([pr])
         self.body.write_text(pr['body'].replace('Demo', 'Corrected'))
         self.cli(*PUBLISH, '--gate', 'true')
@@ -923,16 +1022,41 @@ class CloseoutTest(unittest.TestCase):
     def test_retry_after_body_commit(self):
         self.prepare('--self')
         self.cli(*PUBLISH, '--gate', 'true')
-        self.env['PRS'] = json.dumps([dict(url=URL, baseRefName='main')])
+        self.env['PRS'] = json.dumps([OPEN])
         self.body.write_text(self.body.read_text().replace('Demo', 'Corrected'))
         self.cli(*PUBLISH, '--gate', 'false', code=1)
         self.cli(*PUBLISH, '--gate', 'true')
         self.assertEqual((self.root/'body').read_bytes(), self.body.read_bytes())
 
     def test_existing_pr(self):
-        self.env['PRS'] = json.dumps([dict(url=URL, baseRefName='main')])
+        self.env['PRS'] = json.dumps([OPEN])
         self.assertIn(URL, self.publish())
         self.assertNotIn('create', self.calls.read_text())
+
+    def test_failed_create_retries_only_verified_head(self):
+        self.env['GH_FAIL'] = 'create'
+        self.assertIn('forge unavailable', self.publish(1))
+        del self.env['GH_FAIL']
+        self.env['PRS'] = json.dumps([OPEN])
+        self.env['VIEW'] = json.dumps(dict(OPEN, headRefOid=HEAD))
+        self.assertIn('head', self.publish(1))
+        self.assertNotRegex(self.calls.read_text(), r'gh pr edit|docket hold')
+        del self.env['VIEW']
+        self.assertIn(URL, self.publish())
+        self.assertEqual(self.calls.read_text().count('gh pr create'), 1)
+        self.assertEqual(self.calls.read_text().count('gh pr edit'), 1)
+        self.assertEqual(json.loads((self.root/'holds').read_text())['x-1']['waits_on'], URL)
+
+    def test_mismatched_pull_blocks_both_pushes(self):
+        self.pictures()
+        for rows in ([dict(OPEN, url=URL.replace('test/', 'parent/'))],
+                     [dict(OPEN, headRefName='other')], [dict(OPEN, baseRefName='other')],
+                     [dict(OPEN, isCrossRepository=True)], [OPEN, OPEN]):
+            with self.subTest(rows=rows):
+                self.env['PRS'] = json.dumps(rows)
+                self.publish(1)
+                self.assertEqual(self.git(self.remote, 'branch', '--format=%(refname:short)'), 'main')
+        self.assertNotRegex(self.calls.read_text(), r'gh pr (create|edit)|docket hold')
 
     def launch(self, *args):
         p = subprocess.run([sys.executable, SCRIPT.with_name('launch.py'), *args], cwd=self.repo,
@@ -1059,6 +1183,7 @@ class CloseoutTest(unittest.TestCase):
         self.assertTrue(self.git(self.repo, 'branch', '--list', 'feat/demo'))
 
     def test_round_to_publish(self):
+        self.env['GH_REPO'] = 'upstream/unrelated'
         self.mockups()
         retire = ('retire', 'x-1', '--design-round')
         asset = self.root/'assets'
@@ -1537,6 +1662,26 @@ No'''
         loop.write_text(loop.read_text().replace('feat/demo', 'main').replace(str(self.tree), str(self.repo)))
         self.assertIn('default', self.publish(2))
 
+    def test_publish_refuses_protected_or_force_refspec(self):
+        self.work_branch()
+        loop = self.docs/'loop.md'
+        body = loop.read_text()
+        for branch in ('work', 'master', '+feat/demo', 'feat/demo:other'):
+            with self.subTest(branch=branch):
+                loop.write_text(body.replace('feat/demo', branch))
+                self.assertRegex(self.publish(2), 'default branch|invalid branch|check-ref-format')
+        self.assertNotIn('gh pr', self.calls.read_text())
+
+    def test_non_fast_forward_preserves_remote_tip(self):
+        self.git(self.repo, 'switch', '-qc', 'saved')
+        self.git(self.repo, 'commit', '--allow-empty', '-qm', 'other work')
+        other = self.git(self.repo, 'rev-parse', 'HEAD')
+        self.git(self.repo, 'push', '-q', 'origin', 'HEAD:feat/demo')
+        self.git(self.repo, 'switch', '-q', 'main')
+        self.assertIn('failed at push', self.publish(1))
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'feat/demo'), other)
+        self.assertNotRegex(self.calls.read_text(), r'gh pr (create|edit)|docket hold')
+
     def test_no_gate(self):
         self.assertIn('gate', self.cli(*PUBLISH, code=2))
 
@@ -1758,19 +1903,9 @@ No'''
         brief = Path(self.prepare())
         brief.write_text(NONVISUAL)
         self.launch('start', 'x-1')
-        self.pr = dict(url=PULL, state='OPEN', headRefOid=HEAD, headRefName='feat/demo', baseRefName='main')
+        self.pr = dict(OPEN, url=PULL, headRefOid=HEAD)
         self.env.update(PRS=json.dumps([self.pr]), URL=PULL, ANSWERS='[]', RECORD=RECORD)
         self.gated(self.git(self.repo, 'rev-parse', 'HEAD'), 'main')
-        # Keep ls-remote on the local bare repo, but advertise a GitHub origin.
-        git = self.root / 'git'
-        git.write_text('''#!/bin/sh
-if [ "$*" = 'remote get-url --all origin' ]; then
-    echo "${ORIGIN-git@github.com:demo/alpha.git}"
-else
-    exec /usr/bin/git "$@"
-fi
-''')
-        git.chmod(0o755)
         self.calls.write_text('')
 
     def gated(self, base, branch):
@@ -1955,7 +2090,7 @@ fi
         before = self.git(self.repo, 'worktree', 'list', '--porcelain')
         output = self.cli('queue', '--gate')
         self.assertEqual([s for s in output.splitlines() if s.startswith('gh pr merge')], [
-            f"gh pr merge {n} --merge --repo demo/alpha --match-head-commit {pr['headRefOid']}"
+            f"gh pr merge {n} --merge --repo test/demo --match-head-commit {pr['headRefOid']}"
             for n, pr in [(2, two), (1, one), (3, own)]])
         self.assertNotIn('gh pr merge', self.calls.read_text())
         self.assertEqual(self.git(self.repo, 'worktree', 'list', '--porcelain'), before)
@@ -2052,7 +2187,7 @@ fi
         old = dict(self.pr, state='MERGED', url=URL+'0')
         self.env['PRS'] = json.dumps([old, self.pr])
         self.assertEqual(self.cli('approved', 'x-1'),
-                         f'approved {PULL}\ngh pr merge 7 --merge --repo demo/alpha --match-head-commit {HEAD}\n')
+                         f'approved {PULL}\ngh pr merge 7 --merge --repo test/demo --match-head-commit {HEAD}\n')
         calls = self.calls.read_text()
         self.assertIn(f'docket pull show {PULL} --json', calls)
         self.assertNotIn('question ls', calls)
@@ -2132,7 +2267,10 @@ fi
             self.env['CHECKOUT'] = json.dumps(dict(checkout=path, reason=reason))
             self.assertNotIn('gh pr merge', self.cli('approved', 'x-1', code=2))
         self.assertNotIn('pull show', self.calls.read_text())
-        self.env.update(ORIGIN='not parsed', CHECKOUT=json.dumps(dict(checkout=str(self.repo), reason='tracked')))
+        self.env['CHECKOUT'] = json.dumps(dict(checkout=str(self.repo), reason='tracked'))
+        self.env['ORIGIN'] = 'not parsed'
+        self.assertIn('origin', self.cli('approved', 'x-1', code=2))
+        del self.env['ORIGIN']
         self.assertIn(f'--match-head-commit {HEAD}', self.cli('approved', 'x-1'))
         self.assertIn(f'docket pull show {PULL} --json', self.calls.read_text())
 
@@ -2142,14 +2280,14 @@ fi
             self.config.write_text(config)
             self.assertIn('configured', self.cli('approved', 'x-1', code=2))
         self.config.write_text("repos = ['~/demo']\nwatch = ['~/demo']")
-        for origin in ('https://github.com/demo/other', 'git@github.com:demo/alpha.git\nother'):
+        for origin in ('https://github.com/demo/other', 'git@github.com:test/demo.git\nother'):
             self.env['ORIGIN'] = origin
             self.assertIn('origin', self.cli('approved', 'x-1', code=2))
         self.assertNotIn('pull show', self.calls.read_text())
-        self.env['ORIGIN'] = 'ssh://git@github.com/Demo/Alpha.git'
+        self.env['ORIGIN'] = 'ssh://git@github.com/Test/Demo.git'
         self.assertIn(f'--match-head-commit {HEAD}', self.cli('approved', 'x-1'))
 
-    def test_approved_refuses_redirected_gh_default(self):
+    def test_approved_refuses_redirected_explicit_repo(self):
         self.approval_build()
         self.env['GH_TARGET'] = 'https://github.com/other/alpha'
         for target in (('x-1',), ('--pull', PULL)):
@@ -2162,12 +2300,12 @@ fi
         (self.docs/'loop.md').unlink()
         self.receipt.unlink()
         self.assertEqual(self.cli('approved', '--pull', PULL),
-                         f'approved {PULL}\ngh pr merge 7 --merge --repo demo/alpha --match-head-commit {HEAD}\n')
+                         f'approved {PULL}\ngh pr merge 7 --merge --repo test/demo --match-head-commit {HEAD}\n')
         self.env['RECORD'] = RECORD + ' garbage'
         self.assertIn('press Approve', self.cli('approved', '--pull', PULL, code=2))
         for url in (PULL+'/', PULL+'?x', PULL[:-1]+'07', PULL.replace('https:', 'http:')):
             self.assertIn('invalid pull', self.cli('approved', '--pull', url, code=2))
-        self.assertIn('gh pr view 7 --repo demo/alpha', self.calls.read_text())
+        self.assertIn('gh pr view 7 --repo test/demo', self.calls.read_text())
         self.assertNotIn('gh pr merge', self.calls.read_text())
 
     def test_unconfigured_owner_line(self):

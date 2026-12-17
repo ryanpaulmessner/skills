@@ -117,4 +117,5 @@ the file and the `$TICKETS doc path` command for its replacement.
 
 ## Boundaries
 
-- Follow repo rules first. Where the owner reserves pushes and merges, stop at a local branch and PR draft. In repos that allow it, a coordinator may push a named feature branch (`git push -u origin <branch>:<branch>`, destination spelled out; create branches with `--no-track`) and open a PR; main and master are never pushed. Send Ryan the PR link and wait. Verify docket’s approval for the current head before merging (`dispatch`, [Close out](../dispatch/closeout.md) step 6). Chat and question answers never authorize a merge. Build sessions never push.
+- Follow harness and repo restrictions. Where publication is owner-only, stop at a local branch and PR draft. Otherwise the coordinator uses `closeout.py publish` for the reviewed feature branch and PR on `origin` into Docket’s work branch. Create branches with `--no-track`. Push only the same named branch on both sides. Never force push or push main, master, the default branch or the work branch. Build sessions never publish or merge.
+- Send Ryan the PR link and wait. The PR is the approval request. Where merging is permitted, verify Docket’s approval for the current head and use only the pinned command from [Close out](../dispatch/closeout.md) step 6. Chat and question answers never authorize a merge.

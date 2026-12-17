@@ -21,6 +21,7 @@ import ask
 import loop_record
 import instruct
 import docket_query
+from github_origin import origin_repo
 
 
 SYNC = runpy.run_path(str(Path(__file__).resolve().with_name('sync-main.py')))
@@ -156,7 +157,7 @@ def check_branch(tree, branch):
     if not remote and 'origin' in git(tree, 'remote').splitlines():
         url = git(tree, 'remote', 'get-url', 'origin')
         if 'github.com' in url:
-            remote = output('gh', 'repo', 'view', '--json', 'defaultBranchRef',
+            remote = output('gh', 'repo', 'view', origin_repo(tree), '--json', 'defaultBranchRef',
                             '--jq', '.defaultBranchRef.name', cwd=tree)
         else:
             head = git(tree, 'ls-remote', '--symref', 'origin', 'HEAD')

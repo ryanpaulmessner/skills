@@ -54,6 +54,8 @@ else: sys.exit(2)
 ''')
             hc.chmod(0o755)
         if builds:
+            subprocess.run(['git', 'remote', 'add', 'origin', 'https://github.com/example/demo.git'],
+                           cwd=root, check=True)
             hc = root / 'hc'
             hc.write_text(
                 f'#!{sys.executable}\nimport json,sys\n'
@@ -66,6 +68,7 @@ else: sys.exit(2)
                 'assert sys.argv[1:4] == ["pr", "list", "--head"]\n'
                 f'if {published is None}: sys.exit(1)\n'
                 'assert sys.argv[5:7] == ["--state", "open"]\n'
+                'assert sys.argv[-2:] == ["--repo", "example/demo"]\n'
                 f'print(json.dumps([{{}}] if sys.argv[4] in {published!r} else []))\n')
             gh.chmod(0o755)
         docket = root / 'docket'
@@ -117,7 +120,7 @@ else: sys.exit(2)
             env['HC_TERMINAL_ID'] = 't1'
         self.root = root
         result = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True,
-                                cwd=temp.name, env={**env, 'PATH': temp.name, 'HOME': temp.name,
+                                cwd=temp.name, env={**env, 'PATH': temp.name + os.pathsep + os.defpath, 'HOME': temp.name,
                                                     'XDG_DATA_HOME': temp.name,
                                                     'XDG_CONFIG_HOME': str(root / 'config')})
         return result, (json.loads(result.stdout) if result.stdout else None)
