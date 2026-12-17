@@ -572,7 +572,7 @@ else:
 
     def go(self, *args, code=0):
         return self.cli('go', 'demo-1', '--name', 'demo-build', '--branch', 'feat/demo-1-launch',
-                        '--model', 'test-model', *args, code=code)
+                        '--model', 'test/test-model', *args, code=code)
 
     def test_go(self):
         template = (SCRIPT.parents[1]/'brief-template.md').read_text()
@@ -582,7 +582,7 @@ else:
         self.assertEqual(self.go('--from', source).splitlines()[-1], 't9')
         self.assertNotIn('<<FILL:', self.brief.read_text())
         run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
-        self.assertEqual(run[-2:], ['--model', 'test-model'])
+        self.assertEqual(run[-2:], ['--model', 'test/test-model'])
         self.assertIn(['hc', 'send', 't9', f'Read {self.brief} and do what it says.'], self.calls)
 
     def test_codex_go_checks_slug_before_prepare(self):
@@ -1283,6 +1283,160 @@ else:
                         READY=json.dumps([CLAIM]), CAPACITY='{"running":0,"next":[],"remaining":1,"status":"available"}')
         self.assertEqual(self.cli('restart', 'demo-1'), 't10')
         self.assertNotIn('Restart model:', self.loop.read_text())
+
+    def test_unqualified_pi_model_refused_at_prepare_round_and_restart(self):
+        error = self.prepare('--model', 'gpt-6.3-astra', code=2)
+        self.assertIn('provider/model', error)
+        self.assertFalse(self.tree.exists() or self.loop.exists())
+        self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+        self.prepare('--model', 'first/model')
+        self.fill()
+        self.cli('start', 'demo-1')
+        (self.docs/'report.md').write_text('first report')
+        self.env.update(BRIEF_SUFFIX='-r2', REPORT_SUFFIX='-r2',
+                        READY=json.dumps([CLAIM]),
+                        CAPACITY='{"running":0,"next":[],"remaining":1,"status":"available"}')
+        before = self.loop.read_text()
+        self.log.write_text('')
+        error = self.cli('round', 'demo-1', '--model', 'gpt-6.3-astra', code=2)
+        self.assertIn('provider/model', error)
+        self.assertEqual(self.loop.read_text(), before)
+        self.assertFalse((self.docs/'brief-r2.md').exists())
+        self.assertFalse(any(c[:2] in (['hc', 'run'], ['hc', 'send']) for c in self.calls))
+
+        # Inherited unqualified Model in loop.md is also refused at round and restart.
+        legacy = before.replace('- Model: first/model\n', '- Model: gpt-6.3-astra\n')
+        self.loop.write_text(legacy)
+        error = self.cli('round', 'demo-1', code=2)
+        self.assertIn('provider/model', error)
+        self.assertFalse((self.docs/'brief-r2.md').exists())
+
+        (self.docs/'report.md').unlink()
+        del self.env['REPORT_SUFFIX']
+        self.loop.write_text(before)
+        error = self.cli('restart', 'demo-1', '--model', 'gpt-6.3-astra', code=2)
+        self.assertIn('provider/model', error)
+        self.assertEqual(self.loop.read_text(), before)
+        self.assertFalse(any(c[:2] in (['hc', 'run'], ['hc', 'send']) for c in self.calls))
+
+        self.loop.write_text(legacy)
+        error = self.cli('restart', 'demo-1', code=2)
+        self.assertIn('provider/model', error)
+        self.assertFalse(any(c[:2] in (['hc', 'run'], ['hc', 'send']) for c in self.calls))
+
+    def test_round_with_model_replaces_loop_model_and_launches_with_it(self):
+        self.prepare('--model', 'first/model')
+        self.fill()
+        self.cli('start', 'demo-1')
+        self.git('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                 'commit', '-qm', 'round 1 work', '--allow-empty', cwd=self.tree)
+        (self.docs/'report.md').write_text('first report')
+        self.env.update(ADDRESS='t10', BRIEF_SUFFIX='-r2', REPORT_SUFFIX='-r2',
+                        READY=json.dumps([CLAIM]),
+                        CAPACITY='{"running":0,"next":[],"remaining":1,"status":"available"}')
+        findings = self.root/'findings.md'
+        findings.write_text('## This round\nSwitch model for round 2.')
+        before = self.loop.read_text()
+        self.log.write_text('')
+
+        self.env['MODELS'] = 'first model'
+        error = self.cli('round', 'demo-1', '--from', findings, '--model', 'missing/model', code=2)
+        self.assertIn('missing', error)
+        self.assertEqual(self.loop.read_text(), before)
+        self.assertFalse((self.docs/'brief-r2.md').exists())
+        self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+        del self.env['MODELS']
+
+        self.assertEqual(self.cli('round', 'demo-1', '--from', findings, '--model', 'agy/gemini-4-neon').splitlines()[-1], 't10')
+        run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(run[-2:], ['--model', 'agy/gemini-4-neon'])
+        text = self.loop.read_text()
+        self.assertEqual(re.findall(r'^- Model: .+$', text, re.M), ['- Model: agy/gemini-4-neon'])
+        self.assertIn('- Round model: agy/gemini-4-neon\n', text)
+        self.assertIn(['hc', 'send', 't10', f'Read {self.docs/"brief-r2.md"} and do what it says.'], self.calls)
+
+    def test_restart_failed_round_retries_against_round_head_and_keeps_guards(self):
+        self.prepare('--model', 'first/model')
+        self.fill()
+        self.cli('start', 'demo-1')
+        self.git('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                 'commit', '-qm', 'round 1 work', '--allow-empty', cwd=self.tree)
+        round_head = self.git('rev-parse', 'HEAD', cwd=self.tree)
+        (self.docs/'report.md').write_text('first report')
+        self.env.update(ADDRESS='t10', BRIEF_SUFFIX='-r2', REPORT_SUFFIX='-r2',
+                        READY=json.dumps([CLAIM]),
+                        CAPACITY='{"running":0,"next":[],"remaining":1,"status":"available"}',
+                        GET='{"state":"finished","turn":0,"status":{"state":"done"}}')
+        findings = self.root/'findings.md'
+        findings.write_text('## This round\nFix review findings.')
+        self.cli('round', 'demo-1', '--from', findings, code=1)
+        self.assertIn(f'- Round HEAD: {round_head}\n', self.loop.read_text())
+        self.assertIn('- Terminal: t10\n', self.loop.read_text())
+        del self.env['GET']
+        self.env['ADDRESS'] = 't11'
+        self.log.write_text('')
+
+        # Guard: live terminal refused, nothing sent.
+        row = dict(address='t10', name='demo-build', state='live', cwd=str(self.tree))
+        self.env.update(LIVE='idle', TERMINALS=json.dumps([row]))
+        self.unchanged('restart', 'still live')
+        del self.env['LIVE'], self.env['TERMINALS']
+
+        # Guard: existing round report refused, nothing sent.
+        round_report = self.docs/'report-r2.md'
+        round_report.touch()
+        self.unchanged('restart', 'existing report')
+        round_report.unlink()
+
+        # Guard: dirty worktree refused, nothing sent.
+        (self.tree/'work').touch()
+        self.unchanged('restart', 'dirty worktree')
+        (self.tree/'work').unlink()
+
+        # Guard: commit past Round HEAD refused, nothing sent.
+        self.git('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                 'commit', '-qm', 'extra work', '--allow-empty', cwd=self.tree)
+        self.unchanged('restart', 'round head')
+        self.git('reset', '--hard', round_head, cwd=self.tree)
+        self.assertFalse(any(c[:2] in (['hc', 'run'], ['hc', 'send']) for c in self.calls))
+
+        # Allowed: terminal finished, no round report, clean worktree at Round HEAD.
+        self.env['TERMINALS'] = '[{"address":"t10","state":"finished","name":"demo-build"}]'
+        self.assertEqual(self.cli('restart', 'demo-1', '--model', 'agy/gemini-4-neon'), 't11')
+        run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(run[-2:], ['--model', 'agy/gemini-4-neon'])
+        self.assertIn(['hc', 'send', 't11', f'Read {self.docs/"brief-r2.md"} and do what it says.'], self.calls)
+        text = self.loop.read_text()
+        self.assertRegex(text, r'- Restart: \S+ previous terminal t10, reason startup failed')
+        self.assertIn('- Restart model: agy/gemini-4-neon\n', text)
+        self.assertIn('- Restart terminal: t11\n', text)
+
+    def test_codex_round_and_restart_unchanged(self):
+        self.env['COORDINATOR_HARNESS'] = 'codex'
+        self.prepare('--model', 'gpt-6.3-astra')
+        self.fill()
+        self.cli('start', 'demo-1')
+        self.git('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                 'commit', '-qm', 'codex round 1', '--allow-empty', cwd=self.tree)
+        (self.docs/'report.md').write_text('first report')
+        self.env.update(ADDRESS='t10', BRIEF_SUFFIX='-r2', REPORT_SUFFIX='-r2',
+                        READY=json.dumps([CLAIM]),
+                        CAPACITY='{"running":0,"next":[],"remaining":1,"status":"available"}',
+                        GET='{"state":"finished","turn":0,"status":{"state":"done"}}')
+        findings = self.root/'findings.md'
+        findings.write_text('## This round\nCodex fix round.')
+        self.cli('round', 'demo-1', '--from', findings, '--model', 'gpt-6.3-astra', code=1)
+        del self.env['GET']
+        self.env['ADDRESS'] = 't11'
+        self.log.write_text('')
+
+        self.assertEqual(self.cli('restart', 'demo-1', '--model', 'gpt-6.3-astra'), 't11')
+        run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(Path(run[-6]).name, 'codex-docket')
+        self.assertEqual(run[-5:-1], ['--model', 'gpt-6.3-astra', '--add-dir', str(self.repo)])
+        self.assertEqual(run[-1], f'Read {self.docs/"brief-r2.md"} and do what it says.')
+        self.assertFalse(any(c[:2] in (['hc', 'read'], ['hc', 'keys'], ['hc', 'send']) for c in self.calls))
 
     def test_idle_does_not_confirm(self):
         self.prepare()

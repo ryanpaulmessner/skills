@@ -343,6 +343,11 @@ def codex():
     return os.environ.get('COORDINATOR_HARNESS') == 'codex'
 
 
+def check_pi_model(model):
+    if not re.fullmatch(r'[\w][\w.-]*/\S+', model):
+        raise ValueError(f'Pi model must be provider/model, got {model!r}; pass --model provider/model')
+
+
 def check_provider(model):
     if codex():
         listing = json.loads(output('codex', 'debug', 'models', timeout=15))
@@ -352,11 +357,8 @@ def check_provider(model):
         if not model or not any(row.get('slug') == model for row in models):
             raise ValueError(f'codex lists no model named {model}')
         return
-    provider, separator, _ = model.partition('/')
-    if not separator:  # pi also accepts unqualified model names
-        return
-    if not re.fullmatch(r'[\w][\w.-]*', provider):
-        raise ValueError('invalid model provider')
+    check_pi_model(model)
+    provider, _, _ = model.partition('/')
     try:
         listing = output('pi', '--list-models', provider, stderr=subprocess.PIPE, timeout=15)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -406,6 +408,8 @@ def prepare(args):
     coordinator = os.environ['HC_TERMINAL_ID']
     if any('\n' in str(v) or '\r' in str(v) for v in (tree, repo, model, coordinator, *tickets)):
         raise ValueError('multiline loop field')
+    if not args.self and not codex():
+        check_pi_model(model)
     if args.command == 'go' and not args.self:
         check_provider(model)
     if not args.worktree or not tree.exists():
@@ -801,7 +805,7 @@ def prepared(ticket, event):
         yield record, fields, brief, text, effect
 
 
-def prepare_round(ticket, source=None):
+def prepare_round(ticket, source=None, model=None):
     with prepared(ticket, 'round') as (record, fields, previous, text, _):
         own, _ = check_scope(fields['Tickets'].split())
         head = round_tree(fields)
@@ -815,6 +819,15 @@ def prepare_round(ticket, source=None):
         coordinator = os.environ['HC_TERMINAL_ID']
         if '\n' in coordinator or '\r' in coordinator:
             raise ValueError('invalid coordinator address')
+        checked_model = None
+        if model is not None:
+            if '\n' in model or '\r' in model:
+                raise ValueError('multiline loop field')
+            selected = model.removeprefix('openai-codex/') if codex() else model
+            check_provider(selected)
+            checked_model = selected
+        elif not codex():
+            check_pi_model(fields['Model'])
         template = TEMPLATE.read_text().split('\n\n', 1)[1]
         template = template.replace('## Read first\n', '## This round\n<<FILL: This round>>\n\n'
                                     '## Read first\n- {previous_report}\n')
@@ -828,14 +841,19 @@ def prepare_round(ticket, source=None):
                    'Fix rounds': int(fields['Fix rounds']) + 1, 'Round HEAD': head}
         if own:
             updates['Coordinator scope'] = own
-        kept = re.sub(r'^- (?:Coordinator|Coordinator scope|Brief|Report|Fix rounds|Round HEAD|Launch|Terminal): .*\n?',
-                      '', text, flags=re.M)
+        strip_keys = 'Coordinator|Coordinator scope|Brief|Report|Fix rounds|Round HEAD|Launch|Terminal'
+        if checked_model is not None:
+            strip_keys += '|Model'
+            updates['Model'] = checked_model
+            updates['Round model'] = checked_model
+        kept = re.sub(rf'^- (?:{strip_keys}): .*\n?', '', text, flags=re.M)
         updates['Previous terminal'] = fields['Terminal'].split()[0]
         updated = kept.rstrip('\n') + '\n' + ''.join(f'- {key}: {value}\n' for key, value in updates.items())
         with brief.open('x') as file:
             file.write(body)
         rewrite(record, updated)
         print(brief)
+        return checked_model
 
 
 MARKER = re.compile(r'^<<FILL: (.+?)>>(\r?\n|\Z)', re.MULTILINE)
@@ -969,15 +987,17 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
         check_branch(tree, fields['Branch'])
         head = round_tree(fields) if resuming or restart else check_tree(tree, fields['Branch'])
         if restart:
-            if head != fields['Base SHA']:
-                raise ValueError('worktree HEAD differs from recorded base')
+            expected_head = fields.get('Round HEAD', fields['Base SHA'])
+            if head != expected_head:
+                raise ValueError('worktree HEAD differs from recorded round head'
+                                 if 'Round HEAD' in fields else 'worktree HEAD differs from recorded base')
             report = Path(fields['Report'])
             if os.path.lexists(report):
                 raise ValueError(f'existing report: {report}')
             if report != document(ticket, 'report'):
                 raise ValueError(f'unexpected report path: {report}')
-            if model is not None and not codex() and not re.fullmatch(r'[\w.-]+/\S+', model):
-                raise ValueError('expected --model provider/model')
+            if model is not None and ('\n' in model or '\r' in model):
+                raise ValueError('multiline loop field')
         else:
             registration.enter_context(instruct.checkout_lock())
         if head != fields.get('Round HEAD', fields['Base SHA']):
@@ -986,9 +1006,11 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
         # This dispatch-only field is not part of docket doc show's projection.
         if loop_record.fields(loop_text).get('Coordinator scope') != own:
             raise ValueError(f'{ticket}: coordinator scope changed since prepare')
-        selected = model or fields['Model']
+        selected = fields['Model'] if model is None else model
         if codex():
             selected = selected.removeprefix('openai-codex/')
+        else:
+            check_pi_model(selected)
         if selected != checked_model:
             check_provider(selected)
         capacity = json.loads(output('docket', 'capacity', '--json'))
@@ -1096,7 +1118,7 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
                 record.write('\n')
             note(record, 'Restart', f'{stamp} previous terminal {previous}, reason startup failed')
             if model is not None:
-                note(record, 'Restart model', model)
+                note(record, 'Restart model', selected)
         else:
             note(record, 'Launch', 'attempted')
         deadline = time.monotonic() + 60
@@ -1170,6 +1192,7 @@ def main():
     restart_cmd.add_argument('--model')
     round_cmd = commands.add_parser('round', help='prepare a fix round, or fill and start it with --from')
     round_cmd.add_argument('--from', dest='source', type=Path, help='findings under ## This round; other fills optional')
+    round_cmd.add_argument('--model')
     for command in (fill_cmd, design_cmd, start_cmd, restart_cmd, round_cmd):
         command.add_argument('ticket')
     args = parser.parse_args()
@@ -1193,9 +1216,9 @@ def main():
         return start(args.ticket, restart=True, model=args.model)
     elif args.command == 'round':
         with ask.git_lock():
-            prepare_round(args.ticket, args.source)
+            checked_model = prepare_round(args.ticket, args.source, model=args.model)
         if args.source:
-            return start(args.ticket)
+            return start(args.ticket, checked_model=checked_model)
     elif args.command == 'fill':
         fill(args.ticket, args.source)
     elif args.command == 'design':
