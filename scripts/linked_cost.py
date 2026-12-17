@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Estimate the extra always-on cost of linked skills without listing them."""
+import argparse
 import os
 from pathlib import Path
 import subprocess
@@ -22,11 +23,27 @@ def house_roots():
     return roots
 
 
+def checkout_skills(checkout):
+    try:
+        skills = (Path(checkout) / "skills").resolve(strict=True)
+        if skills.is_dir():
+            return skills
+    except (OSError, RuntimeError):
+        pass
+    raise argparse.ArgumentTypeError("expected a checkout with a skills directory")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--house-checkout", type=checkout_skills, metavar="DIR", action="append", default=[],
+                        help="also exclude the skills directory of this house clone")
+    args = parser.parse_args()
     count = tokens = skipped = 0
     house = house_roots()
+    house.update(args.house_checkout)
     seen = set()
-    for target in link.TARGETS:
+    codex_home = Path(os.environ.get("CODEX_DOCKET_HOME") or Path.home() / ".codex-docket")
+    for target in [*link.TARGETS, codex_home / "skills"]:
         try:
             entries = list(Path(target).iterdir())
         except FileNotFoundError:

@@ -158,7 +158,17 @@ To undo, run `unlink "$hook"` only after checking that `readlink "$hook"` still 
 
 If you already have a repository-local shell hook, keep it. Add `hooks/pre-commit || exit $?` on its own line after the existing checks pass, before the final `exit 0`, at the repo root. Remove just that line to undo.
 
-Run `python3 scripts/linked_cost.py` separately to estimate the extra cost of linked skills across both harnesses. It counts each distinct linked skill file once, excludes house skills and assigns zero tokens to skills with `disable-model-invocation: true`. It prints totals only. A nonzero skipped count means some links, files or harness directories could not be read or parsed. The house budget and commit check ignore local links.
+Run `python3 scripts/linked_cost.py` separately to estimate the extra cost of linked skills in Claude Code, pi and the dedicated Codex profile. It reads Codex links from `$CODEX_DOCKET_HOME/skills`, defaulting to `~/.codex-docket/skills`. It creates no directories and prints totals only. A nonzero skipped count means some links, files or harness directories could not be read or parsed.
+
+The estimate counts each distinct linked skill file once across all three directories. It excludes this checkout and its Git worktrees and assigns zero tokens to skills with `disable-model-invocation: true`. The house budget and commit check ignore local links.
+
+During migration, links may still point to a separate clone. Pass its checkout root to exclude its `skills/` directory too. For example, if the previous clone is a sibling named `previous-clone`, run
+
+```sh
+python3 scripts/linked_cost.py --house-checkout ../previous-clone
+```
+
+Repeat `--house-checkout` for each additional clone. Work skills elsewhere still count even when their names match house skills.
 
 ## Review upstream changes
 
