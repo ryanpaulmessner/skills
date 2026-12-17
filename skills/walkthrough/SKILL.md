@@ -48,6 +48,7 @@ Write `builds/<ticket>/walkthrough.json` with exactly this shape:
 - Use selectors from DOM ids the code already has. Inspect the actual DOM before writing them; the example's ids are illustrative. `check` must select an element present after the actions. Use `wait` as well when visibility matters.
 - `seed` contains one shell command per required starting state, or `[]` when none is needed. The coordinator reviews and runs these from the worktree with the preview's database settings before replay/record. The script never executes shell commands from the file.
 - `goto <path>` resolves against `--url` (a leading `/` starts at the origin). Absolute and protocol-relative URLs are rejected. `click <selector>` and `wait <selector>` keep the entire selector. `fill <selector> <text>` uses the first word as selector and the remainder as text; JSON-quote a selector containing spaces, or quote text to fill an empty string. In JSON, escape those inner quotes as in the example.
+- `press <key>` sends a Playwright key or chord to whatever has focus in `play` and `record`. For example, `"do": ["click #name", "press Control+K", "press Escape"]`. Use `press Tab` to move focus. `check` rejects unknown keys and incomplete chords offline.
 
 Finish by running `check`, then `record` against the seeded preview. Hand over the JSON path and video path in the build report; a failing step goes back to the builder, not onto an approval card as passing.
 
@@ -64,7 +65,9 @@ walkthrough record builds/<ticket>/walkthrough.json --url http://127.0.0.1:4000 
 
 `check` validates without a browser. `play` opens a separate visible Chromium window with the intro first. Next runs the next step and waits for its check; Back revisits narration without undoing app state. Advancing after Back replays the actions, so use replay-safe preview data. A failed step offers Retry. Close the browser to exit. Collapse shrinks the panel to a `Step N of M` tab; click the tab to expand. Move left / Move right switches edges so preview controls stay reachable. Collapse and edge choices persist across steps, Back/Next and page navigation. The app remains interactive outside the panel.
 
-`record` runs headless at 1440×900, including narration, and prints the saved `.webm` path. Exit 0 means all checks passed; nonzero names the failing step by number and `say`, with its selector. Failure recordings are retained too. Actions/checks time out after 5 seconds, navigation after 15 seconds. Checks mean presence, not visual correctness; inspect the recording and verify UI separately.
+`record` runs headless at 1440×900 by default. Append `--viewport WIDTHxHEIGHT` to set both browser and video size. For example, `--viewport 390x844` saves a file ending in `-390x844.webm`. Use even dimensions from 240 through 4096 because Playwright rounds odd video dimensions down (try `376x812` for `375x812`). Widths below 600 use a bottom caption that scrolls through long narration. Keep each step short enough to read in the recording.
+
+Standard output contains just the saved path, even on a failed step. Exit 0 means all checks passed. On failure, standard error names the step by number and `say`, with its selector. Actions/checks time out after 5 seconds, navigation after 15 seconds. Checks mean presence, not visual correctness; inspect the recording and verify UI separately.
 
 Only HTTP bases on `localhost` or `127.0.0.1` are accepted. Both modes use a fresh browser context, not Ryan's Chrome login: include the app's local test sign-in path when needed. Do not put production credentials into walkthrough files. Preview seed/actions may change local data; use the preview database, not production.
 

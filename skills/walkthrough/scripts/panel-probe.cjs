@@ -47,6 +47,9 @@ pw.chromium.launch = async options => {
         await button('Move right').click();
         await button('Move left').waitFor();
         assert.equal((await panel.boundingBox()).x,1084);
+        await button('Next').click();
+        await page.locator('#editor[data-chord=j]:focus').waitFor();
+        await button('Complete').waitFor();
         console.log('PASS collapse, expand, uncovered app control, both edges, goto, Back and Next at 1440x900');
       })().catch(error => {console.error(error);process.exitCode=1;}).finally(() => page.close());
     });
