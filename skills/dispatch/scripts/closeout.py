@@ -34,7 +34,6 @@ LAUNCH = runpy.run_path(str(SCRIPTS / 'launch.py'))
 document = LAUNCH['document']
 clean_runtime_dirs = LAUNCH['clean_runtime_dirs']
 FOOTER = '🤖 Generated with [Claude Code](https://claude.com/claude-code)'
-TRAILER = 'Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>'
 
 
 def step(plan, index, succeeded):
@@ -61,9 +60,33 @@ def run(*args, cwd=None):
     subprocess.run(args, cwd=cwd, check=True, capture_output=True)
 
 
+def closeout_config(commit):
+    path = '.agents/closeout.toml'
+    entry = git('.', 'ls-tree', commit, '--', path)
+    if not entry:
+        return {}
+    mode, kind, blob = entry.split('\t', 1)[0].split()
+    require(mode.startswith('100') and kind == 'blob', f'{path} must be a regular file')
+    try:
+        data = house_toml.loads(SYNC['git']('cat-file', 'blob', blob).decode('utf-8'))
+    except (ValueError, subprocess.CalledProcessError) as error:
+        raise ValueError(f'invalid {path}: {error}') from error
+    require(data.keys() <= {'local_records', 'target', 'install'}, f'unknown key in {path}')
+    require(isinstance(data.get('local_records', False), bool), f'{path} needs a boolean local_records')
+    if 'target' in data or 'install' in data:
+        require(all(isinstance(data.get(key), str) and data[key].strip() for key in ('target', 'install')),
+                f'{path} needs target and install strings')
+    return data
+
+
 def checkout(a):
     if a.ticket is not None:
         require(re.fullmatch(r'[a-zA-Z0-9][\w.-]*', a.ticket), 'invalid ticket')
+    if a.command in ('publish', 'records'):
+        a.local_records = closeout_config('HEAD').get('local_records', False)
+        if a.command == 'records' and a.local_records:
+            require(a.list, 'records are local in this checkout')
+            print('records are local in this checkout')
     if a.command != 'retire' and not (a.command == 'records' and a.list):
         a.repo = origin_repo()
     if a.command == 'publish' or (a.command == 'records' and not a.list):
@@ -460,7 +483,7 @@ def commit_files(a, subject, rollback=None):
         if rollback is not None:
             rollback.callback(run, 'git', '--literal-pathspecs', 'restore', '--staged', '--', *a.files, cwd=a.tree)
     if git(a.tree, 'diff', '--cached', '--name-only', '-z'):
-        run('git', 'commit', '-m', subject, '-m', TRAILER, cwd=a.tree)
+        run('git', 'commit', '-m', subject, cwd=a.tree)
     if rollback is not None:
         rollback.pop_all()
     a.head = git(a.tree, 'rev-parse', 'HEAD')
@@ -570,9 +593,15 @@ def build_records(a, closed):
 
 
 def documents(a):
-    with ExitStack() as phase:
-        closed = pending_tickets(a, phase)
-        write_documents(a, closed)
+    if a.local_records:
+        a.files = []
+        a.head = git(a.tree, 'rev-parse', 'HEAD')
+    else:
+        with ExitStack() as phase:
+            closed = pending_tickets(a, phase)
+            write_documents(a, closed)
+    if a.marked and a.capture_head != a.head:
+        check_capture_diff(a)
 
 
 def write_documents(a, closed):
@@ -584,14 +613,16 @@ def write_documents(a, closed):
         a.pending.touch()
     with ExitStack() as rollback:
         commit_files(a, f'docs({a.ticket}): publish change documents', rollback)
-    if a.marked and a.capture_head != a.head:
-        diff = subprocess.run(['git', 'diff', '--quiet', '--ignore-submodules=none', a.capture_head,
-                               a.head, '--', '.', ':(exclude)builds',
-                               *(f':(exclude,literal){p}' for p in a.files
-                                 if p.parent in (Path('tickets'), Path('docs/specs')))], cwd=a.tree)
-        require(diff.returncode == 0,
-                f'recapture the final comparison and put "Captured: {a.target} {a.head}" in Evidence')
-        a.pending.write_text(f'{a.target} {a.head} {a.capture_head}\n')
+
+
+def check_capture_diff(a):
+    diff = subprocess.run(['git', 'diff', '--quiet', '--ignore-submodules=none', a.capture_head,
+                           a.head, '--', '.', ':(exclude)builds',
+                           *(f':(exclude,literal){p}' for p in a.files
+                             if p.parent in (Path('tickets'), Path('docs/specs')))], cwd=a.tree)
+    require(diff.returncode == 0,
+            f'recapture the final comparison and put "Captured: {a.target} {a.head}" in Evidence')
+    a.pending.write_text(f'{a.target} {a.head} {a.capture_head}\n')
 
 
 def gate_log(a, command, error):
@@ -761,6 +792,8 @@ def open_pull(a):
 def push(a):
     clean(a)
     require(git(a.tree, 'rev-parse', 'HEAD') == a.head, 'commit changed before push')
+    require(closeout_config('HEAD').get('local_records', False) == a.local_records,
+            '.agents/closeout.toml records policy changed before push')
     for directory in ('.', a.tree):
         require(origin_repo(directory).lower() == origin_repo(directory, push=True).lower() == a.repo.lower(),
                 'origin changed before push')
@@ -792,7 +825,7 @@ def push(a):
 
 
 def pull_request(a):
-    if a.command == 'publish' and (a.marked or a.pictures):
+    if a.command == 'publish' and (a.local_records or a.marked or a.pictures):
         # gh must post the bytes we checked even if the working copy changes during push.
         with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as snapshot:
             snapshot.write(posted_body(a))
@@ -811,7 +844,7 @@ def post_pull_request(a):
                      '--title', a.title, '--body-file', a.body)
     view = live_pull(a, url)
     require(view['headRefName'] == a.branch and view['headRefOid'] == a.head, 'wrong PR head')
-    if a.existing and a.command == 'publish' and a.pending.exists():
+    if a.existing and a.command == 'publish' and (a.local_records or a.pending.exists()):
         submit(a, 'gh', 'pr', 'edit', url, '--body-file', a.body, '--repo', a.repo)
     a.url = url
     if a.command == 'publish':
@@ -1491,16 +1524,10 @@ def check_install(a):
             'need a same-repo merge commit')
     a.head = git('.', 'rev-parse', 'HEAD')
     require(git('.', 'merge-base', sha, a.head) == sha, 'sync main to the merge commit first')
-    config = '.agents/closeout.toml'
-    entry = git('.', 'ls-tree', a.head, '--', config)
+    declaration = closeout_config(a.head)
     a.install = None
-    if not entry:
+    if 'install' not in declaration:
         return
-    require(entry.startswith('100'), 'install declaration must be a regular file')
-    declaration = house_toml.loads(git('.', 'show', f'{a.head}:{config}'))
-    require(set(declaration) == {'target', 'install'} and
-            all(isinstance(v, str) and v.strip() for v in declaration.values()),
-            f'{config} needs target and install strings')
     a.install = declaration['install']
     a.destination = declaration['target']
     a.result = safe_path(Path.cwd(), a.pr.parent/'install.json')

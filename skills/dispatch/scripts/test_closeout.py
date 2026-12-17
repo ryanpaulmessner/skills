@@ -555,6 +555,7 @@ esac
         body = (self.root/'body').read_text()
         self.assertIn('| Change | Before | After |', body)
         tip = self.git(self.remote, 'rev-parse', 'pr-assets')
+        self.assertEqual(self.git(self.remote, 'log', '-1', '--format=%B', tip), 'Evidence for x-1')
         base = f'https://github.com/test/demo/blob/{tip}/x-1'
         self.assertIn(f'| x-1/text | new | ![]({base}/text/after.png?raw=true) |', body)
         self.assertIn(f'![]({base}/badge/detail.png?raw=true)', body.split('| x-1/text |')[1])
@@ -940,6 +941,115 @@ esac
         self.assertNotIn('Carrying closed ticket', self.publish())
         self.assertEqual(pending.read_text(), '')
 
+    def test_local_records_stay_in_main(self):
+        base = self.closeout_config('local_records = true\n')
+        self.git(self.tree, 'merge', '--ff-only', base)
+        for checkout in (self.tree, self.repo):
+            (checkout/'.agents/closeout.toml').write_text('local_records = false\n')
+        (self.tree/'code').write_text('feature')
+        self.git(self.tree, 'commit', '-qam', 'branch cannot opt out')
+        tip = self.git(self.tree, 'rev-parse', 'HEAD')
+        tickets = self.repo/'tickets'
+        tickets.mkdir()
+        (tickets/'x-1.md').write_text('---\nparent: x-2\n---\ndocs/specs/demo.md')
+        (tickets/'x-2.md').write_text('parent')
+        (tickets/'x-3.md').write_text('closed')
+        specs = self.repo/'docs/specs'
+        specs.mkdir(parents=True)
+        (specs/'demo.md').write_text('private spec')
+        (self.docs/'brief.md').write_text('private brief')
+        pending = self.repo/'.git/dispatch-closed'
+        pending.write_text('x-3\nx-4\n')
+        self.assertIn(URL, self.cli(*PUBLISH, '--gate', 'test "$(cat code)" = feature'))
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'feat/demo'), tip)
+        self.assertEqual(self.git(self.remote, 'ls-tree', '-r', '--name-only', 'feat/demo').splitlines(),
+                         ['.agents/closeout.toml', 'code'])
+        self.assertEqual(pending.read_text(), 'x-3\nx-4\n')
+        self.assertEqual((self.root/'body').read_text(), self.body.read_text())
+        receipt = json.loads((self.docs/'gates.json').read_text())
+        self.assertEqual((receipt['base'], receipt['tip'], receipt['gates'][0]['exit']), (base, tip, 0))
+        self.assertEqual(json.loads((self.root/'holds').read_text())['x-1']['waits_on'], URL)
+        self.env['PRS'] = json.dumps([OPEN])
+        self.body.write_text(self.body.read_text().replace('Demo', 'Corrected'))
+        self.cli(*PUBLISH, '--gate', 'test ! -e builds')
+        self.assertEqual((self.root/'body').read_text(), self.body.read_text())
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'feat/demo'), tip)
+        self.assertEqual(pending.read_text(), 'x-3\nx-4\n')
+
+    def test_local_records_refuse_records_pr(self):
+        self.closeout_config('local_records = true\n')
+        before = self.git(self.repo, 'show-ref')
+        self.assertIn('records are local', self.cli(*RECORDS, code=2))
+        listing = self.cli('records', '--list')
+        self.assertIn('records are local', listing)
+        self.assertIn('builds/x-1/report.md', listing)
+        self.assertNotIn('gh pr', self.calls.read_text())
+        self.assertEqual(self.git(self.repo, 'show-ref'), before)
+        self.assertFalse(self.git(self.remote, 'branch', '--list', 'chore/*'))
+
+    def test_local_records_visual_evidence(self):
+        base = self.closeout_config('local_records = true\n')
+        self.git(self.tree, 'merge', '--ff-only', base)
+        self.git(self.tree, 'commit', '-qm', 'title change', '--allow-empty')
+        head = self.git(self.tree, 'rev-parse', 'HEAD')
+        design = 'Specified: the owner described the look'
+        self.env.update(SPECIFIED='x-1', CHECK_BODY='{"version":1,"complete":false,"gaps":[]}')
+        with (self.docs/'loop.md').open('a') as loop:
+            print('- Design:', design, file=loop)
+        summary = f'Tickets: x-1\nDesign: {design}\nVisual change: x-1/title: Move left'
+        self.body.write_text(self.body.read_text().replace('Demo', summary).replace('Tests', f'Captured: {base} {head}'))
+        manifest, rows = self.pictures()
+        manifest.write_text(json.dumps([dict(rows[0], change='x-1/title')]))
+        self.assertIn('check-body', self.cli(*PUBLISH, '--gate', 'true', code=1))
+        self.assertEqual(self.git(self.remote, 'branch', '--format=%(refname:short)'), 'main')
+        self.env['CHECK_BODY'] = '{"version":1,"complete":true,"gaps":[]}'
+        self.assertIn(URL, self.cli(*PUBLISH, '--gate', 'true'))
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'feat/demo'), head)
+        pin = self.git(self.remote, 'rev-parse', 'pr-assets')
+        posted = (self.root/'body').read_text()
+        self.assertIn(f'test/demo/blob/{pin}/x-1/title/after.png', posted)
+        self.assertEqual((self.root/'checked').read_text(), f'{base} {head} x-1 --json\n{posted}')
+
+    def test_default_records_with_install_config(self):
+        self.closeout_config('target = "demo"\ninstall = "true"\n')
+        self.publish()
+        self.assertEqual(self.git(self.remote, 'show', 'feat/demo:builds/x-1/report.md'), 'tested')
+        self.closeout_config('local_records = false\n')
+        self.report.write_text('retested')
+        self.publish()
+        self.assertEqual(self.git(self.remote, 'show', 'feat/demo:builds/x-1/report.md'), 'retested')
+
+    def test_invalid_closeout_config(self):
+        before = self.git(self.tree, 'rev-parse', 'HEAD')
+        self.pictures()
+        for data in ('unknown = true', 'local_records = 1', 'local_records = "true"',
+                     'local_records =', 'target = "demo"', 'install = "true"'):
+            with self.subTest(data=data):
+                self.closeout_config(data)
+                self.assertIn('closeout.toml', self.publish(2))
+                self.assertIn('closeout.toml', self.cli(*RECORDS, code=2))
+        config = self.repo/'.agents/closeout.toml'
+        config.write_bytes(b'# invalid UTF-8 \xff')
+        self.git(self.repo, 'commit', '-qam', 'invalid encoding')
+        self.git(self.repo, 'push', '-q', 'origin', 'main')
+        self.assertIn('closeout.toml', self.publish(2))
+        config.unlink()
+        config.symlink_to('../code')
+        self.git(self.repo, 'commit', '-qam', 'symlink')
+        self.git(self.repo, 'push', '-q', 'origin', 'main')
+        self.assertIn('regular file', self.publish(2))
+        self.assertEqual(self.git(self.tree, 'rev-parse', 'HEAD'), before)
+        self.assertEqual(self.git(self.remote, 'branch', '--format=%(refname:short)'), 'main')
+        self.assertNotIn('gh pr', self.calls.read_text())
+
+    def test_closeout_policy_changed_during_gates(self):
+        self.closeout_config('local_records = true')
+        gate = ('cd "$HOME/demo"; echo "unknown = true" > .agents/closeout.toml; '
+                'git commit -qm "change policy" .agents/closeout.toml')
+        self.assertIn('closeout.toml', self.cli(*PUBLISH, '--gate', gate, code=1))
+        self.assertFalse(self.git(self.remote, 'branch', '--list', 'feat/demo'))
+        self.assertNotIn('gh pr', self.calls.read_text())
+
     def test_records_ride_publish_and_sync(self):
         tickets = self.repo/'tickets'
         tickets.mkdir()
@@ -980,7 +1090,8 @@ esac
         self.assertEqual(self.git(self.remote, 'ls-tree', '-r', '--name-only', 'feat/demo').splitlines(),
                          ['builds/x-1/loop.md', 'builds/x-1/pr.md', 'builds/x-1/report.md', 'code'])
         self.assertEqual(self.git(self.remote, 'show', 'feat/demo:code'), 'new')
-        self.assertIn('Co-Authored-By:', self.git(self.remote, 'log', '-1', '--format=%B', 'feat/demo'))
+        self.assertEqual(self.git(self.remote, 'log', '-1', '--format=%B', 'feat/demo'),
+                         'docs(x-1): publish change documents')
         self.assertEqual(self.calls.read_text().count('gh pr create'), 1)
         self.assertEqual((self.root/'body').read_bytes(), self.body.read_bytes())
         self.assertTrue((self.tree/'.pi/log').exists())
@@ -1754,6 +1865,25 @@ No'''
             if n == 1:
                 first = data
         self.assertEqual((self.docs/'gate-fail-1.log').read_bytes(), first)
+
+    def closeout_config(self, contents):
+        path = self.repo/'.agents/closeout.toml'
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(contents)
+        self.git(self.repo, 'add', '.agents/closeout.toml')
+        self.git(self.repo, 'commit', '-qm', 'closeout policy')
+        self.git(self.repo, 'push', '-q', 'origin', 'main')
+        return self.git(self.repo, 'rev-parse', 'HEAD')
+
+    def test_local_records_install(self):
+        self.env['MERGED_SHA'] = self.closeout_config('local_records = true\n')
+        self.assertIn('nothing to install', self.cli('install', 'x-1'))
+        self.assertFalse((self.docs/'install.json').exists())
+        tip = self.closeout_config('local_records = true\ntarget = "fixture"\ninstall = "touch $HOME/installed"\n')
+        self.cli('install', 'x-1')
+        self.assertTrue((self.root/'installed').exists())
+        record = json.loads((self.docs/'install.json').read_text())
+        self.assertEqual((record['target'], record['commit'], record['exit']), ('fixture', tip, 0))
 
     def test_install_without_declaration(self):
         self.env['MERGED_SHA'] = self.git(self.repo, 'rev-parse', 'HEAD')
@@ -2705,6 +2835,8 @@ No'''
         before = self.git(self.repo, 'status', '--porcelain')
         self.assertIn(URL, self.cli(*RECORDS))
         self.assertEqual(self.git(self.repo, 'status', '--porcelain'), before)
+        self.assertEqual(self.git(self.remote, 'log', '-1', '--format=%B', 'chore/x-1-records'),
+                         'docs(x-1): coordinator records')
         self.assertEqual(self.git(self.remote, 'diff', '--name-only', 'main', 'chore/x-1-records').splitlines(),
                          ['builds/x-1/loop.md', 'builds/x-1/pr.md', 'builds/x-1/report.md',
                           'questions/q', 'steps/s.json', 'tickets/x-1.md'])

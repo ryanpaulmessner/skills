@@ -106,7 +106,7 @@ prints today's path. It does not allocate specs, design packs, ADRs or standing 
 table for those, keeping the draft's spec slug and the coordinator's identity. Create needed parent
 directories before writing. On a CLI error, read the diagnostic rather than inventing a path.
 
-Text documents are committed by the coordinator with ticket commits. Evidence stays in the main
+With `local_records = true` in the main checkout’s committed `.agents/closeout.toml`, keep tickets and build documents local. Otherwise the coordinator commits text documents with tickets. Evidence stays in the main
 checkout and is git-ignored (`builds/*/evidence/`). Throwaway scripts and logs belong in the agent's
 scratchpad or `/private/tmp`, not this document layout.
 
