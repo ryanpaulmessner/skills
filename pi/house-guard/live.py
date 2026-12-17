@@ -44,8 +44,15 @@ def smoke(root, server):
     agent = root / "agent"
     config = root / "config"
     env = dict(PATH=os.environ["PATH"], HOME=str(root), TMPDIR=str(root), GIT_CONFIG_NOSYSTEM="1",
-               XDG_CONFIG_HOME=str(config), PI_CODING_AGENT_DIR=str(agent),
-               HOUSE_GUARD_HOOKS_DIR=str(Path.home() / ".claude/hooks"))
+               XDG_CONFIG_HOME=str(config), PI_CODING_AGENT_DIR=str(agent))
+    if "HOUSE_GUARD_HOOKS_DIR" in os.environ:
+        env["HOUSE_GUARD_HOOKS_DIR"] = os.environ["HOUSE_GUARD_HOOKS_DIR"]
+    # Let the guard find the installed hooks from the scratch home, as it does in a real session.
+    (root / ".claude").mkdir()
+    for name in ("hooks", "docket-hooks"):
+        installed = Path.home() / ".claude" / name
+        if installed.is_dir():
+            (root / ".claude" / name).symlink_to(installed.resolve())
     subprocess.run(["git", "init", "-q", repo], env=env, cwd=root, check=True)
     mark, note = repo / ".git/docket/go/demo-1", repo / "notes.md"
     approval = repo / '.git/docket/approvals/demo/42/head.json'
