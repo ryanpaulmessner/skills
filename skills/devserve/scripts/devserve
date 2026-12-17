@@ -18,7 +18,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit
 
 # python -I (as the Stop hook runs these) leaves the script's folder off the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -31,11 +31,14 @@ import devserve_tmux
 import devserve_data
 
 
-def core_api():
+def core_api(tool_env=None, timeout=120):
     # Also supports importlib loaders used by the lifecycle renderer and tests.
     import types
-    return types.SimpleNamespace(run=run, sql=sql, names=names, step=step, worker=worker,
-                                 drop_database=drop_database, __file__=__file__)
+    def _sql(statement, timeout=timeout, env=None):
+        return sql(statement, timeout=timeout, env=tool_env if env is None else env)
+    return types.SimpleNamespace(run=run, sql=_sql, names=names, step=step, worker=worker,
+                                 drop_database=drop_database, secret_env=secret_env,
+                                 tool_environment=tool_environment, __file__=__file__)
 
 
 def tmux_backend():
@@ -62,7 +65,8 @@ def load_config(path):
     apps = config['apps']
     seen = set()
     allowed = {'name', 'path', 'ports', 'start', 'env_file', 'env', 'data',
-               'source_database', 'template_database', 'migrate', 'seed', 'main_units'}
+               'source_database', 'template_database', 'migrate', 'seed', 'main_units',
+               'timeout', 'extra_ports', 'env_file_export'}
     for app in apps:
         if not isinstance(app, dict) or set(app) - allowed:
             raise ValueError('unknown app fields')
@@ -102,6 +106,11 @@ def load_config(path):
             value = app.get(key)
             if not isinstance(value, list) or not value or any(not isinstance(v, str) or not v or '\0' in v for v in value):
                 raise ValueError(f'{name}: {key} must be a nonempty argv array')
+        timeout = app.setdefault('timeout', 120)
+        if type(timeout) is not int or not 10 <= timeout <= 3600:
+            raise ValueError(f'{name}: timeout must be 10..3600 seconds')
+        if type(app.setdefault('env_file_export', True)) is not bool:
+            raise ValueError(f'{name}: env_file_export must be true or false')
         env = app.setdefault('env', {})
         if not isinstance(env, dict) or any(
                 not re.fullmatch(r'[A-Z_][A-Z0-9_]*', k) or not isinstance(v, str) or
@@ -110,9 +119,22 @@ def load_config(path):
                 any(word in k for word in ('PASSWORD', 'SECRET', 'TOKEN', 'KEY'))
                 for k, v in env.items()):
             raise ValueError(f'{name}: env must contain plain, non-reserved variables; use env_file for secrets')
+        extra = app.setdefault('extra_ports', [])
+        if (not isinstance(extra, list) or len(extra) > 8 or len(set(extra)) != len(extra) or any(
+                not isinstance(k, str) or not re.fullmatch(r'[A-Z_][A-Z0-9_]*', k) or
+                k in ('PORT', 'DATABASE_URL', 'PREVIEW', 'NOTIFY_SOCKET') or
+                k.startswith('DEVSERVE_') or k in env for k in extra)):
+            raise ValueError(f'{name}: extra_ports must be up to 8 distinct, non-reserved variable names')
         units = app.setdefault('main_units', [])
-        if not isinstance(units, list) or any(not isinstance(u, str) or not re.fullmatch(r'[a-zA-Z0-9_.@-]+\.service', u) for u in units):
-            raise ValueError(f'{name}: main_units must be service names')
+        if not isinstance(units, list) or not all(isinstance(u, str) for u in units):
+            raise ValueError(f'{name}: main_units must be strings')
+        for unit in units:
+            tcp = re.fullmatch(r'tcp:([0-9]{4,5})', unit)
+            if ((tcp and 1024 <= int(tcp.group(1)) <= 65535) or
+                    re.fullmatch(r'tmux:[A-Za-z0-9_.:@%=+-]+', unit) or
+                    re.fullmatch(r'[a-zA-Z0-9_.@-]+\.service', unit)):
+                continue
+            raise ValueError(f'{name}: main_units entries must be tcp:<port>, tmux:<target> or *.service')
     for i, app in enumerate(apps):
         for other in apps[i + 1:]:
             if max(app['ports'][0], other['ports'][0]) <= min(app['ports'][1], other['ports'][1]):
@@ -127,17 +149,55 @@ def names(app, worktree):
     return f'devserve-{app}-{slug}-{suffix}.service', f'{app}_preview_{slug}_{suffix}'
 
 
-def choose_port(ports, claimed):
-    for port in range(ports[0], ports[1] + 1):
-        if port in claimed:
-            continue
-        try:
-            with socket.socket(socket.AF_INET6) as sock:
-                sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-                sock.bind(('::', port))
-                return port
-        except OSError:
-            continue
+def listening(port):
+    try:
+        with socket.create_connection(('127.0.0.1', port), timeout=0.2):
+            return True
+    except OSError:
+        return False
+
+
+def main_unit_rows(apps):
+    mains = []
+    tmux = None
+    for app in apps:
+        for unit in app['main_units']:
+            if unit.startswith('tcp:'):
+                active = listening(int(unit[4:]))
+                mains.append(dict(app=app['name'], unit=unit, state='active' if active else 'inactive'))
+            elif unit.startswith('tmux:'):
+                if tmux is None:
+                    tmux = tmux_backend()
+                active = tmux.pane_active(unit[5:])
+                mains.append(dict(app=app['name'], unit=unit, state='active' if active else 'inactive'))
+            elif sys.platform == 'linux':
+                mains.append(dict(app=app['name'], unit=unit, state=properties(unit).get('ActiveState', 'unknown')))
+    return mains
+
+
+def port_free(port):
+    try:
+        with socket.socket(socket.AF_INET6) as sock:
+            sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+            sock.bind(('::', port))
+            return True
+    except OSError:
+        return False
+
+
+def claimed_ports(rows, exclude_unit=None):
+    return {
+        port
+        for row in rows if row['unit'] != exclude_unit
+        for port in range(row['port'], row['port'] + 1 + len(row.get('config', {}).get('extra_ports', [])))
+    }
+
+
+def choose_port(ports, claimed, width=1):
+    for first in range(ports[0], ports[1] - width + 2):
+        block = range(first, first + width)
+        if not claimed.intersection(block) and all(port_free(port) for port in block):
+            return first
     raise ValueError('no free port in app range')
 
 
@@ -172,13 +232,13 @@ class CommandFailed(ValueError):
         self.output = output
 
 
-def run(argv, **kwargs):
+def run(argv, timeout=120, **kwargs):
     data = kwargs.pop('input', None)
     with subprocess.Popen(argv, text=True, errors='replace', stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           stdin=subprocess.PIPE if data is not None else subprocess.DEVNULL,
                           start_new_session=True, **kwargs) as process:
         try:
-            stdout, stderr = process.communicate(input=data, timeout=120)
+            stdout, stderr = process.communicate(input=data, timeout=timeout)
         except subprocess.TimeoutExpired:
             terminate(process)
             stdout, stderr = process.communicate(timeout=5)
@@ -242,56 +302,106 @@ def notify(state):
             sock.sendall(f'STATUS={state}'.encode())
 
 
-def sql(statement):
-    return run(['psql', '-XAt', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres'], input=statement)
+def sql(statement, timeout=120, env=None):
+    kwargs = {'env': env} if env is not None else {}
+    return run(['psql', '-XAt', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres'], input=statement, timeout=timeout, **kwargs)
 
 
 def ownership(meta):
     return 'devserve:v1:' + meta['unit'] + ':' + hashlib.sha256(meta['worktree'].encode()).hexdigest()
 
 
-def database_status(meta):
+def database_status(meta, env=None):
     database = meta['database']
     if names(meta['app'], meta['worktree']) != (meta['unit'], database):
         raise ValueError('invalid database identity')
-    result = sql(f"SELECT COALESCE(shobj_description(oid, 'pg_database'), '') FROM pg_database WHERE datname = '{database}';")
-    exists = sql(f"SELECT count(*) FROM pg_database WHERE datname = '{database}';") == '1'
+    result = sql(f"SELECT COALESCE(shobj_description(oid, 'pg_database'), '') FROM pg_database WHERE datname = '{database}';", env=env)
+    exists = sql(f"SELECT count(*) FROM pg_database WHERE datname = '{database}';", env=env) == '1'
     if exists and result != ownership(meta):
         raise ValueError('refusing database not created by devserve')
     return exists
 
 
-def drop_database(meta):
-    if database_status(meta):
-        sql(f'DROP DATABASE "{meta["database"]}" WITH (FORCE);')
+def drop_database(meta, env=None):
+    if database_status(meta, env=env):
+        sql(f'DROP DATABASE "{meta["database"]}" WITH (FORCE);', env=env)
 
 
-def app_environment(meta):
-    env = dict(os.environ)
-    user = quote(env.get('PGUSER', getpass.getuser()), safe='')
-    password = quote(env.get('PGPASSWORD', ''), safe='')
-    host = env.get('PGHOST', 'localhost')
+def secret_env(app):
+    """(tool_env, exported): PG* for database tools, and what the app receives from env_file."""
+    if not app.get('env_file'):
+        return {}, {}
+    values, dynamic = devserve_tmux.read_env_file(app['env_file'])
+    tools = {k: v for k, v in values.items() if k.startswith('PG')}
+    dynamic_pg = sorted(k for k in tools if k in dynamic)
+    if dynamic_pg:
+        raise ValueError(f'{app["name"]}: env_file values for {", ".join(dynamic_pg)} must be literal')
+    if not {'PGUSER', 'PGPASSWORD'} & set(tools) and 'DATABASE_URL' in values:
+        if 'DATABASE_URL' in dynamic:
+            raise ValueError(f'{app["name"]}: env_file DATABASE_URL must be a literal URL')
+        try:
+            url = urlsplit(values['DATABASE_URL'])
+            parsed = dict(
+                PGUSER=url.username and unquote(url.username),
+                PGPASSWORD=url.password and unquote(url.password),
+                PGHOST=url.hostname,
+                PGPORT=url.port and str(url.port),
+            )
+        except ValueError:
+            raise ValueError(f'{app["name"]}: env_file DATABASE_URL is not a valid URL') from None
+        tools = dict({k: v for k, v in parsed.items() if v}, **tools)
+    exported = {}
+    if app.get('env_file_export', True):
+        if dynamic:
+            raise ValueError(f'{app["name"]}: env_file values for {", ".join(sorted(dynamic))} use substitution; '
+                             'set env_file_export = false and let the app load its own env file')
+        exported = values
+    return tools, exported
+
+
+def tool_environment(tools):
+    return dict(os.environ, **(tools or {}))
+
+
+def app_environment(meta, tools=None, exported=None, base=None):
+    env = dict(os.environ if base is None else base)
+    if exported:
+        env.update(exported)
+    env.update(meta['config'].get('env', {}))
+    tools = tools or {}
+    user = quote(tools.get('PGUSER') or env.get('PGUSER') or getpass.getuser(), safe='')
+    password = quote(tools.get('PGPASSWORD') or env.get('PGPASSWORD') or '', safe='')
+    host = tools.get('PGHOST') or env.get('PGHOST') or 'localhost'
     if ':' in host and not host.startswith('['):
         host = '[' + host + ']'
-    env['DATABASE_URL'] = f'postgresql://{user}:{password}@{host}:{env.get("PGPORT", "5432")}/{meta["database"]}'
+    port = tools.get('PGPORT') or env.get('PGPORT') or '5432'
+    env['DATABASE_URL'] = f'postgresql://{user}:{password}@{host}:{port}/{meta["database"]}'
     env.update(PORT=str(meta['port']), PREVIEW='1')
+    for offset, key in enumerate(meta['config'].get('extra_ports', []), 1):
+        env[key] = str(meta['port'] + offset)
     env.pop('NOTIFY_SOCKET', None)
     env.pop('DEVSERVE_META', None)
     return env
 
 
-def redactor(meta):
+def redactor(meta, tools=None, exported=None):
     # Use effective values: systemd and tmux handle quoting differently.
-    keys = {key for key in os.environ if key.startswith('PG') and 'PASS' in key}
+    sources = [os.environ]
+    if tools:
+        sources.append(tools)
+    if exported:
+        sources.append(exported)
+    keys = {key for src in sources for key in src if key.startswith('PG') and 'PASS' in key}
     keys.add('DATABASE_URL')
     path = meta['config'].get('env_file')
     if path:
         keys.update(re.findall(r'^\s*(?:export\s+)?(\w+)\s*=', Path(path).read_text(), re.M))
-    secrets = {app_environment(meta)['DATABASE_URL']}
-    for key in keys:
-        value = os.environ.get(key, '')
-        secrets.update(value.splitlines())
-        secrets.add(quote(value, safe=''))
+    secrets = {app_environment(meta, tools=tools, exported=exported)['DATABASE_URL']}
+    for src in sources:
+        for key in keys:
+            value = src.get(key, '')
+            secrets.update(value.splitlines())
+            secrets.add(quote(value, safe=''))
     secrets.discard('')
     pattern = re.compile('|'.join(map(re.escape, sorted(secrets, key=len, reverse=True))))
     return lambda text: pattern.sub('***', text)
@@ -313,23 +423,24 @@ def failure_detail(error, redact):
     return redact(detail).strip()
 
 
-def create_database(meta):
-    exists = database_status(meta)
+def create_database(meta, timeout=120, env=None):
+    exists = database_status(meta, env=env)
     database = meta['database']
     if not exists:
         if meta['config']['data'] == 'template':
-            devserve_data.clone(core_api(), database, meta['config']['template_database'])
+            devserve_data.clone(core_api(tool_env=env, timeout=timeout), database, meta['config']['template_database'])
         else:
-            sql(f'CREATE DATABASE "{database}";')
-        sql(f"COMMENT ON DATABASE \"{database}\" IS '{ownership(meta)}';")
+            sql(f'CREATE DATABASE "{database}";', timeout=timeout, env=env)
+        sql(f"COMMENT ON DATABASE \"{database}\" IS '{ownership(meta)}';", timeout=timeout, env=env)
     return not exists
 
 
-def copy_database(source, database):
+def copy_database(source, database, timeout=120, env=None):
+    kwargs = {'env': env} if env is not None else {}
     with tempfile.TemporaryDirectory(prefix='devserve-dump-') as directory:
         dump = str(Path(directory) / 'data.dump')
-        run(['pg_dump', '--format=custom', '--no-owner', '--no-acl', '--file', dump, source])
-        run(['pg_restore', '--exit-on-error', '--no-owner', '--no-acl', '--dbname', database, dump])
+        run(['pg_dump', '--format=custom', '--no-owner', '--no-acl', '--file', dump, source], timeout=timeout, **kwargs)
+        run(['pg_restore', '--exit-on-error', '--no-owner', '--no-acl', '--dbname', database, dump], timeout=timeout, **kwargs)
 
 
 def terminate(child):
@@ -362,7 +473,15 @@ def worker(meta, publish=notify, tmux=False):
     stage = 'create database'
     tail = deque(maxlen=100)
     reader = None
-    redact = redactor(meta)
+    tools = exported = None
+    tool_env = None
+    if tmux or not meta['config'].get('env_file_export', True):
+        try:
+            tools, exported = secret_env(meta['config'])
+            tool_env = tool_environment({**exported, **tools})
+        except ValueError:
+            pass  # Re-raised inside prepare() so failure is reported through the lifecycle.
+    redact = redactor(meta, tools=tools, exported=exported)
 
     def stop_requested(*_):
         if state == 'starting':
@@ -375,17 +494,22 @@ def worker(meta, publish=notify, tmux=False):
         signal.signal(signal.SIGINT, stop_requested)
 
     def prepare():
-        nonlocal created, stage
+        nonlocal created, stage, tools, exported, tool_env, redact
         app = meta['config']
-        created = create_database(meta)
+        timeout = app.get('timeout', 120)
+        if tmux or not app.get('env_file_export', True):
+            tools, exported = secret_env(app)
+            tool_env = tool_environment({**exported, **tools})
+            redact = redactor(meta, tools=tools, exported=exported)
+        created = create_database(meta, timeout=timeout, env=tool_env)
         if created and app['data'] == 'copy':
-            copy_database(app['source_database'], meta['database'])
-        env = app_environment(meta)
+            copy_database(app['source_database'], meta['database'], timeout=timeout, env=tool_env)
+        env = app_environment(meta, tools=tools, exported=exported)
         stage = 'migrate'
-        run(app['migrate'], cwd=meta['worktree'], env=env)
+        run(app['migrate'], cwd=meta['worktree'], env=env, timeout=timeout)
         if created and app['data'] == 'fresh':
             stage = 'seed'
-            run(app['seed'], cwd=meta['worktree'], env=env)
+            run(app['seed'], cwd=meta['worktree'], env=env, timeout=timeout)
 
     def transition(event):
         nonlocal state, child, stage, reader
@@ -397,7 +521,8 @@ def worker(meta, publish=notify, tmux=False):
                 elif effect == 'launch':
                     stage = 'start'
                     child = subprocess.Popen(meta['config']['start'], cwd=meta['worktree'],
-                                             env=app_environment(meta), start_new_session=True,
+                                             env=app_environment(meta, tools=tools, exported=exported),
+                                             start_new_session=True,
                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                              text=True, errors='replace')
                     reader = threading.Thread(target=relay_logs, args=(child.stdout, redact, tail), daemon=True)
@@ -407,13 +532,14 @@ def worker(meta, publish=notify, tmux=False):
                 elif effect == 'rollback':
                     terminate(child)
                     if created:
-                        drop_database(meta)
+                        drop_database(meta, env=tool_env)
         finally:
             publish(state)
 
     try:
         transition('up')
-        deadline = time.monotonic() + 30
+        timeout = meta['config'].get('timeout', 120)
+        deadline = time.monotonic() + timeout
         while state in ('starting', 'running'):
             if events:
                 transition(events.pop(0))
@@ -427,7 +553,7 @@ def worker(meta, publish=notify, tmux=False):
                         transition('ready')
                 except OSError:
                     if time.monotonic() >= deadline:
-                        raise ValueError('no listener after 30 seconds') from None
+                        raise ValueError(f'no listener after {timeout} seconds') from None
             time.sleep(0.05)
     except StartupCancelled:
         transition('down')
@@ -451,12 +577,14 @@ def worker(meta, publish=notify, tmux=False):
 
 def service_command(meta):
     command = ['systemd-run', '--user', '--quiet', '--expand-environment=no']
-    if meta['config'].get('env_file'):
+    if meta['config'].get('env_file') and meta['config'].get('env_file_export', True):
         command += ['--property=EnvironmentFile=' + meta['config']['env_file']]
     command += ['--setenv=DEVSERVE_META=' + encode(meta)]
     for key, value in meta['config']['env'].items():
         command += ['--setenv=' + key + '=' + value]
     command += ['--setenv=PORT=' + str(meta['port']), '--setenv=PREVIEW=1']
+    for offset, key in enumerate(meta['config'].get('extra_ports', []), 1):
+        command += ['--setenv=' + key + '=' + str(meta['port'] + offset)]
     return command
 
 
@@ -525,13 +653,14 @@ def up(apps, worktree):
     if not effects:
         print(existing['url'])
         return
-    backend = existing.get('backend', 'systemd') if existing else select_backend()
+    backend = ('tmux' if existing and (existing.get('backend') == 'tmux' or existing.get('_registry') == 'tmux')
+               else (existing.get('backend', 'systemd') if existing else select_backend()))
     if existing:
         if backend == 'tmux':
             tmux_backend().down(existing, False, quiet=True)
         else:
             run(['systemctl', '--user', 'stop', unit])
-    port = choose_port(app['ports'], {row['port'] for row in rows if row['unit'] != unit})
+    port = choose_port(app['ports'], claimed_ports(rows, exclude_unit=unit), width=1 + len(app['extra_ports']))
     meta = dict(app=app['name'], unit=unit, worktree=str(worktree), database=database,
                 branch=run(['git', '-C', str(worktree), 'rev-parse', '--abbrev-ref', 'HEAD']),
                 owner=preview_owner(), port=port,
@@ -553,7 +682,8 @@ def launch_preview(meta, backend):
             '--property=TimeoutStopSec=15', '--working-directory=' + meta['worktree'],
             sys.executable, str(Path(__file__).resolve()), '_worker'])
     try:
-        row = wait_state(unit, {'running', 'failed', 'stopped'})
+        timeout = meta['config'].get('timeout', 120)
+        row = wait_state(unit, {'running', 'failed', 'stopped'}, timeout=5 * timeout + 30)
     except (KeyboardInterrupt, ValueError):
         current = next((r for r in registry() if r['unit'] == unit), None)
         if current:
@@ -578,7 +708,7 @@ def wait_worker_exit(unit):
 
 
 def down(row, drop):
-    if row.get('backend') == 'tmux':
+    if row.get('backend') == 'tmux' or row.get('_registry') == 'tmux':
         return tmux_backend().down(row, drop)
     if row['pid']:
         run(['systemctl', '--user', 'kill', '--kill-whom=main', '--signal=SIGTERM', row['unit']])
@@ -615,8 +745,9 @@ def data_command(app, operation, **fields):
 def main():
     if sys.argv[1:] == ['_data']:
         meta = decode(os.environ['DEVSERVE_META'])
-        if meta['backend'] == 'tmux' and meta['config'].get('env_file'):
-            os.environ.update(devserve_tmux.read_env(meta['config']['env_file']))
+        if meta['config'].get('env_file') and (meta['backend'] == 'tmux' or not meta['config'].get('env_file_export', True)):
+            tools, _ = secret_env(meta['config'])
+            os.environ.update(tools)
         if meta['operation'] == 'base':
             devserve_data.refresh(core_api(), meta['config'], meta['dump'])
         else:
@@ -638,7 +769,11 @@ def main():
             return 0
         if sys.argv[1] == '_worker':
             return worker(meta)
-        drop_database(meta)
+        tool_env = None
+        if not meta['config'].get('env_file_export', True):
+            tools, _ = secret_env(meta['config'])
+            tool_env = tool_environment(tools)
+        drop_database(meta, env=tool_env)
         return 0
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -661,12 +796,12 @@ def main():
     apps = load_config(config)
     if args.command == 'logs':
         row = next((r for r in registry() if r['unit'].removesuffix('.service') == args.target.removesuffix('.service')), None)
-        if row and row.get('backend') == 'tmux':
+        if row and (row.get('backend') == 'tmux' or row.get('_registry') == 'tmux'):
             return tmux_backend().logs(row, args.follow)
         if sys.platform != 'linux':
             raise ValueError('installed systemd app logs are available only on Linux')
         targets = [r['unit'] for r in registry() if r['unit'].removesuffix('.service') == args.target.removesuffix('.service')]
-        targets += [u for app in apps if app['name'] == args.target for u in app['main_units']]
+        targets += [u for app in apps if app['name'] == args.target for u in app['main_units'] if u.endswith('.service')]
         if not targets:
             raise ValueError('unknown preview or app')
         argv = ['journalctl', '--user', '--no-pager', '-n', '100']
@@ -676,9 +811,9 @@ def main():
             argv += ['-f']
         os.execvp(argv[0], argv)
     if args.command == 'ls':
-        previews = [{k: v for k, v in row.items() if k not in ('config', 'pid', 'window', 'server', 'token', 'socket', 'previous', 'diagnostic')} for row in registry()]
-        mains = [dict(app=app['name'], unit=unit, state=properties(unit).get('ActiveState', 'unknown'))
-                 for app in apps for unit in app['main_units'] if sys.platform == 'linux']
+        public_keys = ('unit', 'app', 'worktree', 'branch', 'port', 'url', 'database', 'owner', 'state', 'missing', 'backend')
+        previews = [{k: row[k] for k in public_keys if k in row} for row in registry()]
+        mains = main_unit_rows(apps)
         if args.json:
             print(json.dumps(dict(previews=previews, main_units=mains), sort_keys=True))
         else:
