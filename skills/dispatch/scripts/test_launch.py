@@ -813,7 +813,7 @@ else:
         self.assertIn(claim_cmd, self.calls)
         self.assertLess(self.calls.index(send_cmd), self.calls.index(claim_cmd))
 
-    def test_pi_bifrost_on_switches_model_then_sends_prompt_and_claims(self):
+    def test_pi_right_model_bifrost_on_pins_then_sends_prompt_and_claims(self):
         self.prepare('--model', 'anthropic/claude-opus-5-5')
         self.fill()
         self.env['SCREENS'] = json.dumps([
@@ -822,7 +822,7 @@ else:
         ])
         self.assertEqual(self.cli('start', 'demo-1'), 't9')
         keys_calls = [c for c in self.calls if c[:2] == ['hc', 'keys']]
-        self.assertEqual(keys_calls, launch_mod.model_switch_commands('t9', 'anthropic/claude-opus-5-5'))
+        self.assertEqual(keys_calls, launch_mod.bifrost_pin_commands('t9'))
         send_cmd = ['hc', 'send', 't9', f'Read {self.brief} and do what it says.']
         claim_cmd = ['docket', 'update', 'demo-1', '--status', 'in_progress']
         self.assertIn(send_cmd, self.calls)
@@ -1671,6 +1671,54 @@ class PiStartupUnitTest(unittest.TestCase):
             ],
         )
 
+    def test_bifrost_pin_commands_type_slash_command_then_enter(self):
+        self.assertEqual(
+            launch_mod.bifrost_pin_commands('t9'),
+            [
+                ['hc', 'keys', 't9', '/', 'b', 'i', 'f', 'r', 'o', 's', 't', 'space', 'p', 'i', 'n'],
+                ['hc', 'keys', 't9', 'enter'],
+                ['hc', 'keys', 't9', 'enter'],
+            ],
+        )
+
+    def test_classify_startup_splits_right_model_unpinned_from_wrong_model(self):
+        right_on = '(anthropic) claude-opus-5-5 • high\n● Bifrost · on\n'
+        right_pinned = '(anthropic) claude-opus-5-5 • high\n● Bifrost · pinned\n'
+        wrong_on = '(openai-codex) gpt-6.3-astra • medium\n● Bifrost · on\n'
+        no_bifrost = '(anthropic) claude-opus-5-5 • high\n'
+        model = 'anthropic/claude-opus-5-5'
+        cases = [
+            (right_on, 'pin-current'),
+            (right_pinned, 'pinned'),
+            (wrong_on, 'needs-pin'),
+            # No Bifrost status line: the command may not exist, so type nothing.
+            (no_bifrost, 'waiting'),
+        ]
+        for screen, expected in cases:
+            with self.subTest(screen=screen):
+                event, _ = launch_mod.classify_startup(
+                    'booting', 'live', 'idle', 0, 0, False, screen=screen, expected_model=model,
+                )
+                self.assertEqual(event, expected)
+
+    def test_pin_steps_in_startup_table(self):
+        cases = [
+            ('booting', 'pin-current', ('pinning', 'pin-command')),
+            ('trust-answered', 'pin-current', ('pinning', 'pin-command')),
+            ('switching', 'pin-current', ('pinning', 'pin-command')),
+            ('pinning', 'pinned', ('pending', 'send-prompt')),
+            ('pinning', 'pin-current', ('pinning', 'wait')),
+            ('pinning', 'needs-pin', ('pinning', 'wait')),
+            ('pinning', 'trust-prompt', ('pinning', 'wait')),
+            ('pinning', 'waiting', ('pinning', 'wait')),
+            ('pinning', 'not-live', ('unconfirmed', 'diagnose')),
+            ('pinning', 'deadline', ('unconfirmed', 'diagnose')),
+            ('pinning', 'active', ('invalid', 'refuse')),
+        ]
+        for phase, event, expected in cases:
+            with self.subTest(phase=phase, event=event):
+                self.assertEqual(launch_mod.startup_step(phase, event), expected)
+
     def test_startup_table_transitions_and_refusals(self):
         cases = [
             ('booting', 'trust-prompt', ('trust-answered', 'refuse-trust')),
@@ -1720,7 +1768,7 @@ class PiStartupUnitTest(unittest.TestCase):
     def test_startup_table_random_sequences_preserve_invariants(self):
         import random
         rng = random.Random(42)
-        all_events = ('trust-prompt', 'pinned', 'needs-pin', 'waiting',
+        all_events = ('trust-prompt', 'pinned', 'pin-current', 'needs-pin', 'waiting',
                       'active', 'idle', 'not-live', 'deadline')
         for _ in range(100):
             phase = 'booting'
@@ -1740,6 +1788,7 @@ class PiStartupUnitTest(unittest.TestCase):
             self.assertLessEqual(sum(e == 'refuse-trust' for _, _, _, e in effects), 1)
             self.assertLessEqual(sum(e == 'switch-model' for _, _, _, e in effects), 1)
             self.assertLessEqual(sum(e == 'send-prompt' for _, _, _, e in effects), 1)
+            self.assertLessEqual(sum(e == 'pin-command' for _, _, _, e in effects), 1)
             if phase in ('confirmed', 'unconfirmed'):
                 for event in all_events:
                     self.assertEqual(launch_mod.startup_step(phase, event), ('invalid', 'refuse'))
@@ -1790,7 +1839,7 @@ class PiStartupUnitTest(unittest.TestCase):
         self.assertIn(['hc', 'send', 't9', 'Read brief.md and do what it says.'], calls)
         self.assertIn('model=agy/gemini-4-neon pin=pinned', log)
 
-    def test_confirm_bifrost_on_switches_model_then_sends_prompt(self):
+    def test_confirm_right_model_bifrost_on_pins_then_sends_prompt(self):
         idle = {'state': 'live', 'status': {'state': 'idle'}, 'turn': 0}
         working = {'state': 'live', 'status': {'state': 'working'}, 'turn': 0}
         on_screen = '↑0 ↓0 0.0%/200k (anthropic) claude-opus-5-5 • high\n● Bifrost · on\n'
@@ -1800,14 +1849,48 @@ class PiStartupUnitTest(unittest.TestCase):
             pi_model='anthropic/claude-opus-5-5',
         )
         self.assertIsNone(error)
-        switch_cmds = launch_mod.model_switch_commands('t9', 'anthropic/claude-opus-5-5')
-        keys_calls = [c for c in calls if c[:2] == ['hc', 'keys']]
-        self.assertEqual(keys_calls, switch_cmds)
+        self.assertEqual(
+            [c for c in calls if c[:2] == ['hc', 'keys']],
+            launch_mod.bifrost_pin_commands('t9'),
+        )
         last_key_idx = max(i for i, c in enumerate(calls) if c[:2] == ['hc', 'keys'])
         send_idx = calls.index(['hc', 'send', 't9', 'Read brief.md and do what it says.'])
         self.assertLess(last_key_idx, send_idx)
         self.assertIn('pin=on', log)
         self.assertIn('pin=pinned', log)
+
+    def test_confirm_pin_never_shows_leaves_unconfirmed_and_sends_nothing(self):
+        idle = {'state': 'live', 'status': {'state': 'idle'}, 'turn': 0}
+        on_screen = '↑0 ↓0 0.0%/200k (anthropic) claude-opus-5-5 • high\n● Bifrost · on\n'
+        calls, log, error = self.run_confirm(
+            [idle], [on_screen], pi_model='anthropic/claude-opus-5-5',
+        )
+        self.assertIn('startup unconfirmed', error)
+        self.assertIn('model=anthropic/claude-opus-5-5 pin=on', error)
+        self.assertFalse(any(c[:2] == ['hc', 'send'] for c in calls))
+        self.assertEqual(
+            [c for c in calls if c[:2] == ['hc', 'keys']],
+            launch_mod.bifrost_pin_commands('t9'),
+        )
+
+    def test_confirm_wrong_model_switched_then_pinned_then_sends_prompt(self):
+        idle = {'state': 'live', 'status': {'state': 'idle'}, 'turn': 0}
+        working = {'state': 'live', 'status': {'state': 'working'}, 'turn': 0}
+        wrong_on = '↑0 ↓0 0.0%/200k (openai-codex) gpt-6.3-astra • medium\n● Bifrost · on\n'
+        right_on = '↑0 ↓0 0.0%/200k (anthropic) claude-opus-5-5 • high\n● Bifrost · on\n'
+        right_pinned = '↑0 ↓0 0.0%/200k (anthropic) claude-opus-5-5 • high\n● Bifrost · pinned\n'
+        calls, log, error = self.run_confirm(
+            [idle, idle, idle, working], [wrong_on, right_on, right_pinned],
+            pi_model='anthropic/claude-opus-5-5',
+        )
+        self.assertIsNone(error)
+        self.assertEqual(
+            [c for c in calls if c[:2] == ['hc', 'keys']],
+            launch_mod.model_switch_commands('t9', 'anthropic/claude-opus-5-5')
+            + launch_mod.bifrost_pin_commands('t9'),
+        )
+        last_key_idx = max(i for i, c in enumerate(calls) if c[:2] == ['hc', 'keys'])
+        self.assertLess(last_key_idx, calls.index(['hc', 'send', 't9', 'Read brief.md and do what it says.']))
 
     def test_confirm_wrong_model_stays_wrong_leaves_unconfirmed_and_sends_nothing(self):
         idle = {'state': 'live', 'status': {'state': 'idle'}, 'turn': 0}
@@ -1851,3 +1934,4 @@ class PiStartupUnitTest(unittest.TestCase):
         self.assertIn('startup unconfirmed', error)
         self.assertIn('pin=none', error)
         self.assertFalse(any(c[:2] == ['hc', 'send'] for c in calls))
+        self.assertFalse(any(c[:2] == ['hc', 'keys'] for c in calls))
