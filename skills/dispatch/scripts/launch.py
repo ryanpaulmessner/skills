@@ -182,6 +182,18 @@ def check_tree(tree, branch):
     return git(tree, 'rev-parse', 'HEAD')
 
 
+def ticket_terminals(ticket):
+    # hc ls omits labels. Subtract chats without dropping a concurrent build.
+    rows = json.loads(output('hc', 'ls', '--label', f'ticket={ticket}', '--json'))['terminals']
+    if not isinstance(rows, list):
+        raise ValueError(f'invalid terminal listing for {ticket}')
+    if not rows:
+        return []
+    chats = json.loads(output('hc', 'ls', '--label', 'role=issue-chat', '--json'))['terminals']
+    addresses = {row['address'] for row in chats}
+    return [row for row in rows if row['address'] not in addresses]
+
+
 def available(name, tickets, tree, *, previous=None):
     rows = json.loads(output('hc', 'ls', '--all', '--json'))['terminals']
     if not isinstance(rows, list):
@@ -203,11 +215,10 @@ def available(name, tickets, tree, *, previous=None):
         if row['state'] != 'finished' and Path(row['cwd']).resolve() == tree:
             raise ValueError(f'worktree in use: {tree}')
     terminals = rows
-    # hc ls omits labels even in JSON. Ask the core to filter.
     for ticket in tickets:
-        rows = json.loads(output('hc', 'ls', '--label', f'ticket={ticket}', '--json'))['terminals']
+        rows = ticket_terminals(ticket)
         expected = [live] if live and ticket == tickets[0] else []
-        if not isinstance(rows, list) or [row['address'] for row in rows] != expected:
+        if [row['address'] for row in rows] != expected:
             raise ValueError(f'live or unreadable terminal listing for {ticket}')
     return terminals, live
 
@@ -935,7 +946,7 @@ def stopped_advice(ticket, flags):
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         pass  # Try the live label just as when a review masks the terminal.
     try:
-        rows = json.loads(output('hc', 'ls', '--label', f'ticket={ticket}', '--json'))['terminals']
+        rows = ticket_terminals(ticket)
         if len(rows) == 1 and rows[0]['address']:
             return f"hc read {rows[0]['address']}"
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):

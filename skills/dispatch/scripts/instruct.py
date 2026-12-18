@@ -115,12 +115,16 @@ def terminal(label, value, cwd):
         raise ValueError('incomplete terminal list')
     live = [r for r in rows if r['state'] == 'live' and (label == 'ticket' or
             ('/' not in r['address'] and Path(r['cwd']).resolve() == cwd))]
+    if label == 'ticket' and live:
+        chats = json.loads(command('hc', 'ls', '--label', 'role=issue-chat', '--json'))['terminals']
+        addresses = {row['address'] for row in chats}
+        live = [row for row in live if row['address'] not in addresses]
     if len(live) != 1 or not re.fullmatch('t[a-zA-Z0-9]+', live[0]['address']):
         raise ValueError(f'expected one live local {label}={value}')
     address = live[0]['address']
     row = json.loads(command('hc', 'get', address, '--json'))
     if (row['address'] != address or row['state'] != 'live' or row['labels'][label] != value
-            or 'scratch' in row['labels'] or (label == 'role' and 'ticket' in row['labels'])
+            or row['labels'].get('role') == 'issue-chat' or 'scratch' in row['labels'] or (label == 'role' and 'ticket' in row['labels'])
             or not Path(row['cwd']).is_absolute() or Path(row['cwd']).resolve(strict=True) != cwd):
         raise ValueError(f'cannot verify {address} in {cwd}')
     return address

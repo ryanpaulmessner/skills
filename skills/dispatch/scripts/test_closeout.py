@@ -245,6 +245,11 @@ elif tool == 'hc':
     elif args[0] == 'get': print(json.dumps(next(t for t in terms if t['address']==args[1])))
     else:
         t = next(t for t in terms if t['address']==args[1])
+        if t.get('labels', {}).get('role') == 'issue-chat':
+            import fcntl
+            lock = os.open('.git/objects', os.O_RDONLY)
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            os.close(lock)
         if args[0] == 'kill': t['state']='finished'
         elif args[0] == 'rm' and t['state']=='finished': terms.remove(t)
         else: sys.exit(98)
@@ -1376,7 +1381,8 @@ esac
         self.assertIn(URL, self.cli(*PUBLISH, '--gate', 'test -f builds/x-1/pr.md'))
         self.git(self.tree, 'push', '-q', 'origin', 'HEAD:main')
         self.cli(*RETIRE)
-        self.assertNotIn('hc ', self.calls.read_text())
+        self.assertEqual([line for line in self.calls.read_text().splitlines() if line.startswith('hc ')],
+                         ['hc ls --all --label role=issue-chat --label ticket=x-1 --json'])
         self.assertFalse(self.tree.exists())
         self.assertEqual(self.status.read_text(), 'closed')
 
@@ -2320,6 +2326,17 @@ No'''
             self.assertNotIn('gh pr merge', self.cli('hand-over', f'x-{n}'))
         self.env['HC_TERMINAL_ID'] = 't5'
 
+    def test_hand_over_ignores_issue_chat_as_repo_peer(self):
+        self.queue_builds()
+        chat = dict(address='t6', state='live', cwd=str(self.repo), labels=dict(role='issue-chat', ticket='x-1'),
+                    listed_labels=dict(role='coordinator'))  # role changed between ls and get
+        self.terms.write_text(json.dumps(self.terminals + [chat]))
+        self.hand_over()
+        calls = self.calls.read_text()
+        self.assertIn('hc get t6', calls)
+        self.assertNotIn('hc send t6', calls)
+        self.assertEqual(calls.count('hc send t5 '), 2)
+
     def test_queue_order_and_pins(self):
         one, two, own = self.queue_builds()
         self.assertNotIn(one['url'], self.cli('queue'))
@@ -2575,6 +2592,26 @@ No'''
         self.assertEqual(self.status.read_text(), 'open')
         self.assertIn('docket note x-1 needs review', self.calls.read_text())
         self.assertIn('question ls', self.calls.read_text())
+
+    def test_close_removes_only_local_issue_chat_after_close(self):
+        chat = dict(address='t3', state='live', cwd=str(self.repo), labels=dict(role='issue-chat', ticket='x-1'))
+        kept = [dict(chat, address='far/t3'), dict(chat, address='t4', cwd=str(self.tree)),
+                dict(chat, address='t5', labels=dict(role='issue-chat', ticket='x-2'))]
+        self.terms.write_text(json.dumps(self.terminals + [chat] + kept))
+        out = self.cli(*RETIRE)
+        self.assertIn('remove_issue_chats x-1: ok removed t3', out)
+        self.assertEqual(json.loads(self.terms.read_text()), kept)
+        calls = self.calls.read_text()
+        self.assertLess(calls.index('docket close x-1'), calls.index('hc kill t3'))
+        self.assertLess(calls.index('hc kill t3'), calls.index('hc rm t3'))
+
+    def test_keep_preserves_issue_chats_including_children_and_scratch(self):
+        labels = dict(role='issue-chat', ticket='x-1')
+        kept = [dict(address='t3', state='live', cwd=str(self.repo), labels=labels, parent='t1'),
+                dict(address='t4', state='finished', labels=dict(labels, scratch='1'))]
+        self.terms.write_text(json.dumps(self.terminals + kept))
+        self.cli(*KEEP, '--waits-on', 'x-2')
+        self.assertEqual(json.loads(self.terms.read_text()), kept)
 
     def test_finished_scratch(self):
         labels = dict(ticket='x-1', scratch='1')
