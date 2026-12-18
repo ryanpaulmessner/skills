@@ -4,6 +4,7 @@ import argparse
 from contextlib import contextmanager
 import fcntl
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -14,8 +15,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import docket_query
 
 
-def checkout_lock():
-    return repo_lock('dispatch-ask.lock', 'owner ask', 2)
+def checkout_lock(timeout=None):
+    if timeout is None:
+        raw = os.environ.get('DISPATCH_ASK_LOCK_TIMEOUT')
+        if raw is None:
+            timeout = 2
+        else:
+            timeout = float(raw)
+            if not math.isfinite(timeout) or timeout < 0:
+                raise ValueError('invalid DISPATCH_ASK_LOCK_TIMEOUT')
+    return repo_lock('dispatch-ask.lock', 'owner ask', timeout)
 
 
 def git_lock():
