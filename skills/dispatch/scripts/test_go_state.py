@@ -19,7 +19,7 @@ def ticket(ticket_id, status, go=None, kind='task', blocked_by=()):
 class GoStateTest(unittest.TestCase):
     def run_script(self, tickets, queued=(), running=(), ready=(), pickup=None, builds=(),
                    published=(), holds=None, other=(), stalled=(), skipped=(), questions=(), steps=(),
-                   why=None, board=None, labels=None, peer=None, scope=None):
+                   why=None, board=None, labels=None, peer=None, scope=None, chats=()):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         subprocess.run(['git', 'init', '-q', temp.name], check=True)
@@ -59,6 +59,8 @@ else: sys.exit(2)
             hc = root / 'hc'
             hc.write_text(
                 f'#!{sys.executable}\nimport json,sys\n'
+                'if sys.argv[1:] == ["ls", "--all", "--label", "role=issue-chat", "--json"]:\n'
+                f'    print(json.dumps(dict(terminals=[dict(address=t) for t in {chats!r}]))); sys.exit()\n'
                 'assert sys.argv[1:] == ["ls", "--all", "--json"]\n'
                 f'print(json.dumps({{"terminals": {terminals!r}}}))\n')
             hc.chmod(0o755)
@@ -289,6 +291,13 @@ else: sys.exit(2)
                 result, out = self.run_script([], holds=holds)
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIsNone(out)
+
+    def test_issue_chat_is_not_a_build_even_at_a_recorded_address(self):
+        result, out = self.run_script([ticket('a-1', 'in_progress', GO)], queued=['a-1'],
+                                      builds=[('a-1', 'idle', True)], chats=['t0'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(out['board'], 'work')
+        self.assertEqual(out['unreported'], [])
 
     def test_only_unpublished_current_report_from_stopped_build_is_recovered(self):
         result, out = self.run_script(
