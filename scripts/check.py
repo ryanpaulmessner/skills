@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Gate for the house skill set: manifest coverage, names, collisions, source refs, always-on budget."""
-import fnmatch, glob, os, re, shlex, sys
+import fnmatch, glob, os, re, shlex, subprocess, sys
 
 # python -I (as the Stop hook runs these) leaves the script's folder off the import path.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -99,6 +99,35 @@ def unmapped(catalog, source_name, dirs):
     return [d for d in dirs if not any(ref_covers(p, d) for p in pats)]
 
 
+# A home-relative or absolute path into the private work workspace. Matches the prefix only.
+PRIVATE_PATH = re.compile(r"(?:~|\$HOME|/[^\s'\"`]*)/" + "/".join(["dev", "work"]) + r"\b")
+
+
+def private_path_hits(root):
+    """(path, line) for each tracked file outside builds/ that names a private workspace path.
+
+    Outside a git checkout there are no tracked files, so nothing is scanned.
+    """
+    listed = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True)
+    if listed.returncode != 0:
+        return []
+    hits = []
+    for rel in listed.stdout.decode("utf-8", "replace").split("\0"):
+        if not rel or rel.split("/", 1)[0] == "builds":
+            continue
+        try:
+            with open(os.path.join(root, rel), "rb") as handle:
+                data = handle.read()
+        except OSError:
+            continue  # Still in the index but deleted from the worktree.
+        if b"\0" in data:
+            continue
+        for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+            if PRIVATE_PATH.search(line):
+                hits.append((rel, number))
+    return hits
+
+
 def main():
     errors = []
     with open(os.path.join(ROOT, "catalog.toml"), "rb") as handle:
@@ -176,6 +205,9 @@ def main():
         for key in plain_scalar_hazards(path):
             errors.append(f"skills/{d}/SKILL.md: quote the '{key}' value; strict YAML (pi) rejects it unquoted")
         always_on += always_on_tokens(d, fm)
+
+    for path, number in private_path_hits(ROOT):
+        errors.append(f"private path: {path}:{number} names a private workspace path; name the role instead")
 
     budget = catalog.get("budget", {}).get("always_on_tokens", 0)
     if budget and always_on > budget:

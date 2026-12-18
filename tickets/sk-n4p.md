@@ -20,7 +20,7 @@ From: Ryan, 2026-10-21: before /to-tickets, show database diagrams of the featur
 Plan (pending Ryan's cards):
 - New shared skill design-pack, run by tight-spec before spec approval and by wayfinder when the map destination is a spec; to-tickets checks for it.
 - Data: Mermaid erDiagram of the tables touched, read from the real schema, with new/changed/removed tables and columns marked; list of migrations.
-- State: each touched state machine drawn from code (ReportSystem.StateMachine transitions/0 and actions/0; foreman Fsm to_mermaid), current vs proposed with changes marked; new machines from the spec state table.
+- State: each touched state machine drawn from code (the work app's state machine transitions and actions; foreman Fsm to_mermaid), current vs proposed with changes marked; new machines from the spec state table.
 - Flows: sequence diagrams of the main user flows, each step naming the state transition it fires.
 - UI: mockups from the real app CSS (existing rule), as artifacts linked from the pack.
 - Output: <spec>.design.md beside the spec (Mermaid source); to-tickets copies the relevant diagram into each ticket.
