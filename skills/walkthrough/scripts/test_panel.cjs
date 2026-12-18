@@ -14,7 +14,10 @@ async function runPanelProbe({step2DelayMs = 0, probeTimeoutMs} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'walkthrough-panel-'));
   const pending = new Set();
   const timers = new Set();
-  const body = '<h1 id="ready">Ready</h1><button id="corner" style="position:fixed;right:20px;top:150px" onclick="this.textContent=\'Clicked\'">App control</button>';
+  const body = `<h1 id="ready">Ready</h1>
+    <button id="corner" style="position:fixed;right:20px;top:150px" onclick="this.textContent='Clicked'">App control</button>
+    <input style="margin-left:500px" id="editor" onkeydown="if (event.key==='Escape') this.dataset.escape=this.value;
+      if (event.ctrlKey && event.code==='KeyK') this.dataset.chord=this.dataset.escape">`;
   const server = http.createServer((req,res) => {
     if (req.url === '/slow') {
       res.writeHead(200,{'content-type':'text/html'});
@@ -39,13 +42,11 @@ async function runPanelProbe({step2DelayMs = 0, probeTimeoutMs} = {}) {
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
   try {
     const file = path.join(dir,'walkthrough.json');
-    const steps = Array.from({length:3},(_,i) => ({
-      say:`Step ${i+1}`,
-      changed:'New controls',
-      do:[i === 1 && step2DelayMs > 0 ? 'goto /slow' : 'goto /'],
-      see:'Ready',
-      check:'#ready',
-    }));
+    const steps = [
+      {say:'Open',do:['goto /'],check:'#ready'},
+      {say:'Focus',do:[step2DelayMs > 0 ? 'goto /slow' : 'goto /','click #editor'],check:'#editor:focus'},
+      {say:'Type',do:['press j','press Escape','press Control+K'],check:'#editor[data-chord=j]:focus'},
+    ].map(step => ({...step,changed:'New controls',see:'Ready'}));
     fs.writeFileSync(file,JSON.stringify({intro:'Preview',seed:[],steps}));
     const env = {...process.env,WALKTHROUGH_PLAYWRIGHT:packageFile};
     if (probeTimeoutMs === undefined) delete env.WALKTHROUGH_PROBE_TIMEOUT_MS;

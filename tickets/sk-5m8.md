@@ -20,7 +20,7 @@ close_reason: "superseded by sk-fol: dispatch uses hc, not pi-window (accepted i
 
 ## What exists (proven 2026-10-03..10-06, ~10 slices)
 - Pi extension `~/.pi/agent/extensions/relay.ts`: a named session gets `~/.pi/agent/relay/<name>/` with `inbox/` (delivered by `pi.sendUserMessage` only when idle), `outbox/<id>.md|.json` written on `agent_settled`, `status.json` (idle|busy|waiting_on_user|paused|parked|closed), `/relay pause|resume`.
-- CLI `~/dev/work/tools/relay/bin/relay`: open (splits beside `$TMUX_PANE`), send, wait (exit 0 reply / 2 waiting on Ryan / 3 closed / 4 timeout; parked = pending), status, ls.
+- The work repo's `relay` CLI: open (splits beside `$TMUX_PANE`), send, wait (exit 0 reply / 2 waiting on Ryan / 3 closed / 4 timeout; parked = pending), status, ls.
 - Not in any repo yet (see the Pi-extensions tracking ticket).
 
 ## What to build
