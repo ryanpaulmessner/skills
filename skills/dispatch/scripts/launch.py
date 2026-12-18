@@ -589,11 +589,10 @@ def model_switch_commands(address, model):
 
 
 def bifrost_pin_commands(address):
-    # The second enter is a no-op if the first already ran the command.
+    # One enter: live Pi runs /bifrost pin on it. A second enter would hit an empty input.
     typed = ['space' if ch == ' ' else ch for ch in '/bifrost pin']
     return [
         ['hc', 'keys', address, *typed],
-        ['hc', 'keys', address, 'enter'],
         ['hc', 'keys', address, 'enter'],
     ]
 

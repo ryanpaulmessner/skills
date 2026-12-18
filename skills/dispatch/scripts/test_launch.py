@@ -1677,7 +1677,6 @@ class PiStartupUnitTest(unittest.TestCase):
             [
                 ['hc', 'keys', 't9', '/', 'b', 'i', 'f', 'r', 'o', 's', 't', 'space', 'p', 'i', 'n'],
                 ['hc', 'keys', 't9', 'enter'],
-                ['hc', 'keys', 't9', 'enter'],
             ],
         )
 
