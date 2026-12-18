@@ -88,7 +88,7 @@ class TmuxIntegrationTest(unittest.TestCase):
         self.cli('up', self.trees[0])
         row = self.rows()[0]
         state = json.loads((self.root / 'state' / 'previews.json').read_text())
-        window = state[row['unit']]['window']
+        window = state['previews'][row['unit']]['window']
         socket = self.env['DEVSERVE_TMUX_SOCKET']
         self.run_cmd('tmux', '-L', socket, 'set-option', '-w', '-t', window, '@devserve', 'foreign')
         try:
@@ -96,7 +96,7 @@ class TmuxIntegrationTest(unittest.TestCase):
             self.assertEqual(self.run_cmd('tmux', '-L', socket, 'display-message', '-p', '-t', window, '#{pane_dead}'), '0')
             self.assertEqual(self.sql(f"SELECT count(*) FROM pg_database WHERE datname = '{row['database']}'"), '1')
         finally:
-            self.run_cmd('tmux', '-L', socket, 'set-option', '-w', '-t', window, '@devserve', state[row['unit']]['token'])
+            self.run_cmd('tmux', '-L', socket, 'set-option', '-w', '-t', window, '@devserve', state['previews'][row['unit']]['token'])
 
     def test_missing_worktree_gc_preserves_unrelated_window(self):
         self.cli('up', self.trees[0])

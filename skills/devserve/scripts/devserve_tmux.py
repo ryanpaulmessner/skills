@@ -17,32 +17,59 @@ def state_dir():
                 str(Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'devserve'))
 
 
-def read_env(path):
-    """Literal dotenv subset; never execute shell substitutions or expose values in errors."""
+def read_env_file(path):
+    """Parse a dotenv subset. Returns (values, dynamic keys); errors name lines/keys, never values."""
     status = Path(path).stat()
     if status.st_uid != os.getuid() or status.st_mode & 0o077:
         raise ValueError('env_file must be owned by you and mode 0600')
-    values = {}
-    for number, line in enumerate(Path(path).read_text().splitlines(), 1):
-        line = line.strip()
+    values, dynamic = {}, set()
+    for number, raw in enumerate(Path(path).read_text(encoding='utf-8').splitlines(), 1):
+        line = raw.strip()
         if not line or line.startswith('#'):
             continue
-        match = re.fullmatch(r'(?:export\s+)?([A-Z_][A-Z0-9_]*)=(.*)', line)
+        if line.startswith('export '):
+            line = line[7:].lstrip()
+        match = re.match(r'([A-Za-z_][A-Za-z0-9_]*)\s*=\s*', line)
         if not match:
             raise ValueError(f'env_file line {number}: expected KEY=VALUE')
-        key, value = match.groups()
+        key, rest = match.group(1), line[match.end():]
         if key.startswith('DEVSERVE_') or key == 'NOTIFY_SOCKET':
-            raise ValueError(f'env_file line {number}: reserved variable')
-        if value.startswith(("'", '"')):
-            if len(value) < 2 or value[-1] != value[0]:
+            raise ValueError(f'env_file line {number}: reserved variable {key}')
+        if rest[:1] == "'":
+            end = rest.find("'", 1)
+            if end < 0:
                 raise ValueError(f'env_file line {number}: unmatched quote')
-            literal = value[0] == "'"
-            value = value[1:-1]
+            value, tail = rest[1:end], rest[end + 1:]
+        elif rest[:1] == '"':
+            chars, index = [], 1
+            while index < len(rest) and rest[index] != '"':
+                if rest[index] == '\\' and index + 1 < len(rest):
+                    index += 1
+                    chars.append({'n': '\n', 't': '\t', 'r': '\r'}.get(rest[index], rest[index]))
+                else:
+                    chars.append(rest[index])
+                index += 1
+            if index >= len(rest):
+                raise ValueError(f'env_file line {number}: unmatched quote')
+            value, tail = ''.join(chars), rest[index + 1:]
+            if '$' in rest[1:index] or '`' in rest[1:index]:
+                dynamic.add(key)
         else:
-            literal = False
-        if not literal and any(c in value for c in '$`\\'):
-            raise ValueError(f'env_file line {number}: use literal values, not substitutions or escapes')
+            value, tail = re.split(r'\s+#', rest, maxsplit=1)[0].strip(), ''
+            if '$' in value or '`' in value:
+                dynamic.add(key)
+        if tail.strip() and not tail.strip().startswith('#'):
+            raise ValueError(f'env_file line {number}: unexpected text after the value')
         values[key] = value
+    return values, dynamic
+
+
+def read_env(path):
+    """Literal dotenv subset; never execute shell substitutions or expose values in errors."""
+    values, dynamic = read_env_file(path)
+    if dynamic:
+        raise ValueError(f'env_file values for {", ".join(sorted(dynamic))} use substitution; '
+                         'set env_file_export = false and let the app load its own env file')
     return values
 
 
@@ -54,11 +81,14 @@ class Backend:
         self.root = state_dir()
         self.path = self.root / 'previews.json'
 
-    def ensure(self):
-        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    def _check_dir(self):
         stat = self.root.stat()
         if stat.st_uid != os.getuid() or stat.st_mode & 0o077:
             raise ValueError('devserve state directory must be private and owned by you (0700)')
+
+    def ensure(self):
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self._check_dir()
 
     @contextlib.contextmanager
     def locked(self, name='state.lock'):
@@ -67,21 +97,30 @@ class Backend:
             fcntl.flock(lock, fcntl.LOCK_EX)
             yield
 
+    def _known_entry(self, unit, entry):
+        return (isinstance(entry, dict) and entry.get('unit') == unit and
+                isinstance(entry.get('app'), str) and
+                bool(re.fullmatch(r'[a-z][a-z0-9_]{0,19}', entry['app'])) and
+                isinstance(entry.get('worktree'), str) and
+                self.d.names(entry['app'], entry['worktree']) == (unit, entry.get('database')))
+
     def read(self):
         if not self.path.exists():
             return {}
-        self.ensure()
-        entries = json.loads(self.path.read_text())
-        if not isinstance(entries, dict):
+        self._check_dir()
+        data = json.loads(self.path.read_text())
+        if not isinstance(data, dict):
             raise ValueError('invalid tmux registry')
+        if 'version' in data:
+            if data.get('version') != 1 or not isinstance(data.get('previews'), dict):
+                raise ValueError('invalid tmux registry')
+            entries = data['previews']
+        else:
+            entries = data
+        expected_socket = os.environ.get('DEVSERVE_TMUX_SOCKET', '')
         for unit, entry in entries.items():
-            if isinstance(entry, dict) and entry.get('socket', '') != os.environ.get('DEVSERVE_TMUX_SOCKET', ''):
+            if self._known_entry(unit, entry) and 'socket' in entry and entry['socket'] != expected_socket:
                 raise ValueError('tmux registry belongs to another socket; use its DEVSERVE_TMUX_SOCKET')
-            if (not isinstance(entry, dict) or entry.get('unit') != unit or
-                    not re.fullmatch(r'[a-z][a-z0-9_]{0,19}', entry.get('app', '')) or
-                    not isinstance(entry.get('worktree'), str) or
-                    self.d.names(entry['app'], entry['worktree']) != (unit, entry.get('database'))):
-                raise ValueError('invalid tmux registry identity')
         return entries
 
     def update(self, unit, entry=None, **fields):
@@ -96,7 +135,7 @@ class Backend:
             fd, name = tempfile.mkstemp(dir=self.root, prefix='.previews-')
             try:
                 with os.fdopen(fd, 'w') as stream:
-                    json.dump(entries, stream)
+                    json.dump({'version': 1, 'previews': entries}, stream, sort_keys=True, indent=1)
                     stream.flush()
                     os.fsync(stream.fileno())
                 os.replace(name, self.path)
@@ -114,6 +153,12 @@ class Backend:
         except ValueError:
             return {}
         return {parts[0]: parts[1:] for line in output.splitlines() if (parts := line.split('\t'))}
+
+    def pane_active(self, target):
+        try:
+            return self.tmux('display-message', '-p', '-t', target, '#{pane_dead}') == '0'
+        except (ValueError, FileNotFoundError):
+            return False
 
     def owned_window(self, entry, windows):
         window = windows.get(entry.get('window'))
@@ -134,18 +179,31 @@ class Backend:
             return []
         windows = self.windows()
         rows = []
-        for entry in entries.values():
-            window = self.owned_window(entry, windows)
-            alive = bool(window and window[2] == '0')
-            state = entry['state']
-            if not alive and state in ('starting', 'running'):
-                state, _ = self.d.step(state, 'error')
-            rows.append(dict(entry, state=state, pid=entry.get('pid', 0) if alive else 0,
-                             missing=not Path(entry['worktree']).is_dir()))
+        for unit, entry in entries.items():
+            if not self._known_entry(unit, entry):
+                continue
+            if 'token' in entry:
+                window = self.owned_window(entry, windows)
+                alive = bool(window and window[2] == '0')
+                state = entry['state']
+                if not alive and state in ('starting', 'running'):
+                    state, _ = self.d.step(state, 'error')
+                rows.append(dict(entry, state=state, pid=entry.get('pid', 0) if alive else 0,
+                                 missing=not Path(entry['worktree']).is_dir(), _registry='tmux'))
+            else:
+                window = windows.get(entry.get('window'))
+                alive = bool(window and window[0] == unit.removesuffix('.service') and
+                             window[3] == str(entry.get('server')) and
+                             window[1] == str(entry.get('pane_pid')) and window[2] == '0')
+                state = entry['state']
+                if not alive and state in ('starting', 'running'):
+                    state, _ = self.d.step(state, 'down')
+                rows.append(dict(entry, state=state, pid=entry.get('pane_pid', 0) if alive else 0,
+                                 missing=not Path(entry['worktree']).is_dir(), _registry='tmux'))
         return rows
 
     def log_path(self, unit):
-        return self.root / (unit + '.log')
+        return self.root / 'logs' / (unit.removesuffix('.service') + '.log')
 
     def launch(self, meta):
         unit = meta['unit']
@@ -182,6 +240,11 @@ class Backend:
     def down(self, row, drop, quiet=False):
         # Re-observe before signalling: never trust a PID read by an earlier ls.
         current = self.read()[row['unit']]
+        if not current.get('token') or (current.get('window') and not current.get('pane')):
+            raise ValueError(
+                f'preview {row["unit"]} lacks a house ownership token/pane id; '
+                'stop or remove it with the installed devserve command (~/.local/bin/devserve)'
+            )
         window = self.owned_window(current, self.windows())
         if window and window[2] == '0':
             os.kill(current['pid'], signal.SIGTERM)
@@ -215,13 +278,14 @@ class Backend:
             if meta['state'] == 'failed' or time.monotonic() >= deadline:
                 return 1
             time.sleep(0.02)
-        if meta['config'].get('env_file'):
-            os.environ.update(read_env(meta['config']['env_file']))
-        os.environ.update(meta['config']['env'])
         if drop:
-            self.d.drop_database(meta)
+            tools, _ = self.d.secret_env(meta['config'])
+            self.d.drop_database(meta, env=self.d.tool_environment(tools))
             return 0
-        fd = os.open(self.log_path(unit), os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
+        os.environ.update(meta['config']['env'])
+        log_file = self.log_path(unit)
+        log_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fd = os.open(log_file, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
         os.dup2(fd, 1)
         os.dup2(fd, 2)
         os.close(fd)

@@ -32,3 +32,12 @@ class LoopRecordTest(unittest.TestCase):
     def test_last_nonempty_value_wins(self):
         text = '- Report: old\n- Report: new: path-a\n- Report: \n- Rév_2: ok\n'
         self.assertEqual(loop_record.fields(text), {'Report': 'new: path-a', 'Rév_2': 'ok'})
+
+    def test_round_model_supersedes_earlier_restart_model(self):
+        text = ('- Model: third/model\n- Restart: first retry\n- Restart model: second/model\n'
+                '- Restart terminal: t10\n- Round HEAD: abc\n- Round model: third/model\n- Terminal: t11\n')
+        data = dict(ticket='demo-1', tickets=['demo-1'], design=[], state='round launched',
+                    terminal='t11', model='third/model')
+        with patch.object(loop_record, 'query', return_value=data):
+            self.assertEqual(loop_record.fields(text)['Model'], 'third/model')
+            self.assertEqual(loop_record.read('demo-1', text)['Model'], 'third/model')

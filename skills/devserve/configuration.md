@@ -33,7 +33,12 @@ The mapped app folder is the working directory and the `worktree` path used for 
 `data = "fresh"` requires `seed`, an argv array: create → migrate → seed. Copy uses
 `pg_dump --format=custom` → `pg_restore --no-owner --no-acl` → migrate. A kept database is reused,
 with migrations rerun but no recopy or reseed. To recopy, use `down --drop-db`, then `up`.
-`env_file`, `env`, and `main_units` are optional. Unknown fields are errors.
+`env_file`, `env`, `env_file_export`, `extra_ports`, `timeout`, and `main_units` are optional. Unknown fields are errors.
+
+- `timeout`: integer from 10 to 3600 seconds (default `120`). Bounds each preparation step (database creation, copy, migrate, seed) and the wait for the localhost TCP listener.
+- `extra_ports`: up to 8 distinct environment variable names (`[A-Z_][A-Z0-9_]*`), excluding `PORT`, `DATABASE_URL`, `PREVIEW`, `NOTIFY_SOCKET`, `DEVSERVE_*`, and keys already in `env`. A preview claims `1 + len(extra_ports)` consecutive free ports in the app range so two previews never overlap; each variable receives `PORT` plus its 1-based position.
+- `env_file_export`: boolean (default `true`). When `true`, every value in `env_file` is exported to the app, migrate, and seed, and values using shell substitution (`$` or `` ` `` outside single quotes) are refused, naming the key without its value. When `false`, `env_file` values are not exported so the app loads its own env file, while database tools still receive `PG*` values (or credentials parsed from a literal `DATABASE_URL`).
+- `main_units`: list of read-only main service probes: `tcp:<port>` (1024–65535, active when something listens on `127.0.0.1:<port>`), `tmux:<target>` (active when the pane exists and is alive), or `<name>.service` (systemd unit, Linux only). `tcp:` and `tmux:` units are reported by `ls` on every platform.
 
 `data = "template"` requires `template_database`, a database name up to 58 characters.
 Run `base refresh <app>` to clone `source_database` into an owned base, then clone that base for each preview.
@@ -65,9 +70,9 @@ and `env_file` values with `***` in diagnostics and app logs. Do not rely on thi
 
 ## App contract
 
-Start and migration/seed commands receive `PORT`, `DATABASE_URL`, and `PREVIEW=1`.
+Start and migration/seed commands receive `PORT`, `DATABASE_URL`, `PREVIEW=1`, and any configured `extra_ports`.
 The dev server must bind on the assigned port and honor DATABASE_URL. Up waits for a localhost TCP listener
-(up to 30 seconds after preparation); browser/content checks remain the caller's responsibility.
+(up to `timeout` seconds, default 120, after preparation); browser/content checks remain the caller's responsibility.
 With `PREVIEW=1`, a preview never writes, spends or acts outside itself without a user click.
 Outside reads (assets, GET requests to public APIs) are allowed. Check boot, watchers, scheduled jobs
 and pending actions in copied data before registering an app.
@@ -125,10 +130,13 @@ Ctrl-C during startup stops the worker and rolls back new data.
 
 On macOS, previews run in windows of the `devserve` tmux session. The private registry is
 `$XDG_STATE_HOME/devserve/previews.json`, defaulting to `~/.local/state/devserve/previews.json`.
-`DEVSERVE_STATE_DIR` overrides that directory. Writes use flock and atomic replacement; keep the directory mode 0700.
-Logs stay beside the registry, mode 0600, and `logs -f` follows them. `down --drop-db` removes the entry and log
-only after a successful database drop. Window name, server PID, pane PID and an ownership token must match
-before a window is stopped or removed. Unrelated windows and the session itself are never removed.
+`DEVSERVE_STATE_DIR` overrides that directory. Writes use flock and atomic replacement in the versioned format
+`{"version": 1, "previews": {...}}`; old flat files remain readable, and unknown entries are preserved untouched.
+Keep the directory mode 0700. Logs live under `logs/` in the same directory, mode 0600, and `logs -f` follows them.
+`down --drop-db` removes the entry and log only after a successful database drop. Window name, server PID,
+pane PID, pane ID, and an ownership token must match before a window is stopped or removed; entries lacking a
+house ownership token/pane ID (such as those created by an older installed command) are listed by `ls` but
+refused by `down` and `gc`. Unrelated windows and the session itself are never removed.
 `DEVSERVE_TMUX_SOCKET` selects a named socket or absolute socket path for isolated tests. Keep a distinct state
 directory per socket; a socket mismatch fails closed. The caller's `$TMUX` does not redirect previews.
 

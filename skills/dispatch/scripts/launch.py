@@ -2,6 +2,7 @@
 """Prepare a docket build, then start it after the coordinator fills the brief."""
 
 import argparse
+from collections import namedtuple
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 import fcntl
@@ -342,6 +343,11 @@ def codex():
     return os.environ.get('COORDINATOR_HARNESS') == 'codex'
 
 
+def check_pi_model(model):
+    if not re.fullmatch(r'[\w][\w.-]*/\S+', model):
+        raise ValueError(f'Pi model must be provider/model, got {model!r}; pass --model provider/model')
+
+
 def check_provider(model):
     if codex():
         listing = json.loads(output('codex', 'debug', 'models', timeout=15))
@@ -351,11 +357,8 @@ def check_provider(model):
         if not model or not any(row.get('slug') == model for row in models):
             raise ValueError(f'codex lists no model named {model}')
         return
-    provider, separator, _ = model.partition('/')
-    if not separator:  # pi also accepts unqualified model names
-        return
-    if not re.fullmatch(r'[\w][\w.-]*', provider):
-        raise ValueError('invalid model provider')
+    check_pi_model(model)
+    provider, _, _ = model.partition('/')
     try:
         listing = output('pi', '--list-models', provider, stderr=subprocess.PIPE, timeout=15)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -405,6 +408,8 @@ def prepare(args):
     coordinator = os.environ['HC_TERMINAL_ID']
     if any('\n' in str(v) or '\r' in str(v) for v in (tree, repo, model, coordinator, *tickets)):
         raise ValueError('multiline loop field')
+    if not args.self and not codex():
+        check_pi_model(model)
     if args.command == 'go' and not args.self:
         check_provider(model)
     if not args.worktree or not tree.exists():
@@ -526,9 +531,87 @@ def lifecycle_step(phase, event):
     return LIFECYCLE.get((phase, event), (phase, 'refuse'))
 
 
-# Startup has one pending state. Settled states have no outgoing transitions:
+PiStatus = namedtuple('PiStatus', ('provider', 'model', 'pin'))
+TRUST_PROMPT = 'Trust project folder?'
+TRUST_REFUSAL_KEYS = ('down', 'down', 'down', 'down', 'enter')
+_PI_MODEL_LEVEL_RE = re.compile(r'\((?P<provider>[\w.-]+)\)\s+(?P<model>[^\s•]+)\s+•\s+\S+')
+_PI_MODEL_PLAIN_RE = re.compile(r'\((?P<provider>[\w.-]+)\)\s+(?P<model>\S+)')
+_BIFROST_RE = re.compile(r'Bifrost\s*·\s*(?P<pin>pinned|on|off)\b')
+
+
+def parse_pi_status(screen):
+    lines = [line.strip() for line in screen.splitlines() if line.strip()]
+    pin = None
+    bifrost_idx = None
+    for idx in range(len(lines) - 1, -1, -1):
+        match = _BIFROST_RE.search(lines[idx])
+        if match:
+            pin = match.group('pin')
+            bifrost_idx = idx
+            break
+    if bifrost_idx is not None and bifrost_idx > 0:
+        above = lines[bifrost_idx - 1]
+        match = _PI_MODEL_LEVEL_RE.search(above) or _PI_MODEL_PLAIN_RE.search(above)
+        if match:
+            return PiStatus(match.group('provider'), match.group('model'), pin)
+    for idx in range(len(lines) - 1, -1, -1):
+        match = _PI_MODEL_LEVEL_RE.search(lines[idx])
+        if match:
+            matched_pin = pin if bifrost_idx is not None and idx < bifrost_idx else None
+            return PiStatus(match.group('provider'), match.group('model'), matched_pin)
+    return PiStatus(None, None, pin)
+
+
+def status_matches(parsed, expected):
+    if parsed.model is None or parsed.provider is None:
+        return False
+    provider, sep, model = expected.partition('/')
+    if sep:
+        return parsed.provider == provider and parsed.model == model
+    return parsed.model == expected
+
+
+def has_trust_prompt(screen):
+    return TRUST_PROMPT in screen
+
+
+def trust_prompt_command(address):
+    return ['hc', 'keys', address, *TRUST_REFUSAL_KEYS]
+
+
+def model_switch_commands(address, model):
+    typed = ['space' if ch == ' ' else ch for ch in f'/model {model}']
+    return [
+        ['hc', 'keys', address, *typed],
+        ['hc', 'keys', address, 'enter'],
+        ['hc', 'keys', address, 'enter'],
+    ]
+
+
+# Settled states (confirmed, unconfirmed) have no outgoing transitions:
 # a failed check never sends a second run or a second prompt.
 STARTUP = {
+    ('booting', 'deadline'): ('unconfirmed', 'diagnose'),
+    ('booting', 'not-live'): ('unconfirmed', 'diagnose'),
+    ('booting', 'trust-prompt'): ('trust-answered', 'refuse-trust'),
+    ('booting', 'pinned'): ('pending', 'send-prompt'),
+    ('booting', 'needs-pin'): ('switching', 'switch-model'),
+    ('booting', 'waiting'): ('booting', 'wait'),
+
+    ('trust-answered', 'deadline'): ('unconfirmed', 'diagnose'),
+    ('trust-answered', 'not-live'): ('unconfirmed', 'diagnose'),
+    ('trust-answered', 'trust-prompt'): ('trust-answered', 'wait'),
+    ('trust-answered', 'pinned'): ('pending', 'send-prompt'),
+    ('trust-answered', 'needs-pin'): ('switching', 'switch-model'),
+    ('trust-answered', 'waiting'): ('trust-answered', 'wait'),
+
+    ('switching', 'deadline'): ('unconfirmed', 'diagnose'),
+    ('switching', 'not-live'): ('unconfirmed', 'diagnose'),
+    ('switching', 'trust-prompt'): ('switching', 'wait'),
+    ('switching', 'pinned'): ('pending', 'send-prompt'),
+    ('switching', 'needs-pin'): ('switching', 'wait'),
+    ('switching', 'waiting'): ('switching', 'wait'),
+
     ('pending', 'deadline'): ('unconfirmed', 'diagnose'),
     ('pending', 'not-live'): ('unconfirmed', 'diagnose'),
     ('pending', 'active'): ('confirmed', 'hold'),
@@ -536,40 +619,108 @@ STARTUP = {
 }
 
 
-def step(phase, state, status, turn, expired):
+def startup_step(phase, event):
+    return STARTUP.get((phase, event), ('invalid', 'refuse'))
+
+
+SCREEN_PHASES = frozenset({'booting', 'trust-answered', 'switching'})
+
+
+def classify_startup(phase, state, status, turn, baseline, expired, screen=None, expected_model=None):
+    base = f'state={state} status={status} turn={turn}'
     if expired:
-        event = 'deadline'
-    elif state != 'live':
-        event = 'not-live'
-    elif status == 'working' or turn >= 1:
-        event = 'active'
-    else:
-        event = 'idle'
-    return STARTUP[phase, event]
+        return 'deadline', base
+    if state != 'live':
+        return 'not-live', base
+    if phase in SCREEN_PHASES:
+        if has_trust_prompt(screen or ''):
+            return 'trust-prompt', f'{base} trust-prompt'
+        parsed = parse_pi_status(screen or '')
+        if parsed.model is None:
+            return 'waiting', f'{base} screen=no-status'
+        pin = parsed.pin or 'none'
+        info = f'{base} model={parsed.provider}/{parsed.model} pin={pin}'
+        if status_matches(parsed, expected_model) and parsed.pin == 'pinned':
+            return 'pinned', info
+        return 'needs-pin', info
+    if status == 'working' or (turn - baseline) >= 1:
+        return 'active', base
+    return 'idle', base
 
 
-def confirm(address, record, deadline, baseline=0):
-    phase = 'pending'
+def confirm(address, record, deadline, baseline=0, *, pi_model=None, prompt=None):
+    phase = 'booting' if pi_model is not None else 'pending'
     last = None
     while time.monotonic() < deadline:
-        row = json.loads(output('hc', 'get', address, '--json', timeout=deadline - time.monotonic()))
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            row = json.loads(output('hc', 'get', address, '--json', timeout=remaining))
+        except subprocess.TimeoutExpired:
+            break
         state, turn = row['state'], row.get('turn', 0)
         status = (row.get('status') or {}).get('state')
-        evidence = f'state={state} status={status} turn={turn}'
-        if evidence != last:
+        screen = None
+        if phase in SCREEN_PHASES and state == 'live':
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                screen = output('hc', 'read', '--lines', '0', address, timeout=remaining)
+            except subprocess.TimeoutExpired:
+                break
+        expired = time.monotonic() >= deadline
+        event, evidence = classify_startup(
+            phase, state, status, turn, baseline, expired,
+            screen=screen, expected_model=pi_model,
+        )
+        if (not expired or last is None) and evidence != last:
             note(record, 'Startup', evidence)
             last = evidence
-        phase, effect = step(phase, state, status, turn - baseline, time.monotonic() >= deadline)
+        phase, effect = startup_step(phase, event)
         if effect == 'diagnose':
             break
         if effect == 'hold':
             return
+        if effect == 'refuse-trust':
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            output(*trust_prompt_command(address), timeout=remaining)
+            time.sleep(max(0, min(0.25, deadline - time.monotonic())))
+            continue
+        if effect == 'switch-model':
+            for idx, cmd in enumerate(model_switch_commands(address, pi_model)):
+                if idx:
+                    time.sleep(max(0, min(0.15, deadline - time.monotonic())))
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                output(*cmd, timeout=remaining)
+            time.sleep(max(0, min(0.25, deadline - time.monotonic())))
+            continue
+        if effect == 'send-prompt':
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            baseline = turn
+            output('hc', 'send', address, prompt, timeout=remaining)
+            time.sleep(max(0, min(0.25, deadline - time.monotonic())))
+            continue
+        if effect != 'wait':
+            raise ValueError(f'invalid startup transition for {address}: {phase}/{event}')
         # wait can return immediately for idle agents. Bound both wait and retry rate.
         then = time.monotonic()
+        if then >= deadline:
+            break
         try:
             output('hc', 'wait', address, '--timeout', '1', '--json', timeout=deadline - then)
         except subprocess.TimeoutExpired:
             break
+        except subprocess.CalledProcessError as exc:
+            if exc.returncode != 9:  # 9 = blocked (e.g. trust prompt or picker)
+                raise
         time.sleep(max(0, min(then + 0.25, deadline) - time.monotonic()))
     raise ValueError(f'startup unconfirmed for {address}: {last}')
 
@@ -654,7 +805,7 @@ def prepared(ticket, event):
         yield record, fields, brief, text, effect
 
 
-def prepare_round(ticket, source=None):
+def prepare_round(ticket, source=None, model=None):
     with prepared(ticket, 'round') as (record, fields, previous, text, _):
         own, _ = check_scope(fields['Tickets'].split())
         head = round_tree(fields)
@@ -668,6 +819,15 @@ def prepare_round(ticket, source=None):
         coordinator = os.environ['HC_TERMINAL_ID']
         if '\n' in coordinator or '\r' in coordinator:
             raise ValueError('invalid coordinator address')
+        checked_model = None
+        if model is not None:
+            if '\n' in model or '\r' in model:
+                raise ValueError('multiline loop field')
+            selected = model.removeprefix('openai-codex/') if codex() else model
+            check_provider(selected)
+            checked_model = selected
+        elif not codex():
+            check_pi_model(fields['Model'])
         template = TEMPLATE.read_text().split('\n\n', 1)[1]
         template = template.replace('## Read first\n', '## This round\n<<FILL: This round>>\n\n'
                                     '## Read first\n- {previous_report}\n')
@@ -681,14 +841,19 @@ def prepare_round(ticket, source=None):
                    'Fix rounds': int(fields['Fix rounds']) + 1, 'Round HEAD': head}
         if own:
             updates['Coordinator scope'] = own
-        kept = re.sub(r'^- (?:Coordinator|Coordinator scope|Brief|Report|Fix rounds|Round HEAD|Launch|Terminal): .*\n?',
-                      '', text, flags=re.M)
+        strip_keys = 'Coordinator|Coordinator scope|Brief|Report|Fix rounds|Round HEAD|Launch|Terminal'
+        if checked_model is not None:
+            strip_keys += '|Model'
+            updates['Model'] = checked_model
+            updates['Round model'] = checked_model
+        kept = re.sub(rf'^- (?:{strip_keys}): .*\n?', '', text, flags=re.M)
         updates['Previous terminal'] = fields['Terminal'].split()[0]
         updated = kept.rstrip('\n') + '\n' + ''.join(f'- {key}: {value}\n' for key, value in updates.items())
         with brief.open('x') as file:
             file.write(body)
         rewrite(record, updated)
         print(brief)
+        return checked_model
 
 
 MARKER = re.compile(r'^<<FILL: (.+?)>>(\r?\n|\Z)', re.MULTILINE)
@@ -822,15 +987,17 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
         check_branch(tree, fields['Branch'])
         head = round_tree(fields) if resuming or restart else check_tree(tree, fields['Branch'])
         if restart:
-            if head != fields['Base SHA']:
-                raise ValueError('worktree HEAD differs from recorded base')
+            expected_head = fields.get('Round HEAD', fields['Base SHA'])
+            if head != expected_head:
+                raise ValueError('worktree HEAD differs from recorded round head'
+                                 if 'Round HEAD' in fields else 'worktree HEAD differs from recorded base')
             report = Path(fields['Report'])
             if os.path.lexists(report):
                 raise ValueError(f'existing report: {report}')
             if report != document(ticket, 'report'):
                 raise ValueError(f'unexpected report path: {report}')
-            if model is not None and not codex() and not re.fullmatch(r'[\w.-]+/\S+', model):
-                raise ValueError('expected --model provider/model')
+            if model is not None and ('\n' in model or '\r' in model):
+                raise ValueError('multiline loop field')
         else:
             registration.enter_context(instruct.checkout_lock())
         if head != fields.get('Round HEAD', fields['Base SHA']):
@@ -839,9 +1006,11 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
         # This dispatch-only field is not part of docket doc show's projection.
         if loop_record.fields(loop_text).get('Coordinator scope') != own:
             raise ValueError(f'{ticket}: coordinator scope changed since prepare')
-        selected = model or fields['Model']
+        selected = fields['Model'] if model is None else model
         if codex():
             selected = selected.removeprefix('openai-codex/')
+        else:
+            check_pi_model(selected)
         if selected != checked_model:
             check_provider(selected)
         capacity = json.loads(output('docket', 'capacity', '--json'))
@@ -914,7 +1083,8 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
         command = ['hc', 'run', '--bg', '--outlive-parent', '--json', '--name', name,
                    '--cwd', tree, '--label', f'ticket={ticket}', '--label', f'herdr.space={name}',
                    *(['--label', f'scope={own}'] if own else []),
-                   '--', 'env', f'DEVSERVE_OWNER={name}', *agent, prompt]
+                   '--', 'env', f'DEVSERVE_OWNER={name}', *agent,
+                   *([prompt] if codex() else [])]
         approved = check_approval(design, tickets, launching=not resuming, records=False)
         instruct.check_stops(tickets)  # Do not change Design on a refused start.
         if restart:
@@ -948,7 +1118,7 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
                 record.write('\n')
             note(record, 'Restart', f'{stamp} previous terminal {previous}, reason startup failed')
             if model is not None:
-                note(record, 'Restart model', model)
+                note(record, 'Restart model', selected)
         else:
             note(record, 'Launch', 'attempted')
         deadline = time.monotonic() + 60
@@ -962,7 +1132,10 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
         registration.close()
         try:
             print(address, flush=True)
-            confirm(address, record, deadline, baseline)
+            if not live and not codex():
+                confirm(address, record, deadline, baseline, pi_model=selected, prompt=prompt)
+            else:
+                confirm(address, record, deadline, baseline)
             if live:
                 return  # The first launch already held sibling tickets.
             claim_failed = False
@@ -1019,6 +1192,7 @@ def main():
     restart_cmd.add_argument('--model')
     round_cmd = commands.add_parser('round', help='prepare a fix round, or fill and start it with --from')
     round_cmd.add_argument('--from', dest='source', type=Path, help='findings under ## This round; other fills optional')
+    round_cmd.add_argument('--model')
     for command in (fill_cmd, design_cmd, start_cmd, restart_cmd, round_cmd):
         command.add_argument('ticket')
     args = parser.parse_args()
@@ -1042,9 +1216,9 @@ def main():
         return start(args.ticket, restart=True, model=args.model)
     elif args.command == 'round':
         with ask.git_lock():
-            prepare_round(args.ticket, args.source)
+            checked_model = prepare_round(args.ticket, args.source, model=args.model)
         if args.source:
-            return start(args.ticket)
+            return start(args.ticket, checked_model=checked_model)
     elif args.command == 'fill':
         fill(args.ticket, args.source)
     elif args.command == 'design':
