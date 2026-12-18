@@ -16,7 +16,7 @@ close_reason: "Pruned 2026-12-13: the work repo's slice-loop skill, its reviewer
 ---
 
 ## Context
-`~/dev/work/.claude/skills/slice-loop` (built 2026-10-03, CLAUDE.md made it the default build path 2026-10-06) predates the foreman board and `dispatch`. It now duplicates them: launch, wait, review, fix rounds, close-out.
+The work repo's `slice-loop` skill (built 2026-10-03, CLAUDE.md made it the default build path 2026-10-06) predates the foreman board and `dispatch`. It now duplicates them: launch, wait, review, fix rounds, close-out.
 
 ## Parts worth keeping (decide where each goes)
 - Three user gates: approve prompt, builder question, commit.
@@ -26,4 +26,4 @@ close_reason: "Pruned 2026-12-13: the work repo's slice-loop skill, its reviewer
 - Shared builder rules (`slices/_builder-rules.md`).
 
 ## Decision needed
-Retire slice-loop and move these into `dispatch` + foreman close-out (and the house `code-review` skill), or keep slice-loop as the work-repo front end that calls dispatch. Update `~/dev/work/CLAUDE.md` "Build work goes to Pi by default" to name the result.
+Retire slice-loop and move these into `dispatch` + foreman close-out (and the house `code-review` skill), or keep slice-loop as the work-repo front end that calls dispatch. Update the work repo's CLAUDE.md "Build work goes to Pi by default" to name the result.

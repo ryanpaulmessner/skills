@@ -18,7 +18,7 @@ close_reason: "Pruned 2026-12-13: the files it names (relay.ts, initiative.ts, t
 ## Problem
 These files are in use but in no repo (created 2026-10-03..10-06), so a machine rebuild or a bad edit loses them:
 - `~/.pi/agent/extensions/relay.ts` (mailbox; see the dispatch relay ticket)
-- `~/.pi/agent/extensions/initiative.ts` (session bar: `/s`, Alt+1..9, parked sessions, owner lock) and launcher `~/dev/work/tools/initiative/bin/initiative`
+- `~/.pi/agent/extensions/initiative.ts` (session bar: `/s`, Alt+1..9, parked sessions, owner lock) and the work repo's `initiative` launcher
 - `~/.pi/agent/prompts/`: `commit.md`, `pr.md`, `plain.md`, `implement.md`, `where.md`, `review.md`
 
 ## What to do
