@@ -978,9 +978,14 @@ def terminals(a):
         info = json.loads(output('hc', 'get', a.terminal))
         require(info['address'] == a.terminal and info.get('name') == a.name
                 and Path(info['cwd']).resolve() == a.tree and info.get('labels', {}).get('ticket') == a.ticket
+                and info.get('labels', {}).get('role') != 'issue-chat'
                 and info['state'] in ('live', 'finished'), f'cannot verify ownership of {a.terminal}')
         parent = info
     children = [row for row in rows if row.get('parent') == a.terminal]
+    if children:
+        chats = json.loads(output('hc', 'ls', '--all', '--label', 'role=issue-chat', '--json'))['terminals']
+        addresses = {row['address'] for row in chats}
+        children = [row for row in children if row['address'] not in addresses]
     require(parent or not children, 'cannot verify orphaned children')
     for child in children:
         require(child['state'] == 'finished', f'live child {child["address"]}')
@@ -1471,6 +1476,37 @@ def try_it_previews(a):
     run(sys.executable, SCRIPTS/'preview-cleanup.py', 'try-it-' + a.ticket)
 
 
+def remove_issue_chats(a):
+    removed = []
+    targets = [a.ticket] if a.only_primary else a.tickets
+    # Drain launches that checked the ticket before close. Later ones see it closed.
+    lock = os.open('.', os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for key in targets:
+            rows = json.loads(output('hc', 'ls', '--all', '--label', 'role=issue-chat',
+                                     '--label', f'ticket={key}', '--json'))['terminals']
+            require(isinstance(rows, list), 'invalid issue chat listing')
+            for row in rows:
+                address = row['address']
+                if row['state'] != 'live' or '/' in address:
+                    continue
+                require(re.fullmatch(r't[a-zA-Z0-9]+', address), 'invalid issue chat address')
+                info = json.loads(output('hc', 'get', address, '--json'))
+                labels = info['labels']
+                require(info['address'] == address and labels.get('role') == 'issue-chat'
+                        and labels.get('ticket') == key, f'cannot verify issue chat {address}')
+                cwd = Path(info['cwd'])
+                if info['state'] != 'live' or not cwd.is_absolute() or cwd.resolve() != Path.cwd():
+                    continue
+                run('hc', 'kill', address)
+                run('hc', 'rm', address)
+                removed.append(address)
+    finally:
+        os.close(lock)
+    return removed
+
+
 def remove_terminals(a):
     removed = []
     for row in terminals(a):
@@ -1505,7 +1541,7 @@ def remove_scratch(a):
                 info = json.loads(output('hc', 'get', address, '--json'))
                 require(info['address'] == address, f'cannot verify ownership of {address}')
                 labels = info['labels']
-                if labels['ticket'] != ticket_id or labels['scratch'] != '1':
+                if labels.get('role') == 'issue-chat' or labels['ticket'] != ticket_id or labels['scratch'] != '1':
                     continue
                 if info['state'] != 'finished':
                     print(f"keeping {info['state']} scratch terminal {address}")
@@ -1843,7 +1879,7 @@ PLANS = {
     'regate': (check_regate, regate),
     'publish': (check_publish, merge, documents, gates, push, pull_request),
     'records': (check_records, records_tree, records_commit, push, pull_request, remove_tree),
-    'retire': (check_retire, sync_main, verify_merged, ticket, build_previews, try_it_previews,
+    'retire': (check_retire, sync_main, verify_merged, ticket, remove_issue_chats, build_previews, try_it_previews,
                remove_terminals, remove_scratch, remove_tree, remove_branch),
 }
 
@@ -1856,7 +1892,7 @@ TARGETS = {
 
 
 def target(a, effect):
-    if effect in (ticket, remove_scratch) and not a.only_primary:
+    if effect in (ticket, remove_issue_chats, remove_scratch) and not a.only_primary:
         return ','.join(a.tickets)
     if effect is try_it_previews:
         return 'try-it-' + a.ticket
@@ -1938,7 +1974,7 @@ def execute(a):
             # Keep a consistent checkout across adjacent Git steps. Sync takes
             # its own lock; gates and waits must not retain the checkout.
             if effect in (queue, hand_over, documents, gates, regate, install, sync_main, ticket, build_previews,
-                          try_it_previews, remove_terminals, remove_scratch, pull_request):
+                          try_it_previews, remove_issue_chats, remove_terminals, remove_scratch, pull_request):
                 if checkout_phase:
                     checkout_phase.close()
                     checkout_phase = None
@@ -1952,10 +1988,12 @@ def execute(a):
             if effect is check_retire:
                 if a.unchanged or a.mockups:
                     plan = tuple(f for f in plan if f is not verify_merged)
+                if not a.close:
+                    plan = tuple(f for f in plan if f is not remove_issue_chats)
                 if not a.terminal:
                     plan = tuple(f for f in plan if f not in (remove_terminals, remove_scratch))
             result = 'ok'
-            if effect in (remove_terminals, remove_scratch) and detail:
+            if effect in (remove_issue_chats, remove_terminals, remove_scratch) and detail:
                 result += ' removed ' + ' '.join(detail)
             if effect is ticket and a.mockups:
                 result = 'open for design approval'
@@ -1963,7 +2001,7 @@ def execute(a):
                 result = 'closed' if a.close else 'open on hold' if a.waits_on else f"open, waiting on the owner ({', '.join(a.ask_ids)})"
             if effect is remove_branch and a.unchanged:
                 result = 'retired a build with no changes'
-            if effect not in (approved, queue):
+            if effect not in (approved, queue) and (effect is not remove_issue_chats or detail):
                 print(f'{effect.__name__} {target(a, effect)}: {result}', flush=True)
             if effect is push and a.command == 'publish':
                 print(f'Commits made in {a.tree} after this point are not in the pull request.', flush=True)
