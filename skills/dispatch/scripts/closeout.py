@@ -79,9 +79,83 @@ def closeout_config(commit):
     return data
 
 
+def resolve_publish_target(checkout='.'):
+    """Read docket branch --json in the ticket checkout; return None unless linked."""
+    proc = subprocess.run(['docket', 'branch', '--json'], cwd=checkout, capture_output=True, text=True, timeout=30)
+    if proc.returncode:
+        if proc.returncode == 2 and proc.stderr.startswith("error: unknown command 'branch'."):
+            return None
+        raise ValueError(proc.stderr.strip() or proc.stdout.strip() or 'docket branch --json failed')
+    try:
+        data = json.loads(proc.stdout, object_pairs_hook=unique_keys)
+    except ValueError as exc:
+        raise ValueError('invalid docket branch --json') from exc
+    require(isinstance(data, dict), 'invalid docket branch --json')
+    if 'code_repo' not in data or data['code_repo'] is None:
+        return None
+    raw = data['code_repo']
+    require(isinstance(raw, str) and raw.strip(), 'invalid code_repo in docket branch --json')
+    code_repo = Path(raw)
+    require(code_repo.is_absolute() and not code_repo.is_symlink() and code_repo.resolve() == code_repo
+            and (code_repo / '.git').is_dir() and code_repo != Path(checkout).resolve()
+            and git(code_repo, 'rev-parse', '--show-toplevel') == str(code_repo),
+            f'invalid linked code_repo: {raw}')
+    work = data.get('work_branch')
+    default = data.get('default_branch')
+    for key, name in (('work_branch', work), ('default_branch', default)):
+        require(isinstance(name, str) and name.strip() and not name.startswith('-') and name != 'HEAD',
+                f'invalid {key} in docket branch --json')
+        try:
+            git(code_repo, 'check-ref-format', 'refs/heads/' + name)
+        except subprocess.CalledProcessError as exc:
+            raise ValueError(f'invalid {key} in docket branch --json') from exc
+    return dict(code_repo=code_repo, default_branch=default, work_branch=work)
+
+
+def linked_base(code_repo, work, *, fetch=True):
+    head, _, _ = git(code_repo, 'ls-remote', '--symref', 'origin', 'HEAD').partition('\n')
+    require(head.startswith('ref: refs/heads/'), 'cannot determine code repo origin default branch')
+    code_default = head.split('/', 2)[2].split('\t')[0]
+    ref = 'refs/heads/' + work
+    refs = git(code_repo, 'ls-remote', '--heads', 'origin', ref).splitlines()
+    target = next((row.split('\t')[0] for row in refs if row.endswith('\t' + ref)), None)
+    require(target, f'missing origin/{work}')
+    if fetch:
+        run('git', 'fetch', '--no-tags', '--no-write-fetch-head', 'origin', target, cwd=code_repo)
+        try:
+            resolved = git(code_repo, 'rev-parse', '--verify', '--quiet', target + '^{commit}')
+        except subprocess.CalledProcessError as exc:
+            raise ValueError(f'origin/{work} moved during fetch; retry') from exc
+        require(resolved == target, f'origin/{work} moved during fetch; retry')
+    return code_default, work, target
+
+
 def checkout(a):
     if a.ticket is not None:
         require(re.fullmatch(r'[a-zA-Z0-9][\w.-]*', a.ticket), 'invalid ticket')
+    linked = resolve_publish_target() if a.command in ('publish', 'regate', 'approved', 'queue') else None
+    a.linked = linked is not None
+    a.code_repo = linked['code_repo'] if linked else None
+    a.git_repo = a.code_repo or Path.cwd()
+    a.code_default = None
+    if a.linked:
+        require(a.command not in ('regate', 'approved', 'queue'),
+                f'{a.command} is not supported for linked repos yet (sk-18v)')
+        require(not any(os.environ.get(key) for key in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE')),
+                'explicit Git directory, worktree or index override')
+        require(git('.', 'rev-parse', '--show-toplevel') == str(Path.cwd()) and Path('.git').is_dir(),
+                'run at the root of the main checkout')
+        a.local_records = True
+        a.repo = origin_repo(a.code_repo)
+        require(origin_repo(a.code_repo, push=True).lower() == a.repo.lower(),
+                'origin push target differs from fetch')
+        a.default = linked['default_branch']
+        a.code_default, a.base, a.target = linked_base(a.code_repo, linked['work_branch'])
+        a.separate = a.base != a.default
+        a.protected = a.target
+        a.repos = configured_repos()
+        a.configured = Path.cwd() in a.repos
+        return
     if a.command in ('publish', 'records'):
         a.local_records = closeout_config('HEAD').get('local_records', False)
         if a.command == 'records' and a.local_records:
@@ -145,7 +219,7 @@ def read_build(a):
     require((coordinator or re.fullmatch(r't[0-9a-z]+', a.terminal)) and re.fullmatch(r'[\w][\w.-]*', a.name),
             'invalid terminal or build name')
     a.tree = Path(fields['Worktree'])
-    require(a.tree.is_absolute() and a.tree.resolve() == a.tree and a.tree != Path.cwd(),
+    require(a.tree.is_absolute() and a.tree.resolve() == a.tree and a.tree != Path.cwd() and a.tree != a.git_repo,
             'invalid build worktree, not the default checkout')
     a.branch = fields['Branch']
     a.base_sha = fields.get('Base SHA')
@@ -156,7 +230,10 @@ def read_build(a):
         require(LAUNCH['DESIGN_ROUND'] not in a.design,
                 'a design round never publishes; file the design question with its images')
     a.brief = fields.get('Brief')
-    require(a.branch not in ('main', 'master', a.default, a.base), 'never operate on a default branch or work branch')
+    protected_branches = {'main', 'master', a.default, a.base}
+    if a.code_default:
+        protected_branches.add(a.code_default)
+    require(a.branch not in protected_branches, 'never operate on a default branch or work branch')
     require(not a.branch.startswith(('-', '+', 'refs/')), 'invalid branch')
     git('.', 'check-ref-format', 'refs/heads/' + a.branch)
     a.pr = document(a.ticket, 'pr').relative_to(Path.cwd())
@@ -169,12 +246,12 @@ def read_build(a):
 
 
 def clean(a):
-    return clean_tree(a.tree, a.branch)
+    return clean_tree(a.tree, a.branch, repo=a.git_repo)
 
 
-def clean_tree(tree, branch):
+def clean_tree(tree, branch, *, repo=None):
     require((tree/'.git').is_file() and git(tree, 'rev-parse', '--show-toplevel') == str(tree)
-            and Path(git(tree, 'rev-parse', '--path-format=absolute', '--git-common-dir')) == Path.cwd()/'.git'
+            and Path(git(tree, 'rev-parse', '--path-format=absolute', '--git-common-dir')) == (repo or Path.cwd())/'.git'
             and git(tree, 'branch', '--show-current') == branch, 'wrong worktree or branch')
     require(not Path(git(tree, 'rev-parse', '--absolute-git-dir'), 'MERGE_HEAD').exists(),
             'merge in progress')
@@ -262,6 +339,7 @@ def prepare_pictures(a):
     a.manifest_changes = set()
     if not os.path.lexists(manifest):
         return None
+    require(not a.linked, 'evidence manifest is not supported for linked repos yet (sk-w5j)')
     require('pr-assets' not in (a.default, a.base, a.branch), 'pr-assets must be a separate evidence branch')
     require(manifest.resolve() == manifest and manifest.is_file(), 'unsafe evidence manifest')
     rows = json.loads(manifest.read_text(), object_pairs_hook=unique_keys)
@@ -412,7 +490,8 @@ def check_publish(a):
     a.files.append(a.pr)
     for file in a.files:
         require(safe_path(Path.cwd(), file).is_file(), f'missing {file}')
-        safe_path(a.tree, file)
+        if not a.linked:
+            safe_path(a.tree, file)
     a.reviewed_body = a.pr.read_text()
     approvals = publication_design(a)
     a.marked = bool(approvals)
@@ -422,13 +501,13 @@ def check_publish(a):
     require([line for line in body if line in ('## Summary', '## Evidence', '## Merge Danger')]
             == ['## Summary', '## Evidence', '## Merge Danger'] and body[-1] == FOOTER,
             'pr.md needs Summary, Evidence, Merge Danger and final attribution')
-    a.pending = Path(git(a.tree, 'rev-parse', '--absolute-git-dir')) / 'closeout-body-pending'
+    a.pending = None if a.linked else Path(git(a.tree, 'rev-parse', '--absolute-git-dir')) / 'closeout-body-pending'
     if a.marked:
         # Commit the template; only the posted body names the resulting head.
         a.template = body
         a.head = a.capture_head = git(a.tree, 'rev-parse', 'HEAD')
         # Retry a failed gate, push or gh call only at the exact tip publish left.
-        if a.pending.exists():
+        if a.pending and a.pending.exists():
             prior = a.pending.read_text().split()
             if (len(prior) == 3 and prior[:2] == [a.target, a.head]
                     and len(prior[2]) == len(a.head) and re.fullmatch('[0-9a-f]+', prior[2])
@@ -438,6 +517,8 @@ def check_publish(a):
 
 
 def merge(a):
+    if a.linked:
+        return
     subject = f'chore({a.ticket}): merge {a.base} into {a.branch}'
     run('git', 'merge', '--no-ff', '-m', subject, a.target, cwd=a.tree)
     clean(a)
@@ -626,7 +707,8 @@ def check_capture_diff(a):
                              if p.parent in (Path('tickets'), Path('docs/specs')))], cwd=a.tree)
     require(diff.returncode == 0,
             f'recapture the final comparison and put "Captured: {a.target} {a.head}" in Evidence')
-    a.pending.write_text(f'{a.target} {a.head} {a.capture_head}\n')
+    if a.pending:
+        a.pending.write_text(f'{a.target} {a.head} {a.capture_head}\n')
 
 
 def gate_log(a, command, error):
@@ -671,6 +753,13 @@ def save_record(path, record):
 def gates(a):
     record = safe_path(Path.cwd(), a.pr.parent/'gates.json')
     record.unlink(missing_ok=True)  # A failed rerun must not leave a green receipt.
+    if a.linked:
+        subject = f'chore({a.ticket}): merge {a.base} into {a.branch}'
+        with trial_tree(a, a.head, a.target, subject, repo=a.code_repo) as (tree, commit):
+            tree_id = git(tree, 'rev-parse', 'HEAD^{tree}')
+            results = run_gates(a, tree, '', commit)
+        save_record(record, dict(base=a.target, tip=a.head, tree=tree_id, gates=results))
+        return
     results = run_gates(a, a.tree, a.branch, a.head)
     save_record(record, dict(base=a.target, tip=a.head, gates=results))
 
@@ -694,7 +783,7 @@ def run_gates(a, tree, branch, commit, *, commands=None):
             summary = '\n'.join(failures or lines[-20:])
             raise GateFailure(path, error, summary) from error
         results.append(dict(command=command, exit=0, time=datetime.now(timezone.utc).isoformat()))
-        clean_tree(tree, branch)
+        clean_tree(tree, branch, repo=a.git_repo)
         require(git(tree, 'rev-parse', 'HEAD') == commit, 'commit changed during gates')
     return results
 
@@ -777,7 +866,7 @@ def live_pull(a, url, *, checks=False):
 
 
 def verify_target(a):
-    require(origin_repo().lower() == a.repo.lower(), 'checkout origin changed')
+    require(origin_repo(a.git_repo).lower() == a.repo.lower(), 'checkout origin changed')
     target = output('gh', 'repo', 'view', a.repo, '--json', 'url', '--jq', '.url')
     require(target.lower() == f'https://github.com/{a.repo}'.lower(), 'gh target differs from checkout origin')
 
@@ -796,12 +885,19 @@ def open_pull(a):
 def push(a):
     clean(a)
     require(git(a.tree, 'rev-parse', 'HEAD') == a.head, 'commit changed before push')
-    require(closeout_config('HEAD').get('local_records', False) == a.local_records,
-            '.agents/closeout.toml records policy changed before push')
-    for directory in ('.', a.tree):
+    if not a.linked:
+        require(closeout_config('HEAD').get('local_records', False) == a.local_records,
+                '.agents/closeout.toml records policy changed before push')
+    for directory in (a.git_repo, a.tree):
         require(origin_repo(directory).lower() == origin_repo(directory, push=True).lower() == a.repo.lower(),
                 'origin changed before push')
-    require(SYNC['checkout_base']() == (a.default, a.base, a.target), 'base moved; sync and recapture')
+    if a.linked:
+        require(resolve_publish_target() == dict(code_repo=a.code_repo, default_branch=a.default, work_branch=a.base),
+                'linked publish target changed before push')
+        require(linked_base(a.code_repo, a.base, fetch=False) == (a.code_default, a.base, a.target),
+                'base moved; sync and recapture')
+    else:
+        require(SYNC['checkout_base']() == (a.default, a.base, a.target), 'base moved; sync and recapture')
     if a.command == 'publish' and a.design:
         approvals = LAUNCH['check_approval'](a.design, a.tickets)
         if approvals:
@@ -817,7 +913,10 @@ def push(a):
         tip = assets_tip()
         for image in files:
             verify_picture(pin, tip, image)
-    submit(a, 'git', 'push', '-u', 'origin', f'{a.branch}:{a.branch}', cwd=a.tree)
+    if a.linked:
+        submit(a, 'git', 'push', 'origin', f'refs/heads/{a.branch}:refs/heads/{a.branch}', cwd=a.tree)
+    else:
+        submit(a, 'git', 'push', '-u', 'origin', f'{a.branch}:{a.branch}', cwd=a.tree)
     if hasattr(a, 'closed_ids'):
         with ExitStack() as queue:
             pending = lock_closed(queue)
@@ -829,7 +928,7 @@ def push(a):
 
 
 def pull_request(a):
-    if a.command == 'publish' and (a.local_records or a.marked or a.pictures):
+    if a.command == 'publish' and (a.linked or a.local_records or a.marked or a.pictures):
         # gh must post the bytes we checked even if the working copy changes during push.
         with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as snapshot:
             snapshot.write(posted_body(a))
@@ -848,11 +947,12 @@ def post_pull_request(a):
                      '--title', a.title, '--body-file', a.body)
     view = live_pull(a, url)
     require(view['headRefName'] == a.branch and view['headRefOid'] == a.head, 'wrong PR head')
-    if a.existing and a.command == 'publish' and (a.local_records or a.pending.exists()):
+    if a.existing and a.command == 'publish' and (a.linked or a.local_records or (a.pending and a.pending.exists())):
         submit(a, 'gh', 'pr', 'edit', url, '--body-file', a.body, '--repo', a.repo)
     a.url = url
     if a.command == 'publish':
-        a.pending.unlink(missing_ok=True)
+        if a.pending:
+            a.pending.unlink(missing_ok=True)
         with ask.checkout_lock():
             holds = json.loads(output('docket', 'hold', '--list', '--json'))
             for target in a.tickets:
@@ -1595,23 +1695,26 @@ def check_regate(a):
 
 
 @contextmanager
-def trial_tree(a, start, revision, subject):
+def trial_tree(a, start, revision, subject, *, repo='.'):
     with tempfile.TemporaryDirectory() as folder:
         tree = Path(folder).resolve()/'trial'
         try:
             with ask.git_lock():
-                run('git', 'worktree', 'add', '--detach', tree, start)
+                run('git', 'worktree', 'add', '--detach', tree, start, cwd=repo)
             try:
                 run('git', 'merge', '--no-ff', '-m', subject, revision, cwd=tree)
             except subprocess.CalledProcessError as error:
+                conflicts = [f for f in git(tree, 'diff', '-z', '--name-only', '--diff-filter=U').split('\0') if f]
                 path = gate_log(a, f'git merge {revision} into {start}', error)
-                raise GateFailure(path, error, 'trial merge failed') from error
+                summary = (f'merge conflict with {a.base}: {", ".join(conflicts)}'
+                           if conflicts else 'trial merge failed')
+                raise GateFailure(path, error, summary) from error
             yield tree, git(tree, 'rev-parse', 'HEAD')
         finally:
             # A failing post-checkout hook can leave the worktree registered.
             if not tree.is_symlink() and (tree/'.git').is_file():
                 with ask.git_lock():
-                    run('git', 'worktree', 'remove', '--force', tree)
+                    run('git', 'worktree', 'remove', '--force', tree, cwd=repo)
 
 
 def regate(a):

@@ -96,7 +96,8 @@ elif tool == 'gh':
             pr = rows[0] if rows else json.loads((root/'created').read_text())
             assert pr['url'].endswith('/' + args[2])
             pr['headRefOid'] = subprocess.check_output(
-                ['git', 'rev-parse', 'refs/heads/' + pr['headRefName']], cwd=root/'origin.git', text=True).strip()
+                ['git', 'rev-parse', 'refs/heads/' + pr['headRefName']],
+                cwd=os.getenv('ORIGIN_GIT', str(root/'origin.git')), text=True).strip()
             print(json.dumps(pr))
             sys.exit()
         if os.getenv('NO_PR'): sys.exit('no pull requests found for branch')
@@ -2943,3 +2944,325 @@ No'''
             self.assertIn(text, body)
         self.assertTrue(body.rstrip().endswith(FOOTER))
         self.assertEqual(self.git(self.repo, 'worktree', 'list').count('\n'), 1)
+
+
+class LinkedPublishTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.repo = self.root / 'demo'
+        self.code_repo = self.root / 'code'
+        self.code_tree = self.root / 'code-build'
+        self.code_remote = self.root / 'code-origin.git'
+        self.url = 'https://github.com/test/code/pull/1'
+        self.env = dict(os.environ, HOME=str(self.root), XDG_CONFIG_HOME=str(self.root), XDG_DATA_HOME=str(self.root),
+                        GIT_CONFIG_NOSYSTEM='1', GIT_ALLOW_PROTOCOL='file', GH_REPO='unrelated/default',
+                        EXPECTED_GH_REPO='test/code', ORIGIN_GIT=str(self.code_remote),
+                        PATH=f'{self.root}:/usr/bin:/bin', URL=self.url, ANSWERS='[]',
+                        BRANCHES=json.dumps(dict(work_branch='develop', default_branch='main',
+                                                 code_repo=str(self.code_repo))))
+        self.env.pop('COORDINATOR_HARNESS', None)
+        self.env.pop('HC_TERMINAL_ID', None)
+        for name in ('docket', 'hc', 'devserve', 'gh', 'pi'):
+            exe = self.root / name
+            exe.write_text(f'#!{sys.executable}\n' + FAKE)
+            exe.chmod(0o755)
+        git = self.root / 'git'
+        git.write_text('''#!/bin/sh
+case "$*" in
+    'remote get-url --all origin')
+        case "$PWD" in
+            "$HOME/code"|"$HOME/code-build") echo "${CODE_ORIGIN-git@github.com:test/code.git}" ;;
+            *) echo "error: No such remote 'origin'" >&2; exit 2 ;;
+        esac ;;
+    'remote get-url --push --all origin')
+        case "$PWD" in
+            "$HOME/code"|"$HOME/code-build") echo "${CODE_PUSH_ORIGIN-${CODE_ORIGIN-git@github.com:test/code.git}}" ;;
+            *) echo "error: No such remote 'origin'" >&2; exit 2 ;;
+        esac ;;
+    push\ *)
+        echo "$*" >> "$HOME/pushes"
+        exec /usr/bin/git "$@" ;;
+    *) exec /usr/bin/git "$@" ;;
+esac
+''')
+        git.chmod(0o755)
+        self.config = self.root / 'docket-config/docket/config.toml'
+        self.config.parent.mkdir(parents=True)
+        self.env['XDG_CONFIG_HOME'] = str(self.config.parent.parent)
+        self.config.write_text("repos = ['~/demo']\n")
+        self.calls = self.root / 'calls'
+        self.calls.touch()
+        self.status = self.root / 'status'
+        self.status.write_text('in_progress')
+        self.terms = self.root / 'terms'
+        self.terms.write_text(json.dumps([dict(address='t1', name='build', state='live',
+                                               cwd=str(self.code_tree), labels={'ticket': 'x-1'})]))
+        # Ticket repo: NO remote at all.
+        self.git(self.root, 'init', '-qb', 'main', self.repo)
+        self.git(self.repo, 'config', 'user.name', 'test')
+        self.git(self.repo, 'config', 'user.email', 'test@example.org')
+        (self.repo / 'docket.toml').write_text(f'code_repo = "{self.code_repo}"\nwork_branch = "develop"\n')
+        (self.repo / 'tickets').mkdir()
+        (self.repo / 'tickets/x-1.md').write_text('---\nid: x-1\nstatus: in_progress\n---\n')
+        self.git(self.repo, 'add', '.')
+        self.git(self.repo, 'commit', '-qm', 'ticket init')
+        # Code repo with bare origin, main + develop, and feature worktree.
+        self.git(self.root, 'init', '-qb', 'main', '--bare', self.code_remote)
+        self.git(self.root, 'init', '-qb', 'main', self.code_repo)
+        self.git(self.code_repo, 'config', 'user.name', 'test')
+        self.git(self.code_repo, 'config', 'user.email', 'test@example.org')
+        self.git(self.code_repo, 'remote', 'add', 'origin', self.code_remote)
+        (self.code_repo / 'app.txt').write_text('base\n')
+        self.git(self.code_repo, 'add', '.')
+        self.git(self.code_repo, 'commit', '-qm', 'init')
+        self.git(self.code_repo, 'push', '-q', 'origin', 'main')
+        self.git(self.code_repo, 'switch', '-qc', 'develop')
+        (self.code_repo / 'dev.txt').write_text('develop\n')
+        self.git(self.code_repo, 'add', '.')
+        self.git(self.code_repo, 'commit', '-qm', 'develop base')
+        self.git(self.code_repo, 'push', '-q', 'origin', 'develop')
+        self.git(self.code_repo, 'switch', '-q', 'main')
+        self.git(self.code_repo, 'worktree', 'add', '-qb', 'feat/demo', self.code_tree, 'develop')
+        (self.code_tree / 'feature.txt').write_text('feature\n')
+        self.git(self.code_tree, 'add', '.')
+        self.git(self.code_tree, 'commit', '-qm', 'feature work')
+        # Build docs live in the ticket repo.
+        self.docs = self.repo / 'builds/x-1'
+        self.docs.mkdir(parents=True)
+        self.report = self.docs / 'report.md'
+        self.report.write_text('tested')
+        self.body = self.docs / 'pr.md'
+        self.body.write_text(f'## Summary\nDemo\n## Evidence\nTests\n## Merge Danger\nLow\n{FOOTER}\n')
+        (self.docs / 'loop.md').write_text(f'''# Loop: x-1
+- Ticket: x-1
+- Build name: build
+- Branch: feat/demo
+- Worktree: {self.code_tree}
+- Terminal: t1 (launched today)
+- Report: {self.report}
+''')
+
+    def git(self, cwd, *args):
+        return subprocess.check_output(['git', *args], cwd=cwd, env=self.env, text=True).strip()
+
+    def cli(self, *args, code=0):
+        p = subprocess.run([sys.executable, '-S', SCRIPT, *args], cwd=self.repo, env=self.env,
+                           text=True, capture_output=True)
+        output = p.stdout + p.stderr
+        self.assertEqual(p.returncode, code, output)
+        if code == 2:
+            self.assertIn('refused', output.lower())
+        return output
+
+    def resolve(self, branches=None):
+        env = dict(self.env)
+        if branches is None:
+            env.pop('BRANCHES', None)
+        else:
+            env['BRANCHES'] = branches
+        code = ('import json, sys; sys.path.insert(0, sys.argv[1]); import closeout; '
+                't = closeout.resolve_publish_target(); '
+                'print(json.dumps(None if t is None else {k: str(v) for k, v in t.items()}))')
+        return subprocess.run([sys.executable, '-S', '-c', code, str(SCRIPT.parent)],
+                              cwd=self.repo, env=env, text=True, capture_output=True)
+
+    def test_resolve_publish_target(self):
+        # Legacy docket (no branch command) and unlinked docket return None.
+        p = self.resolve(None)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout), None)
+        p = self.resolve(json.dumps(dict(work_branch='develop', default_branch='main')))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout), None)
+        # Linked docket returns code_repo, default_branch, work_branch.
+        p = self.resolve(self.env['BRANCHES'])
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout),
+                         dict(code_repo=str(self.code_repo), default_branch='main', work_branch='develop'))
+        # Missing work_branch or relative code_repo is refused.
+        for bad in (
+            json.dumps(dict(default_branch='main', code_repo=str(self.code_repo))),
+            json.dumps(dict(work_branch='', default_branch='main', code_repo=str(self.code_repo))),
+            json.dumps(dict(work_branch='develop', default_branch='main', code_repo='relative/path')),
+        ):
+            p = self.resolve(bad)
+            self.assertNotEqual(p.returncode, 0, bad)
+
+    def test_linked_refuses_regate_approved_queue(self):
+        for args in (
+            ('regate', 'x-1', '--gate', 'true'),
+            ('approved', 'x-1'),
+            ('approved', '--pull', self.url),
+            ('queue',),
+            ('queue', '--gate'),
+        ):
+            out = self.cli(*args, code=2)
+            self.assertIn('sk-18v', out)
+        self.assertNotIn('gh ', self.calls.read_text())
+
+    def advance_remote_work(self, filename='upstream.txt', content='from develop\n'):
+        # Advance origin/develop via a separate clone so code_repo does not have it yet.
+        other = self.root / 'other-clone'
+        if not other.exists():
+            self.git(self.root, 'clone', '-qb', 'develop', self.code_remote, other)
+            self.git(other, 'config', 'user.name', 'other')
+            self.git(other, 'config', 'user.email', 'other@example.org')
+        (other / filename).write_text(content)
+        self.git(other, 'add', filename)
+        self.git(other, 'commit', '-qm', f'advance {filename}')
+        self.git(other, 'push', '-q', 'origin', 'develop')
+        return self.git(self.code_remote, 'rev-parse', 'refs/heads/develop')
+
+    def test_linked_publish_happy_path(self):
+        origin_dev = self.advance_remote_work()
+        origin_main = self.git(self.code_remote, 'rev-parse', 'refs/heads/main')
+        code_head_before = self.git(self.code_repo, 'rev-parse', 'HEAD')
+        code_dev_ref_before = self.git(self.code_repo, 'rev-parse', 'refs/remotes/origin/develop')
+        feature_tip = self.git(self.code_tree, 'rev-parse', 'HEAD')
+        (self.root / 'pushes').unlink(missing_ok=True)
+        gate = ('test -f upstream.txt && test -f feature.txt '
+                '&& test ! -e tickets/x-1.md && test ! -e builds/x-1/pr.md '
+                '&& pwd > "$HOME/gate-cwd"')
+        out = self.cli(*PUBLISH, '--gate', gate)
+        self.assertIn(self.url, out)
+        # Feature branch gained no merge commit; pushed tip equals feature_tip.
+        self.assertEqual(self.git(self.code_tree, 'rev-parse', 'HEAD'), feature_tip)
+        self.assertEqual(self.git(self.code_remote, 'rev-parse', 'refs/heads/feat/demo'), feature_tip)
+        # Only the feature branch was pushed, never with force, and work/default branches are untouched.
+        pushes = (self.root / 'pushes').read_text().splitlines()
+        self.assertEqual(len(pushes), 1, pushes)
+        self.assertIn('feat/demo', pushes[0])
+        self.assertNotIn('--force', pushes[0])
+        self.assertNotIn(' -f', pushes[0])
+        self.assertNotIn('+', pushes[0])
+        self.assertEqual(self.git(self.code_remote, 'rev-parse', 'refs/heads/develop'), origin_dev)
+        self.assertEqual(self.git(self.code_remote, 'rev-parse', 'refs/heads/main'), origin_main)
+        # No ticket or build files reached the code repo.
+        files = self.git(self.code_remote, 'ls-tree', '-r', '--name-only', 'refs/heads/feat/demo').splitlines()
+        self.assertEqual(sorted(files), ['app.txt', 'dev.txt', 'feature.txt'])
+        # code_repo stayed read-only (HEAD and origin/develop tracking ref unchanged).
+        self.assertEqual(self.git(self.code_repo, 'rev-parse', 'HEAD'), code_head_before)
+        self.assertEqual(self.git(self.code_repo, 'rev-parse', 'refs/remotes/origin/develop'), code_dev_ref_before)
+        # Throwaway worktree was outside both repos and removed afterwards.
+        gate_cwd = Path((self.root / 'gate-cwd').read_text().strip()).resolve()
+        self.assertNotIn(self.repo, gate_cwd.parents)
+        self.assertNotIn(self.code_repo, gate_cwd.parents)
+        self.assertFalse(gate_cwd.exists())
+        self.assertEqual(len(self.git(self.code_repo, 'worktree', 'list', '--porcelain').split('\n\n')), 2)
+        # PR opened in code repo against develop with pr.md body; records stay in ticket folder.
+        self.assertIn('gh pr create --base develop --head feat/demo --repo test/code', self.calls.read_text())
+        self.assertEqual((self.root / 'body').read_text(), self.body.read_text())
+        receipt = json.loads((self.docs / 'gates.json').read_text())
+        self.assertEqual(receipt['base'], origin_dev)
+        self.assertEqual(receipt['tip'], feature_tip)
+        self.assertEqual(receipt['gates'][0]['exit'], 0)
+        self.assertEqual(json.loads((self.root / 'holds').read_text())['x-1']['waits_on'], self.url)
+
+    def test_linked_publish_conflict_stops_before_push_and_names_files(self):
+        self.advance_remote_work('app.txt', 'from develop\n')
+        self.advance_remote_work('dev.txt', 'develop changed\n')
+        (self.code_tree / 'app.txt').write_text('from feature\n')
+        (self.code_tree / 'dev.txt').write_text('feature changed\n')
+        self.git(self.code_tree, 'add', 'app.txt', 'dev.txt')
+        self.git(self.code_tree, 'commit', '-qm', 'conflicting edits')
+        feature_tip = self.git(self.code_tree, 'rev-parse', 'HEAD')
+        (self.root / 'pushes').unlink(missing_ok=True)
+        out = self.cli(*PUBLISH, '--gate', 'true', code=1)
+        self.assertIn('app.txt', out)
+        self.assertIn('dev.txt', out)
+        self.assertFalse((self.root / 'pushes').exists())
+        self.assertFalse(self.git(self.code_remote, 'branch', '--list', 'feat/demo'))
+        self.assertNotIn('gh pr create', self.calls.read_text())
+        self.assertFalse((self.docs / 'gates.json').exists())
+        self.assertTrue((self.docs / 'gate-fail-1.log').is_file())
+        self.assertEqual(self.git(self.code_tree, 'rev-parse', 'HEAD'), feature_tip)
+        self.assertEqual(len(self.git(self.code_repo, 'worktree', 'list', '--porcelain').split('\n\n')), 2)
+
+    def test_linked_publish_refuses_evidence_manifest(self):
+        evidence = self.docs / 'evidence'
+        evidence.mkdir()
+        (evidence / 'manifest.json').write_text('[]')
+        (self.root / 'pushes').unlink(missing_ok=True)
+        out = self.cli(*PUBLISH, '--gate', 'true', code=2)
+        self.assertIn('sk-w5j', out)
+        self.assertFalse((self.root / 'pushes').exists())
+        self.assertNotIn('gh pr', self.calls.read_text())
+
+    def test_linked_publish_gate_failure_cleans_up_trial_worktree(self):
+        (self.docs / 'gates.json').write_text('{"stale":true}\n')
+        (self.root / 'pushes').unlink(missing_ok=True)
+        out = self.cli(*PUBLISH, '--gate', 'pwd > "$HOME/gate-cwd"; exit 7', code=1)
+        self.assertIn('gate-fail-1.log', out)
+        self.assertFalse((self.docs / 'gates.json').exists())
+        self.assertTrue((self.docs / 'gate-fail-1.log').is_file())
+        self.assertFalse((self.root / 'pushes').exists())
+        self.assertNotIn('gh pr create', self.calls.read_text())
+        gate_cwd = Path((self.root / 'gate-cwd').read_text().strip()).resolve()
+        self.assertFalse(gate_cwd.exists())
+        self.assertEqual(len(self.git(self.code_repo, 'worktree', 'list', '--porcelain').split('\n\n')), 2)
+
+    def test_linked_publish_refuses_work_or_default_branch(self):
+        (self.root / 'pushes').unlink(missing_ok=True)
+        for bad_branch in ('develop', 'main'):
+            (self.docs / 'loop.md').write_text(f'''# Loop: x-1
+- Ticket: x-1
+- Build name: build
+- Branch: {bad_branch}
+- Worktree: {self.code_tree}
+- Terminal: t1 (launched today)
+- Report: {self.report}
+''')
+            out = self.cli(*PUBLISH, '--gate', 'true', code=2)
+            self.assertIn('default branch or work branch', out)
+        self.assertFalse((self.root / 'pushes').exists())
+        self.assertNotIn('gh pr', self.calls.read_text())
+
+    def test_linked_publish_updates_existing_pr(self):
+        self.cli(*PUBLISH, '--gate', 'true')
+        feature_tip = self.git(self.code_tree, 'rev-parse', 'HEAD')
+        pr = dict(url=self.url, state='OPEN', baseRefName='develop',
+                  headRefName='feat/demo', headRefOid=feature_tip, isCrossRepository=False)
+        self.env['PRS'] = json.dumps([pr])
+        self.calls.write_text('')
+        updated = f'## Summary\nUpdated body\n## Evidence\nTests\n## Merge Danger\nLow\n{FOOTER}\n'
+        self.body.write_text(updated)
+        self.cli(*PUBLISH, '--gate', 'true')
+        calls = self.calls.read_text()
+        self.assertNotIn('gh pr create', calls)
+        self.assertIn(f'gh pr edit {self.url}', calls)
+        self.assertEqual((self.root / 'body').read_text(), updated)
+
+    def test_linked_publish_never_force_pushes_diverged_branch(self):
+        # Create a divergent commit on origin/feat/demo.
+        other = self.root / 'diverge-clone'
+        self.git(self.root, 'clone', '-qb', 'develop', self.code_remote, other)
+        self.git(other, 'config', 'user.name', 'other')
+        self.git(other, 'config', 'user.email', 'other@example.org')
+        self.git(other, 'switch', '-qc', 'feat/demo')
+        (other / 'other.txt').write_text('remote only\n')
+        self.git(other, 'add', 'other.txt')
+        self.git(other, 'commit', '-qm', 'remote diverge')
+        self.git(other, 'push', '-q', 'origin', 'feat/demo')
+        remote_tip = self.git(self.code_remote, 'rev-parse', 'refs/heads/feat/demo')
+        self.cli(*PUBLISH, '--gate', 'true', code=1)
+        self.assertEqual(self.git(self.code_remote, 'rev-parse', 'refs/heads/feat/demo'), remote_tip)
+        self.assertNotIn('gh pr create', self.calls.read_text())
+
+    def test_linked_publish_rejects_moved_work_branch_before_push(self):
+        # Advance origin/develop while the gate runs.
+        other = self.root / 'mover-clone'
+        self.git(self.root, 'clone', '-qb', 'develop', self.code_remote, other)
+        self.git(other, 'config', 'user.name', 'other')
+        self.git(other, 'config', 'user.email', 'other@example.org')
+        (self.root / 'pushes').unlink(missing_ok=True)
+        gate = (f'echo moved > "{other}/moved.txt" '
+                f'&& /usr/bin/git -C "{other}" add moved.txt '
+                f'&& /usr/bin/git -C "{other}" commit -qm moved '
+                f'&& /usr/bin/git -C "{other}" push -q origin develop')
+        out = self.cli(*PUBLISH, '--gate', gate, code=1)
+        self.assertIn('base moved', out)
+        self.assertFalse((self.root / 'pushes').exists())
+        self.assertFalse(self.git(self.code_remote, 'branch', '--list', 'feat/demo'))
+        self.assertNotIn('gh pr create', self.calls.read_text())
