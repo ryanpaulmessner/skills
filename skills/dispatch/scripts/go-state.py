@@ -293,10 +293,10 @@ def publishing(ticket):
     return False
 
 
-def board_limit_holds(report, holds=None):
+def board_limit_holds(report, holds=None, skip=frozenset()):
     candidates = {}
     for row in report.get('tickets', ()):
-        if not isinstance(row, dict):
+        if not isinstance(row, dict) or row.get('id') in skip:
             continue
         state = row.get('accounted') or {}
         if state.get('kind') == 'held':
@@ -304,6 +304,8 @@ def board_limit_holds(report, holds=None):
             if model:
                 candidates[row['id']] = (model, state['reason'])
     for row in report['stale_holds']:
+        if row.get('id') in skip:
+            continue
         model = model_fallback.limit_hold_model(row.get('reason'))
         if model and row['id'] not in candidates:
             candidates[row['id']] = (model, row['reason'])
@@ -388,7 +390,7 @@ def main():
                 owned = owned_ids(own, peers, ticket_rows('ls'), list(ready))
                 ready = {key: flag for key, flag in ready.items() if key in owned}
             outside, needs_design, attention, skipped, _, _, finished = (report[key] for key in keys)
-            reports, stale, limit_holds, ready_to_resume = board_limit_holds(report, holds)
+            reports, stale, limit_holds, ready_to_resume = board_limit_holds(report, holds, skip=ready.keys())
             stale = [row for row in stale if row['id'] not in ready] + ready_entries(holds, ready)
             return emit(pending, report['board'] == 'work' or bool(ready) or bool(ready_to_resume),
                         outside, needs_design, attention, skipped, reports, stale, finished,
