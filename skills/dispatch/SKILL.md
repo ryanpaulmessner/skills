@@ -58,7 +58,7 @@ This is the coordinator's state machine. `closed` includes cleanup, not just a p
 - An open pull request, question or step is already the ask. Never add a second ask or an owner hold beside it.
 - Never set Go, change build limits or answer for Ryan.
 
-Raise **needs coordinator** to Ryan in the same turn per **Owner asks**; the app's badge alone is insufficient. Before listing a pull request, question, step or Go as waiting on Ryan, re-read it in that turn with its read command (`docket pull show <url> --json`, `docket question show <id> --json`, `docket step show <id> --json`, `docket show <ticket> --json`); if it is approved, answered or done, act on it instead. Forward his answer with `hc send <address> "<answer>"`. Use that same channel for review findings and new instructions. Do not force a send through a permission dialog: read it and obtain the decision first.
+Raise **needs coordinator** to Ryan in the same turn per **Owner asks**; the app's badge alone is insufficient. Before listing a pull request, question, step or Go as waiting on Ryan, re-read it this turn with its read command (`docket pull show`, `question show`, `step show`, `show`); if it is approved, answered or done, act on it. Forward his answer with `hc send <address> "<answer>"`. Use that same channel for review findings and new instructions. Do not force a send through a permission dialog: read it and obtain the decision first.
 
 ## Go queue and wake-ups
 
