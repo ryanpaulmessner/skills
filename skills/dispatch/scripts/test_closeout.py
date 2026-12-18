@@ -3344,6 +3344,71 @@ esac
         self.assertFalse((self.root / 'pushes').exists())
         self.assertNotIn('gh pr', self.calls.read_text())
 
+    def write_body(self, picture):
+        self.body.write_text(f'## Summary\nDemo\n## Evidence\n![after]({picture})\n## Merge Danger\nLow\n{FOOTER}\n')
+
+    def test_linked_publish_keeps_local_pictures_out_of_pr_assets(self):
+        (self.docs / 'after.png').write_bytes(b'\x89PNG\r\n\x1a\nafter')
+        self.write_body('builds/x-1/after.png')
+        (self.root / 'pushes').unlink(missing_ok=True)
+        self.cli(*PUBLISH, '--gate', 'true')
+        # Only the feature branch is pushed; no pr-assets branch, file or upload exists anywhere.
+        pushes = (self.root / 'pushes').read_text().splitlines()
+        self.assertEqual(len(pushes), 1, pushes)
+        self.assertIn('feat/demo', pushes[0])
+        self.assertFalse(self.git(self.code_remote, 'branch', '--list', 'pr-assets'))
+        self.assertNotIn('pr-assets', self.git(self.code_remote, 'for-each-ref', '--format=%(refname)'))
+        self.assertNotIn('after.png', self.git(self.code_remote, 'ls-tree', '-r', '--name-only', 'refs/heads/feat/demo'))
+        # The picture stays in the ticket checkout, uncommitted, and the posted body names it by path.
+        self.assertNotIn('builds/x-1/after.png', self.git(self.repo, 'ls-files'))
+        self.assertEqual((self.root / 'body').read_text(), self.body.read_text())
+        self.assertIn('gh pr create', self.calls.read_text())
+
+    def test_linked_publish_missing_local_picture_stops_and_names_path(self):
+        self.write_body('builds/x-1/missing.png')
+        (self.root / 'pushes').unlink(missing_ok=True)
+        out = self.cli(*PUBLISH, '--gate', 'true', code=2)
+        self.assertIn('builds/x-1/missing.png', out)
+        self.assertFalse((self.root / 'pushes').exists())
+        self.assertNotIn('gh pr', self.calls.read_text())
+
+    def test_linked_publish_refuses_url_and_escaping_pictures(self):
+        (self.docs / 'after.png').write_bytes(b'\x89PNG\r\n\x1a\nafter')
+        (self.root / 'outside.png').write_bytes(b'\x89PNG\r\n\x1a\nout')
+        url = f'https://github.com/test/code/blob/{"a" * 40}/x-1/badge/after.png?raw=true'
+        for bad in (url, '../outside.png', 'builds/../../outside.png', '/etc/hosts.png',
+                    'builds/x-1/after.jpg', 'builds\\x-1\\after.png', 'builds/x-1/my after.png',
+                    'file:///tmp/after.png'):
+            self.write_body(bad)
+            (self.root / 'pushes').unlink(missing_ok=True)
+            self.cli(*PUBLISH, '--gate', 'true', code=2)
+            self.assertFalse((self.root / 'pushes').exists(), bad)
+            self.assertNotIn('gh pr', self.calls.read_text())
+        self.body.write_text(f'## Summary\nDemo\n## Evidence\n<img src="builds/x-1/after.png">\n## Merge Danger\nLow\n{FOOTER}\n')
+        self.cli(*PUBLISH, '--gate', 'true', code=2)
+
+    def test_linked_verify_images_checks_local_paths_only(self):
+        (self.docs / 'look').mkdir()
+        (self.docs / 'look/after.png').write_bytes(b'\x89PNG\r\n\x1a\nlook')
+        report = self.docs / 'design-report.md'
+        (self.root / 'pushes').unlink(missing_ok=True)
+        code = ('import sys, types; sys.path.insert(0, sys.argv[1]); import closeout; '
+                'a = types.SimpleNamespace(report="builds/x-1/design-report.md", tickets=["x-1"]); '
+                'closeout.verify_images(a); print("ok")')
+        def verify(text):
+            report.write_text(text)
+            return subprocess.run([sys.executable, '-S', '-c', code, str(SCRIPT.parent)], cwd=self.repo,
+                                  env=self.env, text=True, capture_output=True)
+        p = verify('Image: builds/x-1/look/after.png\n')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('ok', p.stdout)
+        self.assertFalse((self.root / 'pushes').exists())
+        p = verify('Image: builds/x-1/look/missing.png\n')
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn('builds/x-1/look/missing.png', p.stderr)
+        p = verify('Image: https://github.com/test/code/blob/' + 'b' * 40 + '/x-1/look/after.png?raw=true\n')
+        self.assertNotEqual(p.returncode, 0)
+
     def test_linked_publish_gate_failure_cleans_up_trial_worktree(self):
         (self.docs / 'gates.json').write_text('{"stale":true}\n')
         (self.root / 'pushes').unlink(missing_ok=True)

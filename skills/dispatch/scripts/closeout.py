@@ -339,13 +339,42 @@ def capture_sections(lines):
     return sections['Summary'], sections['Evidence'], rows
 
 
+LOCAL_IMAGE = re.compile(r'!\[[^\[\]]*\]\(([^()]*)\)')
+
+
+def valid_local_picture(src):
+    """Repo-relative PNG path beneath the ticket checkout (same rules as docket-core evidence.rs)."""
+    return (0 < len(src) <= 4096 and not src.startswith('/') and '\\' not in src and '://' not in src
+            and not any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in src)
+            and src.lower().endswith('.png') and all(part not in ('', '.', '..') for part in src.split('/')))
+
+
+def local_picture(src):
+    require(valid_local_picture(src), f'refused local picture path: {src}')
+    path = Path.cwd()/src
+    require(path.resolve() == path and path.is_file() and not path.is_symlink(),
+            f'missing or unsafe local picture: {src}')
+    return path
+
+
+def check_local_pictures(body):
+    require(not re.search(r'https?://\S*\.png\b|<img\b', body, re.I),
+            'linked repos keep pictures local: use a repo-relative .png path, not a URL or <img>')
+    for src in LOCAL_IMAGE.findall(body):
+        local_picture(src)
+
+
 def prepare_pictures(a):
     folder = Path.cwd()/a.pr.parent/'evidence'
     manifest = folder/'manifest.json'
     a.manifest_changes = set()
+    if a.linked:
+        # One evidence source per repo: a linked repo keeps pictures in the ticket checkout and uploads none.
+        require(not os.path.lexists(manifest), 'evidence manifest is not supported for linked repos yet (sk-w5j)')
+        check_local_pictures(a.reviewed_body)
+        return None
     if not os.path.lexists(manifest):
         return None
-    require(not a.linked, 'evidence manifest is not supported for linked repos yet (sk-w5j)')
     require('pr-assets' not in (a.default, a.base, a.branch), 'pr-assets must be a separate evidence branch')
     require(manifest.resolve() == manifest and manifest.is_file(), 'unsafe evidence manifest')
     rows = json.loads(manifest.read_text(), object_pairs_hook=unique_keys)
@@ -465,7 +494,10 @@ def check_captures(a, approvals):
             image = re.fullmatch(r'!\[[^\[\]]*\]\(([^()\s]+)\)', cell)
             require(image, f'{key}: embed exactly one image in each Before and After cell')
             src = image[1]
-            require(re.fullmatch(pattern, src) and src not in proposals, f'{key}: use new pr-assets captures')
+            if a.linked:
+                require(valid_local_picture(src) and src not in proposals, f'{key}: use new local pictures')
+            else:
+                require(re.fullmatch(pattern, src) and src not in proposals, f'{key}: use new pr-assets captures')
             pair.append(src)
         require(pair[0] != pair[1], f'{key}: identical Before and After URLs')
         covered.add(key)
@@ -914,7 +946,7 @@ def push(a):
     # A push updates an existing PR even if we never edit its body.
     verify_target(a)
     a.existing = open_pull(a)
-    if a.command == 'publish' and a.pictures:
+    if a.command == 'publish' and a.pictures:  # Only unlinked repos have pictures to upload.
         pin, files = a.pictures
         submit(a, 'git', 'push', 'origin', f'{pin}:refs/heads/pr-assets')
         tip = assets_tip()
@@ -1269,21 +1301,31 @@ def verify_picture(pin, tip, image):
 
 def verify_images(a):
     report = safe_path(Path.cwd(), a.report).read_text()
-    repo = origin_repo()
-    pattern = (rf'Image: https://github.com/{re.escape(repo)}/blob/([0-9a-f]{{40}})/'
-               r'([\w.-]+)/([\w-][\w.-]*/[\w-][\w.-]*\.png)\?raw=true')
-    tip = assets_tip()
+    local = resolve_publish_target() is not None  # Same evidence source as publish.
+    if not local:
+        repo = origin_repo()
+        pattern = (rf'Image: https://github.com/{re.escape(repo)}/blob/([0-9a-f]{{40}})/'
+                   r'([\w.-]+)/([\w-][\w.-]*/[\w-][\w.-]*\.png)\?raw=true')
+        tip = assets_tip()
     covered = set()
     for line in report.splitlines():
         if not line.strip().startswith('Image:'):
             require(not re.search(r'https?://\S+\.png\b', line, re.I), 'put every design image on an Image: URL line')
+            continue
+        if local:
+            match = re.fullmatch(r'Image: (builds/([\w.-]+)/\S+)', line)
+            require(match and match[2] in a.tickets and valid_local_picture(match[1]),
+                    f'invalid design image: {line}')
+            local_picture(match[1])
+            covered.add(match[2])
             continue
         match = re.fullmatch(pattern, line)
         require(match and match[2] in a.tickets, f'invalid design image: {line}')
         pin, ticket_id, path = match.groups()
         verify_picture(pin, tip, f'{ticket_id}/{path}')
         covered.add(ticket_id)
-    require(covered == set(a.tickets), 'report needs Image: URL lines for every ticket on pr-assets')
+    require(covered == set(a.tickets),
+            'report needs Image: lines for every ticket (pr-assets URLs, or builds/TICKET/ paths when linked)')
 
 
 def check_round_history(a):
