@@ -150,3 +150,53 @@ exit 7
         error = self.cli('up', cwd=self.root / 'other', status=1)
         for folder in ('web', 'api'):
             self.assertIn(str(self.main / folder), error)
+
+    def test_env_file_export_false_and_extra_ports_and_v1_state(self):
+        # env_file with substitution: allowed when env_file_export = false; psql gets PG*, app gets extra_ports only.
+        secrets = self.root / 'secrets'
+        secrets.write_text('PGHOST=127.0.0.1\nPGPASSWORD=secret-pw\nAPP_SECRET="${OTHER_VAR}"\nPLAIN_SECRET=hidden\n')
+        secrets.chmod(0o600)
+        seen_pg = self.root / 'seen-pg'
+        (self.root / 'psql').write_text(f'#!/bin/sh\necho "$PGHOST:$PGPASSWORD" > "{seen_pg}"\nexit 0\n')
+        (self.root / 'psql').chmod(0o700)
+        seen_env = self.root / 'seen-env.json'
+        (self.tree / 'web' / 'server.py').write_text(f'''import json, os, socket, time
+with open({str(seen_env)!r}, 'w') as fh:
+    json.dump({{k: os.environ.get(k) for k in ('PORT', 'EXTRA_ONE', 'EXTRA_TWO', 'APP_SECRET', 'PLAIN_SECRET', 'DATABASE_URL')}}, fh)
+s = socket.socket()
+s.bind(('127.0.0.1', int(os.environ['PORT'])))
+s.listen()
+time.sleep(60)
+''')
+        (self.root / 'apps.toml').write_text(f'''[[apps]]
+name = "web"
+path = "{self.main / 'web'}"
+ports = [41000, 41099]
+env_file = "{secrets}"
+env_file_export = false
+extra_ports = ["EXTRA_ONE", "EXTRA_TWO"]
+timeout = 30
+env = {{ PATH = {json.dumps(self.env['PATH'])} }}
+data = "fresh"
+migrate = ["test", "-f", "server.py"]
+seed = ["true"]
+start = ["{sys.executable}", "server.py"]
+''')
+        self.cli('up')
+        row, = json.loads(self.cli('ls', '--json'))['previews']
+        self.assertEqual(seen_pg.read_text().strip(), '127.0.0.1:secret-pw')
+        env_data = json.loads(seen_env.read_text())
+        self.assertEqual(env_data['PORT'], str(row['port']))
+        self.assertEqual(env_data['EXTRA_ONE'], str(row['port'] + 1))
+        self.assertEqual(env_data['EXTRA_TWO'], str(row['port'] + 2))
+        self.assertIsNone(env_data['APP_SECRET'])
+        self.assertIsNone(env_data['PLAIN_SECRET'])
+        self.assertIn('secret-pw', env_data['DATABASE_URL'])
+        # State file is version 1 and logs live under logs/.
+        state_file = self.root / 'state' / 'previews.json'
+        written = json.loads(state_file.read_text())
+        self.assertEqual(written['version'], 1)
+        self.assertIn(row['unit'], written['previews'])
+        self.assertTrue((self.root / 'state' / 'logs' / (row['unit'].removesuffix('.service') + '.log')).exists())
+        self.cli('down', row['unit'], '--drop-db')
+        self.assertEqual(json.loads(self.cli('ls', '--json'))['previews'], [])
