@@ -6,12 +6,13 @@ Run in a docket repo's main checkout. stdout is JSON:
                     but neither in `docket ready --go` nor running; excludes open
                     tickets accounted blocked_by, includes stalled root and why when available
   unreported        stopped builds with a current report but no open PR
-  stale_holds       duplicate asks, owner holds beside a pull in review, closed targets, or rescope holds over an hour old
+  stale_holds       duplicate asks, owner holds beside a pull in review, closed targets, or rescope holds over an hour old;
+                    holds already settled in docket carry pull_request_approved, question_answered or step_done and count as work
   finished_epics    unclosed epics with at least one child and all descendants closed
   needs_design      Go tickets needing a proposal or revision (id, why), if any
   needs_attention   stopped builds not covered by a wait or review
   skipped           stopped builds needing manual PR checks, if any
-  board             work for finished_epics, needs_design, needs_attention, skipped or unclaimed/unapproved ready tickets, else empty
+  board             work for finished_epics, needs_design, needs_attention, skipped, settled holds or unclaimed/unapproved ready tickets, else empty
 Exit 1: read failed (unknown). Hidden marks (3) take precedence over empty (4).
 Exit 0: work with no hidden marks.
 """
@@ -36,6 +37,9 @@ from launch import coordinator_scope, owned_ids, scope_flags
 
 # Legacy docket: stalled returned only tickets and skipped notes.
 STOPPED = {'turn_ended', 'build_blocked', 'build_error'}
+# A hold whose ask docket already settled: the coordinator must act on it, not report it as waiting.
+READY = ('pull_request_approved', 'question_answered', 'step_done')
+PULL_URL = re.compile(r'https://github\.com/[^/\s]+/[^/\s]+/pull/[0-9]+')
 # in_review: an open pull request with no build terminal; the pull request is the ask.
 PICKUPS = {'unclaimed', 'building', 'held', 'waiting_on_you', 'waiting_for_slot', 'needs_design', 'in_review',
            'waiting_for_undo', *STOPPED}
@@ -65,14 +69,68 @@ def hold_time(stamp):
     return datetime.fromisoformat(stamp)
 
 
-def hold_state(tickets, asks, in_review=frozenset()):
+def read_holds():
     holds = read(['docket', 'hold', '--list', '--json'])
     if not isinstance(holds, dict):
         raise ValueError('invalid docket hold list')
+    return holds
+
+
+def ask_state():
+    # Steps are read with history so a done step is seen as settled, not missing.
+    asks, settled, open_tickets = {}, {}, set()
+    for rows, field, done, flag in ((ticket_rows('question', 'ls'), 'status', 'answered', 'question_answered'),
+                                    (ticket_rows('step', 'list', '--all'), 'state', 'done', 'step_done')):
+        for row in rows:
+            is_open = row[field] == 'open'
+            if 'id' in row:
+                asks[row['id']] = is_open
+                if row[field] == done:
+                    settled[row['id']] = flag
+            if is_open and 'ticket' in row:
+                open_tickets.add(row['ticket'])
+    return asks, settled, open_tickets
+
+
+def pull_approved(url):
+    # Only an owner approval for this exact open pull request at its current head counts.
+    record = read(['docket', 'pull', 'show', url, '--json'])
+    if not isinstance(record, dict) or record.get('version') != 1 or record.get('pull') != url \
+            or record.get('approved') is not True or record.get('reason') != 'owner_approved':
+        return False
+    view = read(['gh', 'pr', 'view', url, '--json', 'headRefOid,state'])
+    if not isinstance(view, dict):
+        raise ValueError(f'invalid pull request view for {url}')
+    return view.get('state') == 'OPEN' and view.get('headRefOid') == record.get('head')
+
+
+def hold_ready(holds, settled):
+    ready = {}
+    for key, hold in holds.items():
+        target = hold['waits_on']
+        if PULL_URL.fullmatch(target):
+            if pull_approved(target):
+                ready[key] = 'pull_request_approved'
+        elif target in settled:
+            ready[key] = settled[target]
+    return ready
+
+
+def ready_entries(holds, ready):
+    now = datetime.now(timezone.utc)
+    return [{'id': key, 'reason': holds[key]['reason'],
+             'age_minutes': (now - hold_time(holds[key]['at'])) // timedelta(minutes=1),
+             ready[key]: True} for key in holds if key in ready]
+
+
+def hold_state(tickets, holds, asks, in_review=frozenset(), ready=None):
+    ready = ready or {}
     now = datetime.now(timezone.utc)
     waiting = set()
     dependencies = {}
     for key, hold in holds.items():
+        if key in ready:
+            continue
         target = hold['waits_on']
         if target == 'owner':
             waiting.add(key)
@@ -109,11 +167,12 @@ def hold_state(tickets, asks, in_review=frozenset()):
         # The pull request on the owner's Pull requests tab is already the ask.
         beside_pull = hold['waits_on'] == 'owner' and key in in_review
         grace = hold['waits_on'] == 'rescope' and age <= timedelta(hours=1)
-        if duplicate or beside_pull or (key not in waiting and not grace):
+        if duplicate or beside_pull or key in ready or (key not in waiting and not grace):
             stale.append({'id': key, 'reason': hold['reason'],
                           'age_minutes': age // timedelta(minutes=1),
                           **({'other_open_ask': duplicate} if duplicate else {}),
-                          **({'pull_request_is_the_ask': True} if beside_pull else {})})
+                          **({'pull_request_is_the_ask': True} if beside_pull else {}),
+                          **({ready[key]: True} if key in ready else {})})
     return waiting, stale
 
 
@@ -240,7 +299,16 @@ def main():
                     not isinstance(report[k], list) or any(not isinstance(row, dict) or not row.get('id')
                                                           for row in report[k]) for k in keys):
                 raise ValueError('invalid docket stalled board')
-            return emit(pending, report['board'] == 'work', *(report[key] for key in keys))
+            holds = read_holds()
+            asks, settled, _ = ask_state()
+            ready = hold_ready(holds, settled)
+            if flags and ready:
+                owned = owned_ids(own, peers, ticket_rows('ls'), list(ready))
+                ready = {key: flag for key, flag in ready.items() if key in owned}
+            outside, needs_design, attention, skipped, reports, stale, finished = (report[key] for key in keys)
+            stale = [row for row in stale if row['id'] not in ready] + ready_entries(holds, ready)
+            return emit(pending, report['board'] == 'work' or bool(ready), outside, needs_design, attention,
+                        skipped, reports, stale, finished)
 
         # Legacy docket: reconstruct the board from the original stalled rows.
         all_tickets = tickets = ticket_rows("ls")
@@ -290,22 +358,17 @@ def main():
             outside = [row for row in outside if row["id"] not in running]
         # A second failed PR read must not hide builds flagged for manual checks.
         excluded = {row['id'] for row in skipped}
-        asks = {}
-        for rows, field in ((ticket_rows('question', 'ls'), 'status'),
-                            (ticket_rows('step', 'list'), 'state')):
-            for row in rows:
-                is_open = row[field] == 'open'
-                if 'id' in row:
-                    asks[row['id']] = is_open
-                if is_open and 'ticket' in row:
-                    excluded.add(row['ticket'])
+        asks, settled, open_tickets = ask_state()
+        excluded |= open_tickets
         in_review = {key for key, state in accounted.items() if state['kind'] == 'in_review'}
-        waiting, stale = hold_state(all_tickets, asks, in_review)
+        holds = read_holds()
+        ready = hold_ready(holds, settled)
+        waiting, stale = hold_state(all_tickets, holds, asks, in_review, ready)
         if flags:
             stale = [row for row in stale if row['id'] in owned]
         reports = unreported(tickets, excluded | waiting)
         finished = finished_epics(tickets)
-        work = work or bool(finished)
+        work = work or bool(finished) or any(flag in row for row in stale for flag in READY)
         return emit(pending, work, outside, needs_design, attention, skipped, reports, stale, finished)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print(f"go-state: {error}", file=sys.stderr)
