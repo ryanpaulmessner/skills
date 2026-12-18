@@ -588,6 +588,15 @@ def model_switch_commands(address, model):
     ]
 
 
+def bifrost_pin_commands(address):
+    # One enter: live Pi runs /bifrost pin on it. A second enter would hit an empty input.
+    typed = ['space' if ch == ' ' else ch for ch in '/bifrost pin']
+    return [
+        ['hc', 'keys', address, *typed],
+        ['hc', 'keys', address, 'enter'],
+    ]
+
+
 # Settled states (confirmed, unconfirmed) have no outgoing transitions:
 # a failed check never sends a second run or a second prompt.
 STARTUP = {
@@ -596,6 +605,7 @@ STARTUP = {
     ('booting', 'trust-prompt'): ('trust-answered', 'refuse-trust'),
     ('booting', 'pinned'): ('pending', 'send-prompt'),
     ('booting', 'needs-pin'): ('switching', 'switch-model'),
+    ('booting', 'pin-current'): ('pinning', 'pin-command'),
     ('booting', 'waiting'): ('booting', 'wait'),
 
     ('trust-answered', 'deadline'): ('unconfirmed', 'diagnose'),
@@ -603,6 +613,7 @@ STARTUP = {
     ('trust-answered', 'trust-prompt'): ('trust-answered', 'wait'),
     ('trust-answered', 'pinned'): ('pending', 'send-prompt'),
     ('trust-answered', 'needs-pin'): ('switching', 'switch-model'),
+    ('trust-answered', 'pin-current'): ('pinning', 'pin-command'),
     ('trust-answered', 'waiting'): ('trust-answered', 'wait'),
 
     ('switching', 'deadline'): ('unconfirmed', 'diagnose'),
@@ -610,7 +621,17 @@ STARTUP = {
     ('switching', 'trust-prompt'): ('switching', 'wait'),
     ('switching', 'pinned'): ('pending', 'send-prompt'),
     ('switching', 'needs-pin'): ('switching', 'wait'),
+    ('switching', 'pin-current'): ('pinning', 'pin-command'),
     ('switching', 'waiting'): ('switching', 'wait'),
+
+    # Entered once per start; the typed pin command is never repeated.
+    ('pinning', 'deadline'): ('unconfirmed', 'diagnose'),
+    ('pinning', 'not-live'): ('unconfirmed', 'diagnose'),
+    ('pinning', 'pinned'): ('pending', 'send-prompt'),
+    ('pinning', 'pin-current'): ('pinning', 'wait'),
+    ('pinning', 'needs-pin'): ('pinning', 'wait'),
+    ('pinning', 'trust-prompt'): ('pinning', 'wait'),
+    ('pinning', 'waiting'): ('pinning', 'wait'),
 
     ('pending', 'deadline'): ('unconfirmed', 'diagnose'),
     ('pending', 'not-live'): ('unconfirmed', 'diagnose'),
@@ -623,7 +644,7 @@ def startup_step(phase, event):
     return STARTUP.get((phase, event), ('invalid', 'refuse'))
 
 
-SCREEN_PHASES = frozenset({'booting', 'trust-answered', 'switching'})
+SCREEN_PHASES = frozenset({'booting', 'trust-answered', 'switching', 'pinning'})
 
 
 def classify_startup(phase, state, status, turn, baseline, expired, screen=None, expected_model=None):
@@ -640,12 +661,27 @@ def classify_startup(phase, state, status, turn, baseline, expired, screen=None,
             return 'waiting', f'{base} screen=no-status'
         pin = parsed.pin or 'none'
         info = f'{base} model={parsed.provider}/{parsed.model} pin={pin}'
-        if status_matches(parsed, expected_model) and parsed.pin == 'pinned':
-            return 'pinned', info
+        if status_matches(parsed, expected_model):
+            if parsed.pin == 'pinned':
+                return 'pinned', info
+            if parsed.pin is None:
+                # No Bifrost line: /bifrost may not exist, and typing it would send it as a prompt.
+                return 'waiting', f'{info} screen=no-bifrost'
+            return 'pin-current', info
         return 'needs-pin', info
     if status == 'working' or (turn - baseline) >= 1:
         return 'active', base
     return 'idle', base
+
+
+def type_keys(address, commands, deadline):
+    for idx, cmd in enumerate(commands):
+        if idx:
+            time.sleep(max(0, min(0.15, deadline - time.monotonic())))
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        output(*cmd, timeout=remaining)
 
 
 def confirm(address, record, deadline, baseline=0, *, pi_model=None, prompt=None):
@@ -691,13 +727,11 @@ def confirm(address, record, deadline, baseline=0, *, pi_model=None, prompt=None
             time.sleep(max(0, min(0.25, deadline - time.monotonic())))
             continue
         if effect == 'switch-model':
-            for idx, cmd in enumerate(model_switch_commands(address, pi_model)):
-                if idx:
-                    time.sleep(max(0, min(0.15, deadline - time.monotonic())))
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    break
-                output(*cmd, timeout=remaining)
+            type_keys(address, model_switch_commands(address, pi_model), deadline)
+            time.sleep(max(0, min(0.25, deadline - time.monotonic())))
+            continue
+        if effect == 'pin-command':
+            type_keys(address, bifrost_pin_commands(address), deadline)
             time.sleep(max(0, min(0.25, deadline - time.monotonic())))
             continue
         if effect == 'send-prompt':
