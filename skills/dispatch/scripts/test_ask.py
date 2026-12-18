@@ -32,7 +32,7 @@ elif args[:2] == ['question', 'new']:
     record = dict(ticket=args[args.index('--ticket')+1], status='open', id='x-q-1')
     if os.getenv('SLOW'):
         import time
-        time.sleep(0.3)
+        time.sleep(float(os.getenv('SLOW')))
     questions.write_text(json.dumps([record]))
     print(json.dumps(record))
     if os.getenv('UNCERTAIN'): sys.exit(1)
@@ -48,6 +48,7 @@ class AskTest(unittest.TestCase):
         self.root = Path(tmp.name)
         self.env = dict(os.environ, HOME=tmp.name, XDG_CONFIG_HOME=tmp.name, XDG_DATA_HOME=tmp.name,
                         PATH=tmp.name + os.pathsep + os.environ['PATH'])
+        self.env.pop('DISPATCH_ASK_LOCK_TIMEOUT', None)
         subprocess.run(['git', 'init', '-q'], cwd=self.root, env=self.env, check=True)
         docket = self.root/'docket'
         docket.write_text(f'#!{sys.executable}\n' + FAKE)
@@ -66,11 +67,23 @@ class AskTest(unittest.TestCase):
                       'commit', '--allow-empty', '-qm', 'base'),
                      ('worktree', 'add', '-q', '--detach', other)):
             subprocess.run(['git', *args], cwd=self.root, env=self.env, check=True)
-        self.env['SLOW'] = '1'
+        self.env['SLOW'] = '0.3'
+        self.env['DISPATCH_ASK_LOCK_TIMEOUT'] = '20'
         processes = [subprocess.Popen([sys.executable, '-I', SCRIPT, *QUESTION], cwd=cwd,
                                       env=self.env, text=True, stdout=subprocess.PIPE,
                                       stderr=subprocess.PIPE) for cwd in (self.root, other)]
-        results = [p.communicate(timeout=10) for p in processes]
+        results = [p.communicate(timeout=30) for p in processes]
+        self.assertEqual([p.returncode for p in processes], [0, 0], results)
+        self.assertCountEqual([out.strip() for out, _ in results], ['filed x-q-1', 'reused x-q-1'])
+        self.assertEqual(len(self.writes.read_text().splitlines()), 1)
+
+    def test_slow_lock_holder_shares_one_ask(self):
+        self.env['SLOW'] = '2.3'
+        self.env['DISPATCH_ASK_LOCK_TIMEOUT'] = '20'
+        processes = [subprocess.Popen([sys.executable, '-I', SCRIPT, *QUESTION], cwd=self.root,
+                                      env=self.env, text=True, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE) for _ in range(2)]
+        results = [p.communicate(timeout=30) for p in processes]
         self.assertEqual([p.returncode for p in processes], [0, 0], results)
         self.assertCountEqual([out.strip() for out, _ in results], ['filed x-q-1', 'reused x-q-1'])
         self.assertEqual(len(self.writes.read_text().splitlines()), 1)
@@ -131,7 +144,14 @@ class AskTest(unittest.TestCase):
     def test_lock_timeout_never_files(self):
         with (self.root/'.git/dispatch-ask.lock').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            self.assertIn('lock', self.cli(*QUESTION, success=False))
+            self.assertIn('after 2s', self.cli(*QUESTION, success=False))
+        self.assertFalse(self.writes.exists())
+
+    def test_lock_timeout_override_fails_fast_when_never_released(self):
+        self.env['DISPATCH_ASK_LOCK_TIMEOUT'] = '0.2'
+        with (self.root/'.git/dispatch-ask.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertIn('after 0.2s', self.cli(*QUESTION, success=False))
         self.assertFalse(self.writes.exists())
 
     def test_uncertain_write_is_looked_up_before_retry(self):
