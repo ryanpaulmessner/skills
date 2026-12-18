@@ -51,6 +51,9 @@ pw.chromium.launch = async options => {
         ]);
         await button('Step 2 of 3').waitFor({timeout:waitTimeout});
         assert.equal((await panel.boundingBox()).x,16);
+        // Step 2 is done only when its check passes. Back also re-enables after a failed step, so wait for focus first.
+        // Playwright shares one mouse per page, so clicking the tab during step 2 would replace its click and move focus.
+        await page.locator('#editor:focus').waitFor({timeout:waitTimeout});
         await button('Step 2 of 3').click({timeout:waitTimeout});
         await waitEnabled('back');
         await button('Back').click({timeout:waitTimeout});
