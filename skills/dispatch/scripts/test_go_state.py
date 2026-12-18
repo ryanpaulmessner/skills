@@ -19,7 +19,7 @@ def ticket(ticket_id, status, go=None, kind='task', blocked_by=()):
 class GoStateTest(unittest.TestCase):
     def run_script(self, tickets, queued=(), running=(), ready=(), pickup=None, builds=(),
                    published=(), holds=None, other=(), stalled=(), skipped=(), questions=(), steps=(),
-                   why=None, board=None, labels=None, peer=None, scope=None):
+                   why=None, board=None, labels=None, peer=None, scope=None, pulls=None, pull_records=None):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         subprocess.run(['git', 'init', '-q', temp.name], check=True)
@@ -53,6 +53,15 @@ elif args == ['get','t2','--json']:
 else: sys.exit(2)
 ''')
             hc.chmod(0o755)
+        if pulls is not None:
+            gh = root / 'gh'
+            gh.write_text(
+                f'#!{sys.executable}\nimport json,sys\n'
+                'assert sys.argv[1:3] == ["pr", "view"]\n'
+                f'views = {pulls!r}\n'
+                'if sys.argv[3] not in views: sys.exit(2)\n'
+                'print(json.dumps(views[sys.argv[3]]))\n')
+            gh.chmod(0o755)
         if builds:
             subprocess.run(['git', 'remote', 'add', 'origin', 'https://github.com/example/demo.git'],
                            cwd=root, check=True)
@@ -84,7 +93,7 @@ else: sys.exit(2)
             'if sys.argv[1:]==["ls","--json"]: print(json.dumps([dict({"body":""}, **t) for t in tickets]))\n'
             'elif sys.argv[1:]==["stalled","--json"]:\n'
             f'    print(json.dumps({{"tickets": {stalled!r}, "skipped": {skipped!r}, **{board or {}!r}}}))\n'
-            'elif sys.argv[1:] in (["question","ls","--json"], ["step","list","--json"]):\n'
+            'elif sys.argv[1:] in (["question","ls","--json"], ["step","list","--json"], ["step","list","--all","--json"]):\n'
             '    Path(sys.argv[1]).touch(exist_ok=False)\n'
             f'    rows = {questions!r} if sys.argv[1] == "question" else {steps!r}\n'
             '    if rows is None: sys.exit(2)\n'
@@ -93,6 +102,10 @@ else: sys.exit(2)
             f'    holds={holds if holds is not None else {}!r}\n'
             '    if holds == "fail": sys.exit(2)\n'
             '    print(json.dumps(holds))\n'
+            'elif sys.argv[1:3]==["pull","show"] and sys.argv[4:]==["--json"]:\n'
+            f'    records = {pull_records or {}!r}\n'
+            '    if sys.argv[3] not in records: sys.exit(2)\n'
+            '    print(json.dumps(records[sys.argv[3]]))\n'
             'elif sys.argv[1:]==["guard","paths","--json"]:\n'
             '    print("error: unknown command guard", file=sys.stderr); sys.exit(2)\n'
             'elif sys.argv[1:4]==["doc","show","loop"]:\n'
@@ -239,9 +252,72 @@ else: sys.exit(2)
             builds=[(key, 'done', True) for key in holds],
             questions=[dict(id=question, status='open'), dict(id=answered, status='answered')],
             steps=[dict(id=step, state='open')], other='must not read tickets')
-        self.assertEqual(result.returncode, 4, result.stderr)
-        self.assertEqual(out['stale_holds'], [{'id': 'a-2', 'reason': 'check', 'age_minutes': 90}])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(out['stale_holds'], [{'id': 'a-2', 'reason': 'check', 'age_minutes': 90,
+                                              'question_answered': True}])
         self.assertEqual([r['id'] for r in out['unreported']], ['a-2'])
+
+    def test_approved_pull_request_hold_is_ready_for_coordinator(self):
+        url = 'https://github.com/example/demo/pull/7'
+        head = 'a' * 40
+        hold = dict(at=datetime.now(timezone.utc).isoformat(), waits_on=url, reason='Merge pull request 7')
+        record = dict(version=1, pull=url, head=head, approved=True, reason='owner_approved',
+                      approved_at='2026-12-18T18:00:00Z')
+        result, out = self.run_script([ticket('a-1', 'in_progress')], holds={'a-1': hold},
+                                      pulls={url: dict(headRefOid=head, state='OPEN')},
+                                      pull_records={url: record})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(out['board'], 'work')
+        self.assertEqual(out['stale_holds'], [{'id': 'a-1', 'reason': 'Merge pull request 7',
+                                              'age_minutes': 0, 'pull_request_approved': True}])
+
+    def test_unapproved_or_moved_pull_request_hold_keeps_waiting(self):
+        url = 'https://github.com/example/demo/pull/7'
+        head = 'a' * 40
+        hold = dict(at=datetime.now(timezone.utc).isoformat(), waits_on=url, reason='Merge pull request 7')
+        approved = dict(version=1, pull=url, head=head, approved=True, reason='owner_approved')
+        cases = {
+            'unapproved': (dict(version=1, pull=url, head=head, approved=False, reason='missing'),
+                           dict(headRefOid=head, state='OPEN')),
+            'moved head': (dict(approved, head='b' * 40), dict(headRefOid=head, state='OPEN')),
+            'merged': (approved, dict(headRefOid=head, state='MERGED')),
+        }
+        for name, (record, view) in cases.items():
+            with self.subTest(name):
+                result, out = self.run_script([ticket('a-1', 'in_progress')], holds={'a-1': hold},
+                                              pulls={url: view}, pull_records={url: record})
+                self.assertEqual(result.returncode, 4, result.stderr)
+                self.assertEqual(out['stale_holds'], [])
+
+    def test_answered_question_and_done_step_holds_are_ready_for_coordinator(self):
+        question = 'a-q-0123456789abcdef'
+        step = 'a-s-0123456789abcdef'
+        now = datetime.now(timezone.utc).isoformat()
+        holds = {'a-1': dict(at=now, waits_on=question, reason='Connect display'),
+                 'a-2': dict(at=now, waits_on=step, reason='Run seed')}
+        result, out = self.run_script([ticket('a-1', 'in_progress'), ticket('a-2', 'in_progress')],
+                                      holds=holds, questions=[dict(id=question, status='answered')],
+                                      steps=[dict(id=step, state='done')])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(out['stale_holds'], [
+            {'id': 'a-1', 'reason': 'Connect display', 'age_minutes': 0, 'question_answered': True},
+            {'id': 'a-2', 'reason': 'Run seed', 'age_minutes': 0, 'step_done': True},
+        ])
+
+    def test_docket_board_still_reports_approved_pull_request_hold(self):
+        url = 'https://github.com/example/demo/pull/7'
+        head = 'a' * 40
+        hold = dict(at=datetime.now(timezone.utc).isoformat(), waits_on=url, reason='Merge pull request 7')
+        record = dict(version=1, pull=url, head=head, approved=True, reason='owner_approved')
+        board = dict(board='empty', stale_holds=[], finished_epics=[], go_outside_queue=[],
+                     needs_design=[], needs_attention=[], skipped_builds=[], unreported=[])
+        result, out = self.run_script([ticket('a-1', 'in_progress')], holds={'a-1': hold}, board=board,
+                                      pulls={url: dict(headRefOid=head, state='OPEN')},
+                                      pull_records={url: record})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(out['board'], 'work')
+        self.assertEqual(out['stale_holds'], [{'id': 'a-1', 'reason': 'Merge pull request 7',
+                                              'age_minutes': 0, 'pull_request_approved': True}])
 
     def test_duplicate_owner_hold_names_other_ask_immediately(self):
         ask = 'a-q-0123456789abcdef'

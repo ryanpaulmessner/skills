@@ -87,6 +87,7 @@ elif tool == 'gh':
         (root/'body').write_bytes(Path(args[args.index('--body-file')+1]).read_bytes())
         print(os.environ['URL'].replace('test/demo', repo))
     elif args[:2] == ['pr','view']:
+        if os.getenv('GH_VIEW_FAIL'): sys.exit('HTTP 502: bad gateway')
         if 'VIEW' in os.environ:
             assert args[2] == os.environ['URL'].split('/')[-1]
             print(os.environ['VIEW'])
@@ -3103,17 +3104,157 @@ esac
             p = self.resolve(bad)
             self.assertNotEqual(p.returncode, 0, bad)
 
-    def test_linked_refuses_regate_approved_queue(self):
+    def test_linked_refuses_regate_and_pull_approval(self):
         for args in (
             ('regate', 'x-1', '--gate', 'true'),
-            ('approved', 'x-1'),
             ('approved', '--pull', self.url),
-            ('queue',),
-            ('queue', '--gate'),
         ):
             out = self.cli(*args, code=2)
-            self.assertIn('sk-18v', out)
+            self.assertIn('sk-18v' if args[0] == 'regate' else 'build with a gate run', out)
         self.assertNotIn('gh ', self.calls.read_text())
+
+    def verdict(self, **fields):
+        return dict(dict(version=1, pull=self.url, head=self.head, approved=True, reason='owner_approved',
+                         approved_at='2026-12-17T01:00:00Z'), **fields)
+
+    def publish_linked(self):
+        # A gated, pushed, open linked pull request that docket has approved for its head.
+        self.cli(*PUBLISH, '--gate', 'true')
+        self.head = self.git(self.code_tree, 'rev-parse', 'HEAD')
+        self.pull = dict(url=self.url, state='OPEN', baseRefName='develop', headRefName='feat/demo',
+                         headRefOid=self.head, isCrossRepository=False, statusCheckRollup=[])
+        self.env.update(PRS=json.dumps([self.pull]), RECORD=json.dumps(self.verdict()))
+        self.calls.write_text('')
+
+    def merge_on_origin(self):
+        other = self.root / 'merger'
+        self.git(self.root, 'clone', '-qb', 'develop', self.code_remote, other)
+        self.git(other, 'config', 'user.name', 'other')
+        self.git(other, 'config', 'user.email', 'other@example.org')
+        self.git(other, 'merge', '-q', '--no-ff', '-m', 'merge feat/demo', 'origin/feat/demo')
+        self.git(other, 'push', '-q', 'origin', 'develop')
+        return self.git(self.code_remote, 'rev-parse', 'refs/heads/develop')
+
+    def test_linked_approved_prints_pinned_command(self):
+        self.publish_linked()
+        command = f'gh pr merge 1 --merge --repo test/code --match-head-commit {self.head}'
+        self.assertEqual(self.cli('approved', 'x-1'), f'approved {self.url}\n{command}\n')
+        calls = self.calls.read_text()
+        self.assertIn(f'docket pull show {self.url} --json', calls)
+        self.assertNotIn('gh pr merge', calls)
+
+    def test_linked_approval_refusals_name_the_reason(self):
+        self.publish_linked()
+        base_env = dict(self.env)
+        receipt = json.loads((self.docs / 'gates.json').read_text())
+        cases = {
+            'changed target': (dict(PRS=json.dumps([dict(self.pull, baseRefName='main')])), 'target branch changed'),
+            'unrecorded': (dict(RECORD=json.dumps(self.verdict(approved=False, reason='unrecorded'))),
+                           'not recorded in docket'),
+            'new commit': (dict(RECORD=json.dumps(self.verdict(head='b' * 40))), 'new commit after approval'),
+            'stale approval': (dict(RECORD=json.dumps(self.verdict(approved=False, reason='stale'))),
+                               'approval is stale'),
+            'missing approval': (dict(RECORD=json.dumps(self.verdict(approved=False, reason='missing'))),
+                                 'approval is missing'),
+            'checks failed': (dict(PRS=json.dumps([dict(self.pull, statusCheckRollup=[
+                dict(status='COMPLETED', conclusion='FAILURE')])])), 'PR checks missing, pending or failed'),
+            'github error': (dict(GH_VIEW_FAIL='1'), 'GitHub error reading'),
+        }
+        for name, (env, expected) in cases.items():
+            with self.subTest(name):
+                self.env = dict(base_env, **env)
+                error = self.cli('approved', 'x-1', code=2)
+                self.assertIn(expected, error)
+                self.assertNotIn('gh pr merge', error)
+        gate_cases = {
+            'no gate run': (None, 'no gate run for'),
+            'failed gate': (dict(receipt, gates=[dict(receipt['gates'][0], exit=7)]), 'invalid gates'),
+            'stale gate': (dict(receipt, stale=True), 'gate run is stale'),
+        }
+        for name, (gates, expected) in gate_cases.items():
+            with self.subTest(name):
+                self.env = dict(base_env)
+                if gates is None:
+                    (self.docs / 'gates.json').unlink()
+                else:
+                    (self.docs / 'gates.json').write_text(json.dumps(gates))
+                error = self.cli('approved', 'x-1', code=2)
+                self.assertIn(expected, error)
+                self.assertNotIn('gh pr merge', error)
+        (self.docs / 'gates.json').write_text(json.dumps(receipt))
+        self.env = dict(base_env)
+        self.advance_remote_work()
+        error = self.cli('approved', 'x-1', code=2)
+        self.assertIn('work branch moved since the gate run', error)
+        self.assertNotIn('gh pr merge', error)
+
+    def test_linked_queue_prints_pinned_command(self):
+        self.publish_linked()
+        self.env['RECORD'] = json.dumps(self.verdict())
+        out = self.cli('queue', '--gate')
+        self.assertIn(f'gh pr merge 1 --merge --repo test/code --match-head-commit {self.head}', out)
+        # An unrecorded pull request is skipped, not allowed to abort the queue.
+        self.env['RECORD'] = json.dumps(self.verdict(approved=False, reason='unrecorded'))
+        self.assertNotIn('gh pr merge', self.cli('queue', '--gate'))
+
+    def retire_merged(self, *, base='develop', merged=None):
+        self.publish_linked()
+        merge = self.merge_on_origin() if merged is None else merged
+        self.env.update(PR_BASE=base, PR_HEAD=self.head, MERGED_SHA=merge)
+        self.calls.write_text('')
+
+    def test_linked_retire_closes_after_merge(self):
+        self.retire_merged()
+        self.cli(*RETIRE)
+        self.assertEqual(self.status.read_text(), 'closed')
+        self.assertNotIn('step create', self.calls.read_text())
+        self.assertFalse(self.code_tree.exists())
+        self.assertFalse(self.git(self.code_repo, 'branch', '--list', 'feat/demo'))
+        self.assertIn('gh pr view feat/demo --repo test/code', self.calls.read_text())
+
+    def test_linked_retire_refusals_leave_ticket_open(self):
+        self.retire_merged()
+        base_env = dict(self.env)
+        cases = {
+            'not merged': (dict(STATE='OPEN'), 'need a MERGED pull request'),
+            'changed target': (dict(PR_BASE='main'), 'target branch changed'),
+            'merge not on work branch': (dict(MERGED_SHA='d' * 40), 'merge commit is not on origin/develop'),
+            'merged head not in merge': (dict(PR_HEAD='c' * 40), 'merged head is not in the merge commit'),
+            'github error': (dict(GH_VIEW_FAIL='1'), 'GitHub error reading feat/demo'),
+        }
+        for name, (env, expected) in cases.items():
+            with self.subTest(name):
+                self.env = dict(base_env, **env)
+                error = self.cli(*RETIRE, code=2)
+                self.assertIn(expected, error)
+                self.assertNotEqual(self.status.read_text(), 'closed')
+                self.assertNotIn('docket close', self.calls.read_text())
+                self.assertTrue(self.code_tree.exists())
+
+    def test_linked_retire_files_staging_step_from_pr_body(self):
+        self.retire_merged()
+        self.body.write_text(f'## Summary\nDemo\n## Evidence\nTests\n'
+                             f'## Staging check\nOpen checkout on staging and confirm the new total.\n'
+                             f'## Merge Danger\nLow\n{FOOTER}\n')
+        self.cli(*RETIRE)
+        calls = self.calls.read_text()
+        self.assertIn('step create Staging check: Open checkout on staging and confirm the new total.', calls)
+        self.assertEqual(self.status.read_text(), 'closed')
+
+    def test_linked_retire_files_staging_step_from_ticket_body(self):
+        self.retire_merged()
+        (self.root / 'notes').write_text('## Staging check\nCheck the receipt emails on staging.\n## Touches\nEmails\n')
+        self.cli(*RETIRE)
+        self.assertIn('step create Staging check: Check the receipt emails on staging.', self.calls.read_text())
+        self.assertEqual(self.status.read_text(), 'closed')
+
+    def test_linked_retire_no_step_when_staging_is_none(self):
+        self.retire_merged()
+        self.body.write_text(f'## Summary\nDemo\n## Evidence\nTests\n## Staging check\nNone.\n'
+                             f'## Merge Danger\nLow\n{FOOTER}\n')
+        self.cli(*RETIRE)
+        self.assertNotIn('step create', self.calls.read_text())
+        self.assertEqual(self.status.read_text(), 'closed')
 
     def advance_remote_work(self, filename='upstream.txt', content='from develop\n'):
         # Advance origin/develop via a separate clone so code_repo does not have it yet.
