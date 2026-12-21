@@ -889,7 +889,7 @@ def prepare_round(ticket, source=None, model=None):
                    'Fix rounds': int(fields['Fix rounds']) + 1, 'Round HEAD': head}
         if own:
             updates['Coordinator scope'] = own
-        strip_keys = 'Coordinator|Coordinator scope|Brief|Report|Fix rounds|Round HEAD|Launch|Terminal'
+        strip_keys = 'Coordinator|Coordinator scope|Brief|Report|Fix rounds|Round HEAD|Launch|Terminal|Previous terminal'
         if checked_model is not None:
             strip_keys += '|Model'
             updates['Model'] = checked_model

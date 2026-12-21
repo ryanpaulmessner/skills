@@ -87,6 +87,9 @@ elif name == 'docket' and args == ['branch', '--json']:
     else:
         print(os.environ['BRANCHES'])
 elif name == 'docket' and args == ['doc', 'show', 'loop', 'demo-1', '--json']:
+    if 'LOOP_ERROR' in os.environ:
+        print(os.environ['LOOP_ERROR'], file=sys.stderr)
+        sys.exit(2)
     if 'LOOP' not in os.environ:
         print('error: unknown command show', file=sys.stderr)
         sys.exit(2)
@@ -323,6 +326,37 @@ else:
                      'Startup: state=live status=working turn=4'):
             self.assertIn(f'- {line}\n', loop)
 
+    def test_round_three_replaces_previous_terminal_and_starts(self):
+        self.live_build('idle')
+        self.brief = Path(self.cli('round', 'demo-1'))
+        self.fill_from(dict(self.sections(), Design=NONE))
+        self.assertEqual(self.cli('start', 'demo-1'), 't9')
+        (self.docs/'report-r2.md').write_text('round 2 report\n')
+        (self.repo/'sent').unlink(missing_ok=True)
+        self.env.update(BRIEF_SUFFIX='-r3', REPORT_SUFFIX='-r3')
+        self.brief = Path(self.cli('round', 'demo-1'))
+        self.assertEqual(self.brief, self.docs/'brief-r3.md')
+        loop = self.loop.read_text()
+        self.assertEqual(loop.count('- Previous terminal:'), 1)
+        self.assertIn('- Previous terminal: t9\n', loop)
+        self.fill_from(dict(self.sections(), Design=NONE))
+        self.assertEqual(self.cli('start', 'demo-1'), 't9')
+        self.assertEqual([c for c in self.calls if c[:2] == ['hc', 'send']][-1],
+                         ['hc', 'send', 't9', f'Read {self.brief} and do what it says.'])
+
+    def test_refused_start_strips_docket_doc_show_usage(self):
+        self.prepare()
+        self.fill()
+        self.env['LOOP_ERROR'] = (
+            f'error: {self.loop}: line 22: duplicate or empty Previous terminal\n'
+            'Usage: docket doc show loop <ticket-id>\n'
+            'Try: docket doc show --help'
+        )
+        error = self.cli('start', 'demo-1', code=2)
+        self.assertIn('duplicate or empty Previous terminal', error)
+        self.assertNotIn('Usage:', error)
+        self.assertNotIn('Try:', error)
+
     def test_round_refuses_mid_turn_at_prepare_and_start(self):
         self.live_build('working')
         self.unchanged('round', 'mid-turn')
@@ -381,7 +415,7 @@ else:
         third = Path(self.cli('round', 'demo-1'))
         self.assertIn(str(self.docs/'report-r2.md'), third.read_text())
         loop = self.loop.read_text()
-        self.assertEqual(re.findall('^- Previous terminal: (.*)$', loop, re.M), ['t9', 't10'])
+        self.assertEqual(re.findall('^- Previous terminal: (.*)$', loop, re.M), ['t10'])
         self.assertIn('- Fix rounds: 2\n', loop)
         self.assertNotIn('- Terminal:', loop)
 
