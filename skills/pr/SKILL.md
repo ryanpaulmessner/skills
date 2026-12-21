@@ -185,8 +185,9 @@ Screenshots are S-tier, and required when the change alters anything the user se
 
 - Embed captures in a Change / Before / After table, one row per `TICKET/CHANGE`. Put extra states below the table.
 - Use full final base and head commit IDs for `Captured:`. Capture both revisions at the same width, theme and data, even for new UI (show the previous screen). Never reuse proposal URLs. Recapture after a push changes either revision.
-- For `closeout.py publish`, leave the table out of `pr.md`. Write `builds/<primary>/evidence/manifest.json`, e.g. `[{"change":"app-1/badge","before":"old.png","after":"new.png","extra":["hover.png"]}]`. Use PNG filenames in that folder or absolute paths, with distinct names per change. `extra` is optional. Match every selected design change exactly. `publish` pushes only listed pictures to the orphan `pr-assets` branch, checks the pinned blobs and inserts the table and extras. Check the rendered PR.
-- Without a manifest, provide the table yourself. Keep captures off the code branch. Embed `![after](https://github.com/<owner>/<repo>/blob/<full sha>/<ticket>/<name>/<file>.png?raw=true)` pinned to [`pr-assets`](#prepare-pr-assets) (never merge it). Require HTTP 200 for public images or check the private PR.
+- For `closeout.py publish` in an unlinked repo, leave the table out of `pr.md`. Write `builds/<primary>/evidence/manifest.json`, e.g. `[{"change":"app-1/badge","before":"old.png","after":"new.png","extra":["hover.png"]}]`. Use PNG filenames in that folder or absolute paths, with distinct names per change. `extra` is optional. Match every selected design change exactly. `publish` pushes only listed pictures to the orphan `pr-assets` branch, checks the pinned blobs and inserts the table and extras. Check the rendered PR.
+- Linked code repo (`docket branch --json` names `code_repo`): no manifest and no `pr-assets`. Save each capture as a PNG under `builds/<ticket>/` in the ticket checkout, uncommitted, and embed it as `![after](builds/<ticket>/<name>/<file>.png)` in the Change / Before / After table: repo-relative, never a URL or `<img>`. Pictures stay on this machine and show in Docket. `publish` checks each file exists beneath the ticket checkout and pushes nothing. GitHub cannot render these paths.
+- Without a manifest in an unlinked repo, provide the table yourself. Keep captures off the code branch. Embed `![after](https://github.com/<owner>/<repo>/blob/<full sha>/<ticket>/<name>/<file>.png?raw=true)` pinned to [`pr-assets`](#prepare-pr-assets) (never merge it). Require HTTP 200 for public images or check the private PR.
 - Crop to the part that changed, or add one full-window capture for context plus crops. Caption each with what to look at.
 - Captures of made-up data say so. Never capture the user's real private data into a public repo.
 - No "before" exists for a new screen: say "new" in that cell.
@@ -196,7 +197,7 @@ Execution-based evidence is A-tier. Test results, console output. Show the exact
 
 #### Prepare pr-assets
 
-Leave the current checkout and index alone. Check both refs from the repo, recording each exit status.
+Unlinked repos only; a linked code repo keeps pictures local (above). Leave the current checkout and index alone. Check both refs from the repo, recording each exit status.
 
 ```sh
 git show-ref --exists refs/heads/pr-assets
