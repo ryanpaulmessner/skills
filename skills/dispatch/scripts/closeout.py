@@ -339,13 +339,42 @@ def capture_sections(lines):
     return sections['Summary'], sections['Evidence'], rows
 
 
+LOCAL_IMAGE = re.compile(r'!\[[^\[\]]*\]\(([^()]*)\)')
+
+
+def valid_local_picture(src):
+    """Repo-relative PNG path beneath the ticket checkout (same rules as docket-core evidence.rs)."""
+    return (0 < len(src) <= 4096 and not src.startswith('/') and '\\' not in src and '://' not in src
+            and not any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in src)
+            and src.lower().endswith('.png') and all(part not in ('', '.', '..') for part in src.split('/')))
+
+
+def local_picture(src):
+    require(valid_local_picture(src), f'refused local picture path: {src}')
+    path = Path.cwd()/src
+    require(path.resolve() == path and path.is_file() and not path.is_symlink(),
+            f'missing or unsafe local picture: {src}')
+    return path
+
+
+def check_local_pictures(body):
+    require(not re.search(r'https?://\S*\.png\b|<img\b', body, re.I),
+            'linked repos keep pictures local: use a repo-relative .png path, not a URL or <img>')
+    for src in LOCAL_IMAGE.findall(body):
+        local_picture(src)
+
+
 def prepare_pictures(a):
     folder = Path.cwd()/a.pr.parent/'evidence'
     manifest = folder/'manifest.json'
     a.manifest_changes = set()
+    if a.linked:
+        # One evidence source per repo: a linked repo keeps pictures in the ticket checkout and uploads none.
+        require(not os.path.lexists(manifest), 'evidence manifest is not supported for linked repos yet (sk-w5j)')
+        check_local_pictures(a.reviewed_body)
+        return None
     if not os.path.lexists(manifest):
         return None
-    require(not a.linked, 'evidence manifest is not supported for linked repos yet (sk-w5j)')
     require('pr-assets' not in (a.default, a.base, a.branch), 'pr-assets must be a separate evidence branch')
     require(manifest.resolve() == manifest and manifest.is_file(), 'unsafe evidence manifest')
     rows = json.loads(manifest.read_text(), object_pairs_hook=unique_keys)
@@ -465,7 +494,10 @@ def check_captures(a, approvals):
             image = re.fullmatch(r'!\[[^\[\]]*\]\(([^()\s]+)\)', cell)
             require(image, f'{key}: embed exactly one image in each Before and After cell')
             src = image[1]
-            require(re.fullmatch(pattern, src) and src not in proposals, f'{key}: use new pr-assets captures')
+            if a.linked:
+                require(valid_local_picture(src) and src not in proposals, f'{key}: use new local pictures')
+            else:
+                require(re.fullmatch(pattern, src) and src not in proposals, f'{key}: use new pr-assets captures')
             pair.append(src)
         require(pair[0] != pair[1], f'{key}: identical Before and After URLs')
         covered.add(key)
@@ -914,7 +946,7 @@ def push(a):
     # A push updates an existing PR even if we never edit its body.
     verify_target(a)
     a.existing = open_pull(a)
-    if a.command == 'publish' and a.pictures:
+    if a.command == 'publish' and a.pictures:  # Only unlinked repos have pictures to upload.
         pin, files = a.pictures
         submit(a, 'git', 'push', 'origin', f'{pin}:refs/heads/pr-assets')
         tip = assets_tip()
@@ -985,9 +1017,14 @@ def terminals(a):
         info = json.loads(output('hc', 'get', a.terminal))
         require(info['address'] == a.terminal and info.get('name') == a.name
                 and Path(info['cwd']).resolve() == a.tree and info.get('labels', {}).get('ticket') == a.ticket
+                and info.get('labels', {}).get('role') != 'issue-chat'
                 and info['state'] in ('live', 'finished'), f'cannot verify ownership of {a.terminal}')
         parent = info
     children = [row for row in rows if row.get('parent') == a.terminal]
+    if children:
+        chats = json.loads(output('hc', 'ls', '--all', '--label', 'role=issue-chat', '--json'))['terminals']
+        addresses = {row['address'] for row in chats}
+        children = [row for row in children if row['address'] not in addresses]
     require(parent or not children, 'cannot verify orphaned children')
     for child in children:
         require(child['state'] == 'finished', f'live child {child["address"]}')
@@ -1269,21 +1306,31 @@ def verify_picture(pin, tip, image):
 
 def verify_images(a):
     report = safe_path(Path.cwd(), a.report).read_text()
-    repo = origin_repo()
-    pattern = (rf'Image: https://github.com/{re.escape(repo)}/blob/([0-9a-f]{{40}})/'
-               r'([\w.-]+)/([\w-][\w.-]*/[\w-][\w.-]*\.png)\?raw=true')
-    tip = assets_tip()
+    local = resolve_publish_target() is not None  # Same evidence source as publish.
+    if not local:
+        repo = origin_repo()
+        pattern = (rf'Image: https://github.com/{re.escape(repo)}/blob/([0-9a-f]{{40}})/'
+                   r'([\w.-]+)/([\w-][\w.-]*/[\w-][\w.-]*\.png)\?raw=true')
+        tip = assets_tip()
     covered = set()
     for line in report.splitlines():
         if not line.strip().startswith('Image:'):
             require(not re.search(r'https?://\S+\.png\b', line, re.I), 'put every design image on an Image: URL line')
+            continue
+        if local:
+            match = re.fullmatch(r'Image: (builds/([\w.-]+)/\S+)', line)
+            require(match and match[2] in a.tickets and valid_local_picture(match[1]),
+                    f'invalid design image: {line}')
+            local_picture(match[1])
+            covered.add(match[2])
             continue
         match = re.fullmatch(pattern, line)
         require(match and match[2] in a.tickets, f'invalid design image: {line}')
         pin, ticket_id, path = match.groups()
         verify_picture(pin, tip, f'{ticket_id}/{path}')
         covered.add(ticket_id)
-    require(covered == set(a.tickets), 'report needs Image: URL lines for every ticket on pr-assets')
+    require(covered == set(a.tickets),
+            'report needs Image: lines for every ticket (pr-assets URLs, or builds/TICKET/ paths when linked)')
 
 
 def check_round_history(a):
@@ -1802,6 +1849,37 @@ def try_it_previews(a):
     run(sys.executable, SCRIPTS/'preview-cleanup.py', 'try-it-' + a.ticket)
 
 
+def remove_issue_chats(a):
+    removed = []
+    targets = [a.ticket] if a.only_primary else a.tickets
+    # Drain launches that checked the ticket before close. Later ones see it closed.
+    lock = os.open('.', os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for key in targets:
+            rows = json.loads(output('hc', 'ls', '--all', '--label', 'role=issue-chat',
+                                     '--label', f'ticket={key}', '--json'))['terminals']
+            require(isinstance(rows, list), 'invalid issue chat listing')
+            for row in rows:
+                address = row['address']
+                if row['state'] != 'live' or '/' in address:
+                    continue
+                require(re.fullmatch(r't[a-zA-Z0-9]+', address), 'invalid issue chat address')
+                info = json.loads(output('hc', 'get', address, '--json'))
+                labels = info['labels']
+                require(info['address'] == address and labels.get('role') == 'issue-chat'
+                        and labels.get('ticket') == key, f'cannot verify issue chat {address}')
+                cwd = Path(info['cwd'])
+                if info['state'] != 'live' or not cwd.is_absolute() or cwd.resolve() != Path.cwd():
+                    continue
+                run('hc', 'kill', address)
+                run('hc', 'rm', address)
+                removed.append(address)
+    finally:
+        os.close(lock)
+    return removed
+
+
 def remove_terminals(a):
     removed = []
     for row in terminals(a):
@@ -1836,7 +1914,7 @@ def remove_scratch(a):
                 info = json.loads(output('hc', 'get', address, '--json'))
                 require(info['address'] == address, f'cannot verify ownership of {address}')
                 labels = info['labels']
-                if labels['ticket'] != ticket_id or labels['scratch'] != '1':
+                if labels.get('role') == 'issue-chat' or labels['ticket'] != ticket_id or labels['scratch'] != '1':
                     continue
                 if info['state'] != 'finished':
                     print(f"keeping {info['state']} scratch terminal {address}")
@@ -2192,7 +2270,8 @@ PLANS = {
     'publish': (check_publish, merge, documents, gates, push, pull_request),
     'records': (check_records, records_tree, records_commit, push, pull_request, remove_tree),
     'retire': (check_retire, sync_main, verify_merged, ticket, file_staging_step, retarget_stacked,
-               build_previews, try_it_previews, remove_terminals, remove_scratch, remove_tree, remove_branch),
+               remove_issue_chats, build_previews, try_it_previews, remove_terminals, remove_scratch, remove_tree,
+               remove_branch),
 }
 
 
@@ -2204,7 +2283,7 @@ TARGETS = {
 
 
 def target(a, effect):
-    if effect in (ticket, remove_scratch) and not a.only_primary:
+    if effect in (ticket, remove_issue_chats, remove_scratch) and not a.only_primary:
         return ','.join(a.tickets)
     if effect is try_it_previews:
         return 'try-it-' + a.ticket
@@ -2286,8 +2365,8 @@ def execute(a):
             # Keep a consistent checkout across adjacent Git steps. Sync takes
             # its own lock; gates and waits must not retain the checkout.
             if effect in (queue, hand_over, documents, gates, regate, install, sync_main, ticket, file_staging_step,
-                          retarget_stacked, build_previews, try_it_previews, remove_terminals, remove_scratch,
-                          pull_request):
+                          retarget_stacked, build_previews, try_it_previews, remove_issue_chats, remove_terminals,
+                          remove_scratch, pull_request):
                 if checkout_phase:
                     checkout_phase.close()
                     checkout_phase = None
@@ -2301,6 +2380,8 @@ def execute(a):
             if effect is check_retire:
                 if a.unchanged or a.mockups:
                     plan = tuple(f for f in plan if f is not verify_merged)
+                if not a.close:
+                    plan = tuple(f for f in plan if f is not remove_issue_chats)
                 if a.linked:
                     plan = tuple(f for f in plan if f not in (sync_main, verify_merged))
                 else:
@@ -2308,7 +2389,7 @@ def execute(a):
                 if not a.terminal:
                     plan = tuple(f for f in plan if f not in (remove_terminals, remove_scratch))
             result = 'ok'
-            if effect in (remove_terminals, remove_scratch) and detail:
+            if effect in (remove_issue_chats, remove_terminals, remove_scratch) and detail:
                 result += ' removed ' + ' '.join(detail)
             if effect is ticket and a.mockups:
                 result = 'open for design approval'
@@ -2316,7 +2397,7 @@ def execute(a):
                 result = 'closed' if a.close else 'open on hold' if a.waits_on else f"open, waiting on the owner ({', '.join(a.ask_ids)})"
             if effect is remove_branch and a.unchanged:
                 result = 'retired a build with no changes'
-            if effect not in (approved, queue):
+            if effect not in (approved, queue) and (effect is not remove_issue_chats or detail):
                 print(f'{effect.__name__} {target(a, effect)}: {result}', flush=True)
             if effect is push and a.command == 'publish':
                 print(f'Commits made in {a.tree} after this point are not in the pull request.', flush=True)

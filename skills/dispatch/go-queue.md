@@ -15,7 +15,7 @@ For `docket ready --go` and `docket stalled` throughout dispatch, use `--scope <
 
 ## Build
 
-Build without asking again. Run `docket capacity --json` in-repo before and after each launch. Start only `unclaimed` IDs in `next`, except for design rounds with available capacity per `launch.md`. Null `remaining` grants no slots. Null `running`: Herdr unreadable, retry. Never set Go or limits.
+Build without asking again. Run `docket capacity --json` in-repo before and after each launch. Start only `unclaimed` or `granted` IDs in `next` (a granted slot lapses after ten minutes, so start it promptly), except for design rounds with available capacity per `launch.md`. Null `remaining` grants no slots. Null `running`: Herdr unreadable, retry. Never set Go or limits.
 
 ### Slots
 

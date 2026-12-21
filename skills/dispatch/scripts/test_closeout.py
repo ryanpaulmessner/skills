@@ -264,6 +264,11 @@ elif tool == 'hc':
     elif args[0] == 'get': print(json.dumps(next(t for t in terms if t['address']==args[1])))
     else:
         t = next(t for t in terms if t['address']==args[1])
+        if t.get('labels', {}).get('role') == 'issue-chat':
+            import fcntl
+            lock = os.open('.git/objects', os.O_RDONLY)
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            os.close(lock)
         if args[0] == 'kill': t['state']='finished'
         elif args[0] == 'rm' and t['state']=='finished': terms.remove(t)
         else: sys.exit(98)
@@ -1395,7 +1400,8 @@ esac
         self.assertIn(URL, self.cli(*PUBLISH, '--gate', 'test -f builds/x-1/pr.md'))
         self.git(self.tree, 'push', '-q', 'origin', 'HEAD:main')
         self.cli(*RETIRE)
-        self.assertNotIn('hc ', self.calls.read_text())
+        self.assertEqual([line for line in self.calls.read_text().splitlines() if line.startswith('hc ')],
+                         ['hc ls --all --label role=issue-chat --label ticket=x-1 --json'])
         self.assertFalse(self.tree.exists())
         self.assertEqual(self.status.read_text(), 'closed')
 
@@ -2339,6 +2345,17 @@ No'''
             self.assertNotIn('gh pr merge', self.cli('hand-over', f'x-{n}'))
         self.env['HC_TERMINAL_ID'] = 't5'
 
+    def test_hand_over_ignores_issue_chat_as_repo_peer(self):
+        self.queue_builds()
+        chat = dict(address='t6', state='live', cwd=str(self.repo), labels=dict(role='issue-chat', ticket='x-1'),
+                    listed_labels=dict(role='coordinator'))  # role changed between ls and get
+        self.terms.write_text(json.dumps(self.terminals + [chat]))
+        self.hand_over()
+        calls = self.calls.read_text()
+        self.assertIn('hc get t6', calls)
+        self.assertNotIn('hc send t6', calls)
+        self.assertEqual(calls.count('hc send t5 '), 2)
+
     def test_queue_order_and_pins(self):
         one, two, own = self.queue_builds()
         self.assertNotIn(one['url'], self.cli('queue'))
@@ -2594,6 +2611,26 @@ No'''
         self.assertEqual(self.status.read_text(), 'open')
         self.assertIn('docket note x-1 needs review', self.calls.read_text())
         self.assertIn('question ls', self.calls.read_text())
+
+    def test_close_removes_only_local_issue_chat_after_close(self):
+        chat = dict(address='t3', state='live', cwd=str(self.repo), labels=dict(role='issue-chat', ticket='x-1'))
+        kept = [dict(chat, address='far/t3'), dict(chat, address='t4', cwd=str(self.tree)),
+                dict(chat, address='t5', labels=dict(role='issue-chat', ticket='x-2'))]
+        self.terms.write_text(json.dumps(self.terminals + [chat] + kept))
+        out = self.cli(*RETIRE)
+        self.assertIn('remove_issue_chats x-1: ok removed t3', out)
+        self.assertEqual(json.loads(self.terms.read_text()), kept)
+        calls = self.calls.read_text()
+        self.assertLess(calls.index('docket close x-1'), calls.index('hc kill t3'))
+        self.assertLess(calls.index('hc kill t3'), calls.index('hc rm t3'))
+
+    def test_keep_preserves_issue_chats_including_children_and_scratch(self):
+        labels = dict(role='issue-chat', ticket='x-1')
+        kept = [dict(address='t3', state='live', cwd=str(self.repo), labels=labels, parent='t1'),
+                dict(address='t4', state='finished', labels=dict(labels, scratch='1'))]
+        self.terms.write_text(json.dumps(self.terminals + kept))
+        self.cli(*KEEP, '--waits-on', 'x-2')
+        self.assertEqual(json.loads(self.terms.read_text()), kept)
 
     def test_finished_scratch(self):
         labels = dict(ticket='x-1', scratch='1')
@@ -3362,6 +3399,71 @@ esac
         self.assertIn('sk-w5j', out)
         self.assertFalse((self.root / 'pushes').exists())
         self.assertNotIn('gh pr', self.calls.read_text())
+
+    def write_body(self, picture):
+        self.body.write_text(f'## Summary\nDemo\n## Evidence\n![after]({picture})\n## Merge Danger\nLow\n{FOOTER}\n')
+
+    def test_linked_publish_keeps_local_pictures_out_of_pr_assets(self):
+        (self.docs / 'after.png').write_bytes(b'\x89PNG\r\n\x1a\nafter')
+        self.write_body('builds/x-1/after.png')
+        (self.root / 'pushes').unlink(missing_ok=True)
+        self.cli(*PUBLISH, '--gate', 'true')
+        # Only the feature branch is pushed; no pr-assets branch, file or upload exists anywhere.
+        pushes = (self.root / 'pushes').read_text().splitlines()
+        self.assertEqual(len(pushes), 1, pushes)
+        self.assertIn('feat/demo', pushes[0])
+        self.assertFalse(self.git(self.code_remote, 'branch', '--list', 'pr-assets'))
+        self.assertNotIn('pr-assets', self.git(self.code_remote, 'for-each-ref', '--format=%(refname)'))
+        self.assertNotIn('after.png', self.git(self.code_remote, 'ls-tree', '-r', '--name-only', 'refs/heads/feat/demo'))
+        # The picture stays in the ticket checkout, uncommitted, and the posted body names it by path.
+        self.assertNotIn('builds/x-1/after.png', self.git(self.repo, 'ls-files'))
+        self.assertEqual((self.root / 'body').read_text(), self.body.read_text())
+        self.assertIn('gh pr create', self.calls.read_text())
+
+    def test_linked_publish_missing_local_picture_stops_and_names_path(self):
+        self.write_body('builds/x-1/missing.png')
+        (self.root / 'pushes').unlink(missing_ok=True)
+        out = self.cli(*PUBLISH, '--gate', 'true', code=2)
+        self.assertIn('builds/x-1/missing.png', out)
+        self.assertFalse((self.root / 'pushes').exists())
+        self.assertNotIn('gh pr', self.calls.read_text())
+
+    def test_linked_publish_refuses_url_and_escaping_pictures(self):
+        (self.docs / 'after.png').write_bytes(b'\x89PNG\r\n\x1a\nafter')
+        (self.root / 'outside.png').write_bytes(b'\x89PNG\r\n\x1a\nout')
+        url = f'https://github.com/test/code/blob/{"a" * 40}/x-1/badge/after.png?raw=true'
+        for bad in (url, '../outside.png', 'builds/../../outside.png', '/etc/hosts.png',
+                    'builds/x-1/after.jpg', 'builds\\x-1\\after.png', 'builds/x-1/my after.png',
+                    'file:///tmp/after.png'):
+            self.write_body(bad)
+            (self.root / 'pushes').unlink(missing_ok=True)
+            self.cli(*PUBLISH, '--gate', 'true', code=2)
+            self.assertFalse((self.root / 'pushes').exists(), bad)
+            self.assertNotIn('gh pr', self.calls.read_text())
+        self.body.write_text(f'## Summary\nDemo\n## Evidence\n<img src="builds/x-1/after.png">\n## Merge Danger\nLow\n{FOOTER}\n')
+        self.cli(*PUBLISH, '--gate', 'true', code=2)
+
+    def test_linked_verify_images_checks_local_paths_only(self):
+        (self.docs / 'look').mkdir()
+        (self.docs / 'look/after.png').write_bytes(b'\x89PNG\r\n\x1a\nlook')
+        report = self.docs / 'design-report.md'
+        (self.root / 'pushes').unlink(missing_ok=True)
+        code = ('import sys, types; sys.path.insert(0, sys.argv[1]); import closeout; '
+                'a = types.SimpleNamespace(report="builds/x-1/design-report.md", tickets=["x-1"]); '
+                'closeout.verify_images(a); print("ok")')
+        def verify(text):
+            report.write_text(text)
+            return subprocess.run([sys.executable, '-S', '-c', code, str(SCRIPT.parent)], cwd=self.repo,
+                                  env=self.env, text=True, capture_output=True)
+        p = verify('Image: builds/x-1/look/after.png\n')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('ok', p.stdout)
+        self.assertFalse((self.root / 'pushes').exists())
+        p = verify('Image: builds/x-1/look/missing.png\n')
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn('builds/x-1/look/missing.png', p.stderr)
+        p = verify('Image: https://github.com/test/code/blob/' + 'b' * 40 + '/x-1/look/after.png?raw=true\n')
+        self.assertNotEqual(p.returncode, 0)
 
     def test_linked_publish_gate_failure_cleans_up_trial_worktree(self):
         (self.docs / 'gates.json').write_text('{"stale":true}\n')
