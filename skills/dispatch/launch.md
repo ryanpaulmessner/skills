@@ -1,5 +1,7 @@
 ## Launch a build or fix round
 
+A `ticket=<id>` terminal with `role=issue-chat` is a conversation, not a build or evidence of a claim. Exclude it when checking pickup, ownership or recovery.
+
 From the coordinator’s Herdr terminal in the main checkout, launch sequentially. Pick one:
 
 ```bash
