@@ -379,6 +379,7 @@ esac
     def work_branch(self):
         self.use_branch('feat/x-1-demo')
         self.env['BRANCHES'] = '{"work_branch":"work","default_branch":"main"}'
+        self.env['PR_HEAD_REF'] = 'feat/x-1-demo'
         self.git(self.repo, 'switch', '-qc', 'work')
         self.git(self.repo, 'commit', '-qm', 'integration', '--allow-empty')
         self.git(self.repo, 'push', '-q', 'origin', 'work')
@@ -457,6 +458,8 @@ esac
     def test_work_approved(self):
         self.approval_build()
         base = self.work_branch()
+        self.pr = dict(self.pr, headRefName='feat/x-1-demo')
+        self.env.update(PRS=json.dumps([self.pr]), VIEW=json.dumps(self.pr))
         self.assertIn('different base', self.cli('approved', 'x-1', code=2))
         self.gated(base, 'work')
         self.env['PRS'] = json.dumps([dict(self.pr, baseRefName='work')])
@@ -1272,7 +1275,7 @@ esac
         body = self.body.read_bytes()
         self.body.unlink()
         result = self.launch('prepare', 'x-1', '--name', 'build', '--worktree', self.tree,
-                             '--branch', 'feat/demo', *args)
+                             '--branch', self.git(self.tree, 'branch', '--show-current'), *args)
         self.body.write_bytes(body)
         return result
 
@@ -1864,9 +1867,9 @@ No'''
         self.work_branch()
         loop = self.docs/'loop.md'
         body = loop.read_text()
-        for branch in ('work', 'master', '+feat/demo', 'feat/demo:other'):
+        for branch in ('work', 'master', '+feat/x-1-demo', 'feat/x-1-demo:other'):
             with self.subTest(branch=branch):
-                loop.write_text(body.replace('feat/demo', branch))
+                loop.write_text(body.replace('feat/x-1-demo', branch))
                 self.assertRegex(self.publish(2), 'default branch|invalid branch|check-ref-format')
         self.assertNotIn('gh pr', self.calls.read_text())
 
@@ -3220,7 +3223,8 @@ esac
         self.head = self.git(self.code_tree, 'rev-parse', 'HEAD')
         self.pull = dict(url=self.url, state='OPEN', baseRefName='develop', headRefName='feat/x-1-demo',
                          headRefOid=self.head, isCrossRepository=False, statusCheckRollup=[])
-        self.env.update(PRS=json.dumps([self.pull]), RECORD=json.dumps(self.verdict()))
+        self.env.update(PRS=json.dumps([self.pull]), PR_HEAD_REF='feat/x-1-demo',
+                        RECORD=json.dumps(self.verdict()))
         self.calls.write_text('')
 
     def merge_on_origin(self):
