@@ -225,7 +225,9 @@ def unreported(tickets, excluded):
             continue
         if terminals is None:
             rows = read(['hc', 'ls', '--all', '--json'])['terminals']
-            terminals = {t['address']: t for t in rows}
+            chats = read(['hc', 'ls', '--all', '--label', 'role=issue-chat', '--json'])['terminals']
+            excluded_addresses = {t['address'] for t in chats}
+            terminals = {t['address']: t for t in rows if t['address'] not in excluded_addresses}
         build = terminals.get(fields['Terminal'])
         if not build or (build['state'] != 'finished' and build.get('status') not in
                          ('idle', 'done', 'blocked', 'error')):

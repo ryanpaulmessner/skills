@@ -182,6 +182,18 @@ def check_tree(tree, branch):
     return git(tree, 'rev-parse', 'HEAD')
 
 
+def ticket_terminals(ticket):
+    # hc ls omits labels. Subtract chats without dropping a concurrent build.
+    rows = json.loads(output('hc', 'ls', '--label', f'ticket={ticket}', '--json'))['terminals']
+    if not isinstance(rows, list):
+        raise ValueError(f'invalid terminal listing for {ticket}')
+    if not rows:
+        return []
+    chats = json.loads(output('hc', 'ls', '--label', 'role=issue-chat', '--json'))['terminals']
+    addresses = {row['address'] for row in chats}
+    return [row for row in rows if row['address'] not in addresses]
+
+
 def available(name, tickets, tree, *, previous=None):
     rows = json.loads(output('hc', 'ls', '--all', '--json'))['terminals']
     if not isinstance(rows, list):
@@ -203,11 +215,10 @@ def available(name, tickets, tree, *, previous=None):
         if row['state'] != 'finished' and Path(row['cwd']).resolve() == tree:
             raise ValueError(f'worktree in use: {tree}')
     terminals = rows
-    # hc ls omits labels even in JSON. Ask the core to filter.
     for ticket in tickets:
-        rows = json.loads(output('hc', 'ls', '--label', f'ticket={ticket}', '--json'))['terminals']
+        rows = ticket_terminals(ticket)
         expected = [live] if live and ticket == tickets[0] else []
-        if not isinstance(rows, list) or [row['address'] for row in rows] != expected:
+        if [row['address'] for row in rows] != expected:
             raise ValueError(f'live or unreadable terminal listing for {ticket}')
     return terminals, live
 
@@ -588,6 +599,15 @@ def model_switch_commands(address, model):
     ]
 
 
+def bifrost_pin_commands(address):
+    # One enter: live Pi runs /bifrost pin on it. A second enter would hit an empty input.
+    typed = ['space' if ch == ' ' else ch for ch in '/bifrost pin']
+    return [
+        ['hc', 'keys', address, *typed],
+        ['hc', 'keys', address, 'enter'],
+    ]
+
+
 # Settled states (confirmed, unconfirmed) have no outgoing transitions:
 # a failed check never sends a second run or a second prompt.
 STARTUP = {
@@ -596,6 +616,7 @@ STARTUP = {
     ('booting', 'trust-prompt'): ('trust-answered', 'refuse-trust'),
     ('booting', 'pinned'): ('pending', 'send-prompt'),
     ('booting', 'needs-pin'): ('switching', 'switch-model'),
+    ('booting', 'pin-current'): ('pinning', 'pin-command'),
     ('booting', 'waiting'): ('booting', 'wait'),
 
     ('trust-answered', 'deadline'): ('unconfirmed', 'diagnose'),
@@ -603,6 +624,7 @@ STARTUP = {
     ('trust-answered', 'trust-prompt'): ('trust-answered', 'wait'),
     ('trust-answered', 'pinned'): ('pending', 'send-prompt'),
     ('trust-answered', 'needs-pin'): ('switching', 'switch-model'),
+    ('trust-answered', 'pin-current'): ('pinning', 'pin-command'),
     ('trust-answered', 'waiting'): ('trust-answered', 'wait'),
 
     ('switching', 'deadline'): ('unconfirmed', 'diagnose'),
@@ -610,7 +632,17 @@ STARTUP = {
     ('switching', 'trust-prompt'): ('switching', 'wait'),
     ('switching', 'pinned'): ('pending', 'send-prompt'),
     ('switching', 'needs-pin'): ('switching', 'wait'),
+    ('switching', 'pin-current'): ('pinning', 'pin-command'),
     ('switching', 'waiting'): ('switching', 'wait'),
+
+    # Entered once per start; the typed pin command is never repeated.
+    ('pinning', 'deadline'): ('unconfirmed', 'diagnose'),
+    ('pinning', 'not-live'): ('unconfirmed', 'diagnose'),
+    ('pinning', 'pinned'): ('pending', 'send-prompt'),
+    ('pinning', 'pin-current'): ('pinning', 'wait'),
+    ('pinning', 'needs-pin'): ('pinning', 'wait'),
+    ('pinning', 'trust-prompt'): ('pinning', 'wait'),
+    ('pinning', 'waiting'): ('pinning', 'wait'),
 
     ('pending', 'deadline'): ('unconfirmed', 'diagnose'),
     ('pending', 'not-live'): ('unconfirmed', 'diagnose'),
@@ -623,7 +655,7 @@ def startup_step(phase, event):
     return STARTUP.get((phase, event), ('invalid', 'refuse'))
 
 
-SCREEN_PHASES = frozenset({'booting', 'trust-answered', 'switching'})
+SCREEN_PHASES = frozenset({'booting', 'trust-answered', 'switching', 'pinning'})
 
 
 def classify_startup(phase, state, status, turn, baseline, expired, screen=None, expected_model=None):
@@ -640,12 +672,27 @@ def classify_startup(phase, state, status, turn, baseline, expired, screen=None,
             return 'waiting', f'{base} screen=no-status'
         pin = parsed.pin or 'none'
         info = f'{base} model={parsed.provider}/{parsed.model} pin={pin}'
-        if status_matches(parsed, expected_model) and parsed.pin == 'pinned':
-            return 'pinned', info
+        if status_matches(parsed, expected_model):
+            if parsed.pin == 'pinned':
+                return 'pinned', info
+            if parsed.pin is None:
+                # No Bifrost line: /bifrost may not exist, and typing it would send it as a prompt.
+                return 'waiting', f'{info} screen=no-bifrost'
+            return 'pin-current', info
         return 'needs-pin', info
     if status == 'working' or (turn - baseline) >= 1:
         return 'active', base
     return 'idle', base
+
+
+def type_keys(address, commands, deadline):
+    for idx, cmd in enumerate(commands):
+        if idx:
+            time.sleep(max(0, min(0.15, deadline - time.monotonic())))
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        output(*cmd, timeout=remaining)
 
 
 def confirm(address, record, deadline, baseline=0, *, pi_model=None, prompt=None):
@@ -691,13 +738,11 @@ def confirm(address, record, deadline, baseline=0, *, pi_model=None, prompt=None
             time.sleep(max(0, min(0.25, deadline - time.monotonic())))
             continue
         if effect == 'switch-model':
-            for idx, cmd in enumerate(model_switch_commands(address, pi_model)):
-                if idx:
-                    time.sleep(max(0, min(0.15, deadline - time.monotonic())))
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    break
-                output(*cmd, timeout=remaining)
+            type_keys(address, model_switch_commands(address, pi_model), deadline)
+            time.sleep(max(0, min(0.25, deadline - time.monotonic())))
+            continue
+        if effect == 'pin-command':
+            type_keys(address, bifrost_pin_commands(address), deadline)
             time.sleep(max(0, min(0.25, deadline - time.monotonic())))
             continue
         if effect == 'send-prompt':
@@ -935,7 +980,7 @@ def stopped_advice(ticket, flags):
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         pass  # Try the live label just as when a review masks the terminal.
     try:
-        rows = json.loads(output('hc', 'ls', '--label', f'ticket={ticket}', '--json'))['terminals']
+        rows = ticket_terminals(ticket)
         if len(rows) == 1 and rows[0]['address']:
             return f"hc read {rows[0]['address']}"
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
@@ -943,7 +988,38 @@ def stopped_advice(ticket, flags):
     return f'find the build with {lookup}, then hc read <address>'
 
 
-def check_round_pickup(ticket, ready, shown, stalled, live):
+def slots_supported():
+    """docket-nwi.13 adds `docket slot`. Before it, slot calls are skipped and jobs run as before."""
+    try:
+        return subprocess.run(['docket', 'slot', '--help'], capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def slot_ask(ticket, kind):
+    """Ask docket for a slot for a finishing job. Returns only on a grant; nothing may be sent before this."""
+    if not slots_supported():
+        return
+    capacity = json.loads(output('docket', 'capacity', '--json'))
+    granted = capacity.get('granted') if isinstance(capacity, dict) else None
+    if any(isinstance(row, dict) and row.get('ticket') == ticket for row in granted or []):
+        return  # A rerun after the grant: a ticket has one job at a time, and its grant is already held.
+    result = subprocess.run(['docket', 'slot', 'ask', ticket, kind, '--json'],
+                            capture_output=True, text=True, timeout=60)
+    if result.returncode == 2:
+        raise ValueError(f'{ticket}: docket refused the {kind} slot ask: {result.stderr.strip() or result.stdout.strip()}')
+    if result.returncode:
+        raise ValueError(f'docket slot ask {ticket} {kind} exited {result.returncode}: {result.stderr.strip()}')
+    reply = json.loads(result.stdout)
+    state = reply.get('state') if isinstance(reply, dict) else None
+    if state == 'granted':
+        return
+    if state == 'waiting':
+        raise ValueError(f'{ticket}: waiting for a slot; nothing sent; rerun on the grant')
+    raise ValueError(f'{ticket}: {kind} slot ask returned {state}; nothing sent')
+
+
+def check_round_pickup(ticket, ready, shown, stalled, live, in_next):
     if ready is None:
         raise ValueError(f"{ticket} absent from docket ready --go; docket show: {shown['status']}")
     pickup = ready['pickup']
@@ -955,13 +1031,16 @@ def check_round_pickup(ticket, ready, shown, stalled, live):
     # ready --go accounts for inherited Go and closed dependencies. Only hc can
     # confirm a stale claim has no writer, so start still checks every ticket.
     allowed = {'unclaimed': True, 'building': bool(live) or ready.get('stale_claim') is True,
-               'turn_ended': bool(live)}
+               'turn_ended': bool(live), 'granted': bool(live) or in_next,
+               'waiting_for_slot': bool(live) and in_next}
     if not allowed.get(pickup):
         raise ValueError(f'{ticket}: cannot resume pickup {pickup}; inspect docket ready --go')
     if live and stalled and stalled['accounted'].get('terminal') not in (None, live):
         raise ValueError(f'{ticket}: terminal mismatch; inspect docket stalled')
     if live and kind == 'turn_ended':
         return
+    if pickup in ('granted', 'waiting_for_slot') and kind in (None, 'waiting_for_slot'):
+        return  # docket granted it, or it is next with a live build; allowed above
     if kind in ('turn_ended', 'build_blocked', 'build_error', 'waiting_on_you', 'asked',
                 'in_review', 'needs_design', 'waiting_for_slot'):
         raise ValueError(f'{ticket}: inspect docket stalled ({kind})')
@@ -1047,7 +1126,10 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
         if 'held' in pickups:
             raise ValueError(f'{ticket} is held; review before running docket release {ticket}')
         in_next = isinstance(capacity['next'], list) and ticket in capacity['next']
-        if not live and in_next:
+        granted = any(isinstance(row, dict) and row.get('ticket') == ticket for row in capacity.get('granted') or [])
+        # A granted slot is held for this ticket, so a full limit does not contradict it.
+        granted = granted or (in_next and pickups in (['granted'], ['waiting_for_slot']))
+        if not live and in_next and not granted:
             # Do not trust a contradictory capacity snapshot, even with a queued ID.
             remaining = capacity.get('remaining', 1)  # older snapshots omit this field
             if (capacity.get('status', 'available') != 'available'
@@ -1064,8 +1146,10 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
             shown = json.loads(output('docket', 'show', ticket, '--json')) if not rows else None
             stalled = json.loads(output('docket', 'stalled', *flags, '--json'))['tickets'] if rows else []
             accounted = next((row for row in stalled if row['id'] == ticket), None)
-            check_round_pickup(ticket, rows[0] if rows else None, shown, accounted, live)
-        elif not proposal and pickups != ['unclaimed']:
+            check_round_pickup(ticket, rows[0] if rows else None, shown, accounted, live, in_next)
+        # Docket capacity grants slots on read (docket-nwi.11) while ready --go may still say
+        # waiting_for_slot, so a granted ticket in capacity next starts either way.
+        elif not proposal and pickups != ['unclaimed'] and not (in_next and pickups in (['waiting_for_slot'], ['granted'])):
             raise ValueError(f'{ticket} not unclaimed in docket ready --go')
         if not resuming and not restart:
             available(name, tickets, tree)
@@ -1141,9 +1225,11 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
             claim_failed = False
             if not resuming:
                 # The new terminal changes pickup to building. Use the pre-launch snapshot.
-                unclaimed = {row['id'] for row in ready if row.get('pickup') == 'unclaimed'}
+                claimable = {row['id'] for row in ready
+                             if row.get('pickup') in ('unclaimed', 'granted', 'waiting_for_slot')
+                             and row.get('status') != 'in_progress'}
                 for target in tickets:
-                    if target not in unclaimed:
+                    if target not in claimable:
                         continue
                     try:
                         output('docket', 'update', target, '--status', 'in_progress')
@@ -1215,6 +1301,8 @@ def main():
     elif args.command == 'restart':
         return start(args.ticket, restart=True, model=args.model)
     elif args.command == 'round':
+        if args.source:
+            slot_ask(args.ticket, 'fix_round')  # Before any round writes: a waiting ask changes nothing.
         with ask.git_lock():
             checked_model = prepare_round(args.ticket, args.source, model=args.model)
         if args.source:

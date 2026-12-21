@@ -100,6 +100,8 @@ elif name == 'docket' and args[:2] == ['doc', 'path']:
 elif name == 'hc' and args[0] == 'ls':
     rows = []
     if '--label' in args:
+        if os.getenv('ISSUE_CHAT') and ('ticket=demo-1' in args or 'role=issue-chat' in args):
+            rows.append({'state':'live', 'address':'t6'})
         if os.getenv('LIVE') and 'ticket=demo-1' in args:
             rows.extend(json.loads(os.environ['TERMINALS']))
         if args[args.index('--label') + 1] == os.getenv('LABEL'):
@@ -127,6 +129,12 @@ elif name == 'docket' and args[0] == 'show' and args[2:] == ['--json']:
                           visual='specified' if specified else 'yes' if labels else 'no',
                           visual_quote='Align left.\\nKeep it blue.' if specified else None,
                           go=None, blocked_by=['demo-2'])))
+elif name == 'docket' and args == ['slot', '--help']:
+    sys.exit(0 if os.getenv('SLOT') else 2)  # docket-nwi.13 adds the slot verb; unset means pre-nwi.13
+elif name == 'docket' and args[:1] == ['slot']:
+    print(os.getenv('SLOT_REPLY', '{"state":"granted"}'))
+    print(os.getenv('SLOT_ERR', ''), end='', file=sys.stderr)
+    sys.exit(int(os.getenv('SLOT_EXIT', '0')))
 elif name == 'docket' and args == ['capacity', '--json']:
     print(os.getenv('CAPACITY', '{"running":0,"next":["demo-1"]}'))
 elif name == 'docket' and args[:3] == ['ready', '--go', '--scope']:
@@ -574,7 +582,14 @@ else:
         return self.cli('go', 'demo-1', '--name', 'demo-build', '--branch', 'feat/demo-1-launch',
                         '--model', 'test/test-model', *args, code=code)
 
+    def test_go_with_issue_chat(self):
+        self.env['ISSUE_CHAT'] = '1'
+        self.assert_go_launches()
+
     def test_go(self):
+        self.assert_go_launches()
+
+    def assert_go_launches(self):
         template = (SCRIPT.parents[1]/'brief-template.md').read_text()
         source = self.root/'fills.md'
         source.write_text(''.join(f'## {name}\n{NONE if name == "Design" else name}\n'
@@ -813,7 +828,7 @@ else:
         self.assertIn(claim_cmd, self.calls)
         self.assertLess(self.calls.index(send_cmd), self.calls.index(claim_cmd))
 
-    def test_pi_bifrost_on_switches_model_then_sends_prompt_and_claims(self):
+    def test_pi_right_model_bifrost_on_pins_then_sends_prompt_and_claims(self):
         self.prepare('--model', 'anthropic/claude-opus-5-5')
         self.fill()
         self.env['SCREENS'] = json.dumps([
@@ -822,7 +837,7 @@ else:
         ])
         self.assertEqual(self.cli('start', 'demo-1'), 't9')
         keys_calls = [c for c in self.calls if c[:2] == ['hc', 'keys']]
-        self.assertEqual(keys_calls, launch_mod.model_switch_commands('t9', 'anthropic/claude-opus-5-5'))
+        self.assertEqual(keys_calls, launch_mod.bifrost_pin_commands('t9'))
         send_cmd = ['hc', 'send', 't9', f'Read {self.brief} and do what it says.']
         claim_cmd = ['docket', 'update', 'demo-1', '--status', 'in_progress']
         self.assertIn(send_cmd, self.calls)
@@ -1095,6 +1110,7 @@ else:
         self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
 
     def test_review_masks_terminal_use_ticket_label_or_explain_lookup(self):
+        self.env['ISSUE_CHAT'] = '1'
         self.prepare()
         self.fill()
         self.env['READY'] = '[{"id":"demo-1","pickup":"turn_ended"}]'
@@ -1132,6 +1148,97 @@ else:
         error = self.cli('start', 'demo-1', code=2)
         self.assertIn('demo-1: this project is parked; only the owner brings it back', error)
         self.assertFalse(any(c[:2] in (['hc', 'run'], ['docket', 'hold']) for c in self.calls))
+
+    # sk-h8c: ported from desktop skills 6ffb724ef (sk-rdz), 493ef25dd (sk-vk9), e526f1776 (sk-xr6.44).
+    def slots(self, reply='{"state":"granted"}', code=0, err=''):
+        self.env.update(SLOT='1', SLOT_REPLY=reply, SLOT_EXIT=str(code), SLOT_ERR=err)
+
+    def slot_calls(self):
+        return [c[2:] for c in self.calls if c[:2] == ['docket', 'slot'] and c[2:] != ['--help']]
+
+    def test_granted_slot_starts_while_ready_says_waiting(self):
+        # docket-nwi.11: capacity grants on read; ready --go can still say waiting_for_slot.
+        self.prepare()
+        self.fill()
+        self.env['READY'] = '[{"id":"demo-1","pickup":"waiting_for_slot"}]'
+        self.env['CAPACITY'] = '{"status":"limit reached","running":4,"remaining":0,"next":["demo-1"]}'
+        self.assertIn('t9', self.cli('start', 'demo-1'))
+
+    def test_waiting_without_grant_still_refused(self):
+        self.prepare()
+        self.fill()
+        self.env['READY'] = '[{"id":"demo-1","pickup":"waiting_for_slot"}]'
+        self.env['CAPACITY'] = '{"status":"available","running":3,"remaining":1,"next":["demo-11"]}'
+        self.assertIn('not unclaimed in docket ready --go', self.cli('start', 'demo-1', code=2))
+        self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+    def test_granted_new_start_starts_when_next(self):
+        # Shape captured from docket 87e8c8a9: pickup granted, ticket listed in capacity next and granted.
+        self.prepare()
+        self.fill()
+        self.env['READY'] = '[{"id":"demo-1","pickup":"granted"}]'
+        self.env['CAPACITY'] = json.dumps(dict(status='available', running=1, remaining=9, next=['demo-1'], granted=[
+            dict(ticket='demo-1', project='demo', job='new', slot='guaranteed',
+                 at='2026-12-21T16:24:16Z', expires='2026-12-21T16:34:16Z')]))
+        self.assertIn('t9', self.cli('start', 'demo-1'))
+
+    def test_granted_not_in_next_refused(self):
+        self.prepare()
+        self.fill()
+        self.env.update(READY='[{"id":"demo-1","pickup":"granted"}]', CAPACITY='{"running":0,"next":[]}')
+        self.assertIn('not unclaimed in docket ready --go', self.cli('start', 'demo-1', code=2))
+        self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+    def test_first_launch_claims_granted_and_slot_waiting_tickets(self):
+        self.prepare('--also', 'demo-2', 'demo-3')
+        self.fill()
+        self.env['READY'] = json.dumps([dict(id='demo-1', pickup='granted', status='open'),
+                                        dict(id='demo-2', pickup='waiting_for_slot', status='open'),
+                                        dict(id='demo-3', pickup='waiting_for_slot', status='in_progress')])
+        self.assertIn('t9', self.cli('start', 'demo-1'))
+        self.assertEqual([c for c in self.calls if c[:2] == ['docket', 'update']], [
+            ['docket', 'update', 'demo-1', '--status', 'in_progress'],
+            ['docket', 'update', 'demo-2', '--status', 'in_progress'],
+        ])
+
+    def round_source(self):
+        source = self.root/'findings.md'
+        source.write_text('## This round\nFix the gate.')
+        return source
+
+    def test_round_asks_for_grant_then_sends(self):
+        self.live_build('idle')
+        self.slots()
+        self.assertEqual(self.cli('round', 'demo-1', '--from', self.round_source()).splitlines()[-1], 't9')
+        self.assertEqual(self.slot_calls(), [['ask', 'demo-1', 'fix_round', '--json']])
+        self.assertTrue(any(c[:2] == ['hc', 'send'] for c in self.calls))
+
+    def test_round_waiting_for_slot_sends_nothing(self):
+        self.live_build('idle')
+        self.slots('{"state":"waiting"}')
+        before = self.loop.read_bytes()
+        self.assertIn('waiting for a slot; nothing sent', self.cli('round', 'demo-1', '--from', self.round_source(), code=2))
+        self.assertEqual(self.loop.read_bytes(), before)
+        self.assertFalse(any(c[:2] in (['hc', 'send'], ['hc', 'run']) for c in self.calls))
+        self.assertFalse((self.docs/'brief-r2.md').exists())
+
+    def test_round_refused_ask_stops_with_docket_message(self):
+        self.live_build('idle')
+        self.slots(code=2, err='demo-1: no build for this ticket')
+        self.assertIn('no build for this ticket', self.cli('round', 'demo-1', '--from', self.round_source(), code=2))
+        self.assertFalse(any(c[:2] == ['hc', 'send'] for c in self.calls))
+
+    def test_granted_rerun_uses_grant_without_asking(self):
+        self.live_build('idle')
+        self.slots()
+        self.env['CAPACITY'] = '{"running":1,"next":["demo-1"],"granted":[{"ticket":"demo-1","job":"fix_round"}]}'
+        self.assertEqual(self.cli('round', 'demo-1', '--from', self.round_source()).splitlines()[-1], 't9')
+        self.assertEqual(self.slot_calls(), [])
+
+    def test_no_slot_verb_round_unchanged(self):
+        self.live_build('idle')
+        self.assertEqual(self.cli('round', 'demo-1', '--from', self.round_source()).splitlines()[-1], 't9')
+        self.assertEqual(self.slot_calls(), [])
 
     def test_build_limit_refusal(self):
         self.prepare()
@@ -1671,6 +1778,53 @@ class PiStartupUnitTest(unittest.TestCase):
             ],
         )
 
+    def test_bifrost_pin_commands_type_slash_command_then_enter(self):
+        self.assertEqual(
+            launch_mod.bifrost_pin_commands('t9'),
+            [
+                ['hc', 'keys', 't9', '/', 'b', 'i', 'f', 'r', 'o', 's', 't', 'space', 'p', 'i', 'n'],
+                ['hc', 'keys', 't9', 'enter'],
+            ],
+        )
+
+    def test_classify_startup_splits_right_model_unpinned_from_wrong_model(self):
+        right_on = '(anthropic) claude-opus-5-5 • high\n● Bifrost · on\n'
+        right_pinned = '(anthropic) claude-opus-5-5 • high\n● Bifrost · pinned\n'
+        wrong_on = '(openai-codex) gpt-6.3-astra • medium\n● Bifrost · on\n'
+        no_bifrost = '(anthropic) claude-opus-5-5 • high\n'
+        model = 'anthropic/claude-opus-5-5'
+        cases = [
+            (right_on, 'pin-current'),
+            (right_pinned, 'pinned'),
+            (wrong_on, 'needs-pin'),
+            # No Bifrost status line: the command may not exist, so type nothing.
+            (no_bifrost, 'waiting'),
+        ]
+        for screen, expected in cases:
+            with self.subTest(screen=screen):
+                event, _ = launch_mod.classify_startup(
+                    'booting', 'live', 'idle', 0, 0, False, screen=screen, expected_model=model,
+                )
+                self.assertEqual(event, expected)
+
+    def test_pin_steps_in_startup_table(self):
+        cases = [
+            ('booting', 'pin-current', ('pinning', 'pin-command')),
+            ('trust-answered', 'pin-current', ('pinning', 'pin-command')),
+            ('switching', 'pin-current', ('pinning', 'pin-command')),
+            ('pinning', 'pinned', ('pending', 'send-prompt')),
+            ('pinning', 'pin-current', ('pinning', 'wait')),
+            ('pinning', 'needs-pin', ('pinning', 'wait')),
+            ('pinning', 'trust-prompt', ('pinning', 'wait')),
+            ('pinning', 'waiting', ('pinning', 'wait')),
+            ('pinning', 'not-live', ('unconfirmed', 'diagnose')),
+            ('pinning', 'deadline', ('unconfirmed', 'diagnose')),
+            ('pinning', 'active', ('invalid', 'refuse')),
+        ]
+        for phase, event, expected in cases:
+            with self.subTest(phase=phase, event=event):
+                self.assertEqual(launch_mod.startup_step(phase, event), expected)
+
     def test_startup_table_transitions_and_refusals(self):
         cases = [
             ('booting', 'trust-prompt', ('trust-answered', 'refuse-trust')),
@@ -1720,7 +1874,7 @@ class PiStartupUnitTest(unittest.TestCase):
     def test_startup_table_random_sequences_preserve_invariants(self):
         import random
         rng = random.Random(42)
-        all_events = ('trust-prompt', 'pinned', 'needs-pin', 'waiting',
+        all_events = ('trust-prompt', 'pinned', 'pin-current', 'needs-pin', 'waiting',
                       'active', 'idle', 'not-live', 'deadline')
         for _ in range(100):
             phase = 'booting'
@@ -1740,6 +1894,7 @@ class PiStartupUnitTest(unittest.TestCase):
             self.assertLessEqual(sum(e == 'refuse-trust' for _, _, _, e in effects), 1)
             self.assertLessEqual(sum(e == 'switch-model' for _, _, _, e in effects), 1)
             self.assertLessEqual(sum(e == 'send-prompt' for _, _, _, e in effects), 1)
+            self.assertLessEqual(sum(e == 'pin-command' for _, _, _, e in effects), 1)
             if phase in ('confirmed', 'unconfirmed'):
                 for event in all_events:
                     self.assertEqual(launch_mod.startup_step(phase, event), ('invalid', 'refuse'))
@@ -1790,7 +1945,7 @@ class PiStartupUnitTest(unittest.TestCase):
         self.assertIn(['hc', 'send', 't9', 'Read brief.md and do what it says.'], calls)
         self.assertIn('model=agy/gemini-4-neon pin=pinned', log)
 
-    def test_confirm_bifrost_on_switches_model_then_sends_prompt(self):
+    def test_confirm_right_model_bifrost_on_pins_then_sends_prompt(self):
         idle = {'state': 'live', 'status': {'state': 'idle'}, 'turn': 0}
         working = {'state': 'live', 'status': {'state': 'working'}, 'turn': 0}
         on_screen = '↑0 ↓0 0.0%/200k (anthropic) claude-opus-5-5 • high\n● Bifrost · on\n'
@@ -1800,14 +1955,48 @@ class PiStartupUnitTest(unittest.TestCase):
             pi_model='anthropic/claude-opus-5-5',
         )
         self.assertIsNone(error)
-        switch_cmds = launch_mod.model_switch_commands('t9', 'anthropic/claude-opus-5-5')
-        keys_calls = [c for c in calls if c[:2] == ['hc', 'keys']]
-        self.assertEqual(keys_calls, switch_cmds)
+        self.assertEqual(
+            [c for c in calls if c[:2] == ['hc', 'keys']],
+            launch_mod.bifrost_pin_commands('t9'),
+        )
         last_key_idx = max(i for i, c in enumerate(calls) if c[:2] == ['hc', 'keys'])
         send_idx = calls.index(['hc', 'send', 't9', 'Read brief.md and do what it says.'])
         self.assertLess(last_key_idx, send_idx)
         self.assertIn('pin=on', log)
         self.assertIn('pin=pinned', log)
+
+    def test_confirm_pin_never_shows_leaves_unconfirmed_and_sends_nothing(self):
+        idle = {'state': 'live', 'status': {'state': 'idle'}, 'turn': 0}
+        on_screen = '↑0 ↓0 0.0%/200k (anthropic) claude-opus-5-5 • high\n● Bifrost · on\n'
+        calls, log, error = self.run_confirm(
+            [idle], [on_screen], pi_model='anthropic/claude-opus-5-5',
+        )
+        self.assertIn('startup unconfirmed', error)
+        self.assertIn('model=anthropic/claude-opus-5-5 pin=on', error)
+        self.assertFalse(any(c[:2] == ['hc', 'send'] for c in calls))
+        self.assertEqual(
+            [c for c in calls if c[:2] == ['hc', 'keys']],
+            launch_mod.bifrost_pin_commands('t9'),
+        )
+
+    def test_confirm_wrong_model_switched_then_pinned_then_sends_prompt(self):
+        idle = {'state': 'live', 'status': {'state': 'idle'}, 'turn': 0}
+        working = {'state': 'live', 'status': {'state': 'working'}, 'turn': 0}
+        wrong_on = '↑0 ↓0 0.0%/200k (openai-codex) gpt-6.3-astra • medium\n● Bifrost · on\n'
+        right_on = '↑0 ↓0 0.0%/200k (anthropic) claude-opus-5-5 • high\n● Bifrost · on\n'
+        right_pinned = '↑0 ↓0 0.0%/200k (anthropic) claude-opus-5-5 • high\n● Bifrost · pinned\n'
+        calls, log, error = self.run_confirm(
+            [idle, idle, idle, working], [wrong_on, right_on, right_pinned],
+            pi_model='anthropic/claude-opus-5-5',
+        )
+        self.assertIsNone(error)
+        self.assertEqual(
+            [c for c in calls if c[:2] == ['hc', 'keys']],
+            launch_mod.model_switch_commands('t9', 'anthropic/claude-opus-5-5')
+            + launch_mod.bifrost_pin_commands('t9'),
+        )
+        last_key_idx = max(i for i, c in enumerate(calls) if c[:2] == ['hc', 'keys'])
+        self.assertLess(last_key_idx, calls.index(['hc', 'send', 't9', 'Read brief.md and do what it says.']))
 
     def test_confirm_wrong_model_stays_wrong_leaves_unconfirmed_and_sends_nothing(self):
         idle = {'state': 'live', 'status': {'state': 'idle'}, 'turn': 0}
@@ -1851,3 +2040,28 @@ class PiStartupUnitTest(unittest.TestCase):
         self.assertIn('startup unconfirmed', error)
         self.assertIn('pin=none', error)
         self.assertFalse(any(c[:2] == ['hc', 'send'] for c in calls))
+        self.assertFalse(any(c[:2] == ['hc', 'keys'] for c in calls))
+
+
+class RoundPickupTest(unittest.TestCase):
+    # check_round_pickup is pure; load launch.py's namespace instead of running the CLI.
+    def check(self, pickup, in_next, live, kind=None):
+        import runpy
+        namespace = runpy.run_path(str(SCRIPT), run_name='launch_under_test')
+        stalled = {'accounted': {'kind': kind}} if kind else None
+        namespace['check_round_pickup']('demo-1', {'pickup': pickup}, {'status': 'open'}, stalled, live, in_next)
+
+    def test_granted_with_live_build_allowed(self):
+        self.check('granted', in_next=False, live='t9', kind='turn_ended')
+        self.check('granted', in_next=True, live='t9', kind=None)
+
+    def test_waiting_in_next_with_live_build_allowed(self):
+        self.check('waiting_for_slot', in_next=True, live='t9', kind='waiting_for_slot')
+
+    def test_waiting_not_in_next_refused(self):
+        with self.assertRaisesRegex(ValueError, 'cannot resume pickup waiting_for_slot'):
+            self.check('waiting_for_slot', in_next=False, live='t9', kind='waiting_for_slot')
+
+    def test_granted_neither_next_nor_live_refused(self):
+        with self.assertRaisesRegex(ValueError, 'cannot resume pickup granted'):
+            self.check('granted', in_next=False, live=None, kind=None)
