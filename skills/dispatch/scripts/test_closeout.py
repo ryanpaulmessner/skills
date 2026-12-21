@@ -92,6 +92,14 @@ elif tool == 'gh':
             assert args[2] == os.environ['URL'].split('/')[-1]
             print(os.environ['VIEW'])
             sys.exit(0)
+        if 'VIEWS' in os.environ:
+            assert args[2] == os.environ['URL'].split('/')[-1]
+            views = json.loads(os.environ['VIEWS'])
+            counter = root / 'view-count'
+            index = int(counter.read_text()) if counter.exists() else 0
+            counter.write_text(str(index + 1))
+            print(json.dumps(views[min(index, len(views) - 1)]))
+            sys.exit(0)
         if args[2].isdigit():
             rows = json.loads(os.getenv('PRS', '[]'))
             pr = rows[0] if rows else json.loads((root/'created').read_text())
@@ -258,6 +266,43 @@ elif tool == 'hc':
 
 
 NONVISUAL = '## Design\nNone: nothing a user sees changes.\n'
+
+
+def _run_post_pull_request(test, existing, previous_head, views, *, head, base, repo, linked):
+    env = dict(test.env, VIEWS=json.dumps(views))
+    (test.root / 'view-count').unlink(missing_ok=True)
+    test.calls.write_text('')
+    code = '''
+import json, sys, types
+sys.path.insert(0, sys.argv[1])
+import closeout
+now = [0.0]
+sleeps = []
+def sleep(seconds):
+    sleeps.append(seconds)
+    now[0] += seconds
+a = types.SimpleNamespace(
+    command='publish', design=None, tickets=['x-1'],
+    existing=json.loads(sys.argv[2]), previous_head=json.loads(sys.argv[3]),
+    base=sys.argv[4], branch='feat/demo', repo=sys.argv[5],
+    title='Demo', body=sys.argv[6], head=sys.argv[7],
+    linked=sys.argv[8] == '1', local_records=False, pending=None,
+)
+try:
+    closeout.post_pull_request(a, sleep=sleep, monotonic=lambda: now[0])
+    result = dict(ok=True, url=a.url, sleeps=sleeps, elapsed=now[0])
+except ValueError as exc:
+    result = dict(ok=False, error=str(exc), sleeps=sleeps, elapsed=now[0])
+print(json.dumps(result))
+'''
+    p = subprocess.run(
+        [sys.executable, '-S', '-c', code, str(SCRIPT.parent),
+         json.dumps(existing), json.dumps(previous_head),
+         base, repo, str(test.body), head, '1' if linked else '0'],
+        cwd=test.repo, env=env, text=True, capture_output=True,
+    )
+    test.assertEqual(p.returncode, 0, p.stderr)
+    return json.loads(p.stdout), int((test.root / 'view-count').read_text())
 
 
 class CloseoutTest(unittest.TestCase):
@@ -3024,6 +3069,71 @@ No'''
         self.assertTrue(body.rstrip().endswith(FOOTER))
         self.assertEqual(self.git(self.repo, 'worktree', 'list').count('\n'), 1)
 
+    def test_open_pull_records_previous_head(self):
+        old = '1' * 40
+        env = dict(self.env, PRS=json.dumps([dict(OPEN, headRefOid=old)]))
+        code = ('import json, sys, types; sys.path.insert(0, sys.argv[1]); import closeout; '
+                'a = types.SimpleNamespace(repo="test/demo", branch="feat/demo", base="main", linked=False); '
+                'url = closeout.open_pull(a); '
+                'print(json.dumps(dict(url=url, previous_head=getattr(a, "previous_head", None))))')
+        p = subprocess.run([sys.executable, '-S', '-c', code, str(SCRIPT.parent)],
+                           cwd=self.repo, env=env, text=True, capture_output=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout), dict(url=URL, previous_head=old))
+
+    def test_post_pull_request_waits_for_late_head(self):
+        old, new = '1' * 40, '2' * 40
+        result, reads = _run_post_pull_request(
+            self, URL, old, [dict(OPEN, headRefOid=old), dict(OPEN, headRefOid=new)],
+            head=new, base='main', repo='test/demo', linked=False)
+        self.assertTrue(result['ok'], result)
+        self.assertEqual(reads, 2)
+        self.assertEqual(len(result['sleeps']), 1)
+        self.assertGreater(result['elapsed'], 0)
+
+    def test_post_pull_request_never_updates_head_fails(self):
+        old, new = '1' * 40, '2' * 40
+        result, reads = _run_post_pull_request(
+            self, URL, old, [dict(OPEN, headRefOid=old)],
+            head=new, base='main', repo='test/demo', linked=False)
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['error'], 'wrong PR head')
+        self.assertGreater(reads, 1)
+        self.assertLessEqual(result['elapsed'], 30)
+        self.assertGreaterEqual(result['elapsed'], 28)
+
+    def test_post_pull_request_unexpected_head_and_branch_fail_immediately(self):
+        old, new, other = '1' * 40, '2' * 40, '3' * 40
+        for label, views, expected_reads, expected_sleeps in (
+            ('unexpected first', [dict(OPEN, headRefOid=other)], 1, 0),
+            ('unexpected after old', [dict(OPEN, headRefOid=old), dict(OPEN, headRefOid=other)], 2, 1),
+            ('changed branch', [dict(OPEN, headRefName='other', headRefOid=old)], 1, 0),
+        ):
+            with self.subTest(label):
+                result, reads = _run_post_pull_request(
+                    self, URL, old, views,
+                    head=new, base='main', repo='test/demo', linked=False)
+                self.assertFalse(result['ok'])
+                self.assertEqual(result['error'], 'wrong PR head')
+                self.assertEqual(reads, expected_reads)
+                self.assertEqual(len(result['sleeps']), expected_sleeps)
+
+    def test_post_pull_request_new_pr_does_not_wait(self):
+        old, new = '1' * 40, '2' * 40
+        result, reads = _run_post_pull_request(
+            self, None, None, [dict(OPEN, headRefOid=old), dict(OPEN, headRefOid=new)],
+            head=new, base='main', repo='test/demo', linked=False)
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['error'], 'wrong PR head')
+        self.assertEqual(reads, 1)
+        self.assertEqual(result['sleeps'], [])
+        result, reads = _run_post_pull_request(
+            self, None, None, [dict(OPEN, headRefOid=new)],
+            head=new, base='main', repo='test/demo', linked=False)
+        self.assertTrue(result['ok'], result)
+        self.assertEqual(reads, 1)
+        self.assertEqual(result['sleeps'], [])
+
 
 class LinkedPublishTest(unittest.TestCase):
     def setUp(self):
@@ -3550,3 +3660,60 @@ esac
         self.assertFalse((self.root / 'pushes').exists())
         self.assertFalse(self.git(self.code_remote, 'branch', '--list', 'feat/demo'))
         self.assertNotIn('gh pr create', self.calls.read_text())
+
+    def test_linked_post_pull_request_waits_for_late_head(self):
+        old, new = '1' * 40, '2' * 40
+        base_open = dict(url=self.url, state='OPEN', baseRefName='develop',
+                         headRefName='feat/demo', isCrossRepository=False)
+        result, reads = _run_post_pull_request(
+            self, self.url, old, [dict(base_open, headRefOid=old), dict(base_open, headRefOid=new)],
+            head=new, base='develop', repo='test/code', linked=True)
+        self.assertTrue(result['ok'], result)
+        self.assertEqual(reads, 2)
+        self.assertEqual(len(result['sleeps']), 1)
+        self.assertGreater(result['elapsed'], 0)
+        self.assertIn(f'gh pr edit {self.url}', self.calls.read_text())
+
+    def test_linked_post_pull_request_never_unexpected_branch_and_new(self):
+        old, new, other = '1' * 40, '2' * 40, '3' * 40
+        base_open = dict(url=self.url, state='OPEN', baseRefName='develop',
+                         headRefName='feat/demo', isCrossRepository=False)
+        with self.subTest('never updates'):
+            result, reads = _run_post_pull_request(
+                self, self.url, old, [dict(base_open, headRefOid=old)],
+                head=new, base='develop', repo='test/code', linked=True)
+            self.assertFalse(result['ok'])
+            self.assertEqual(result['error'], 'wrong PR head')
+            self.assertGreater(reads, 1)
+            self.assertLessEqual(result['elapsed'], 30)
+            self.assertGreaterEqual(result['elapsed'], 28)
+        with self.subTest('unexpected head'):
+            result, reads = _run_post_pull_request(
+                self, self.url, old, [dict(base_open, headRefOid=other)],
+                head=new, base='develop', repo='test/code', linked=True)
+            self.assertFalse(result['ok'])
+            self.assertEqual(result['error'], 'wrong PR head')
+            self.assertEqual(reads, 1)
+            self.assertEqual(result['sleeps'], [])
+        with self.subTest('changed branch'):
+            result, reads = _run_post_pull_request(
+                self, self.url, old, [dict(base_open, headRefName='other', headRefOid=old)],
+                head=new, base='develop', repo='test/code', linked=True)
+            self.assertFalse(result['ok'])
+            self.assertEqual(result['error'], 'wrong PR head')
+            self.assertEqual(reads, 1)
+            self.assertEqual(result['sleeps'], [])
+        with self.subTest('new pr'):
+            result, reads = _run_post_pull_request(
+                self, None, None, [dict(base_open, headRefOid=old), dict(base_open, headRefOid=new)],
+                head=new, base='develop', repo='test/code', linked=True)
+            self.assertFalse(result['ok'])
+            self.assertEqual(result['error'], 'wrong PR head')
+            self.assertEqual(reads, 1)
+            self.assertEqual(result['sleeps'], [])
+            result, reads = _run_post_pull_request(
+                self, None, None, [dict(base_open, headRefOid=new)],
+                head=new, base='develop', repo='test/code', linked=True)
+            self.assertTrue(result['ok'], result)
+            self.assertEqual(reads, 1)
+            self.assertEqual(result['sleeps'], [])
