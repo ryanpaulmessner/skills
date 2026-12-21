@@ -46,6 +46,7 @@ PULL_URL = re.compile(r'https://github\.com/[^/\s]+/[^/\s]+/pull/[0-9]+')
 # in_review: an open pull request with no build terminal; the pull request is the ask.
 PICKUPS = {'unclaimed', 'building', 'held', 'waiting_on_you', 'waiting_for_slot', 'needs_design', 'in_review',
            'waiting_for_undo', *STOPPED}
+SLOT_JOBS = {'fix_round', 'resume', 'step_up'}
 
 
 def read(command, cwd=None):
@@ -199,6 +200,30 @@ def hold_state(tickets, holds, asks, in_review=frozenset(), ready=None):
                           **({ready[key]: True} if key in ready else {}),
                           **({'limit_cleared': True, 'model': limit_models[key]} if cleared else {})})
     return waiting, stale, limit_holds, ready_to_resume
+
+
+def slot_waiting(capacity):
+    # A finishing job queued in waiting or granted is already waiting for dispatch,
+    # not an unreviewed build report.
+    waiting = set()
+    for field in ('waiting', 'granted'):
+        rows = capacity.get(field) if isinstance(capacity, dict) else None
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if (isinstance(row, dict) and isinstance(row.get('ticket'), str)
+                    and row.get('job') in SLOT_JOBS):
+                waiting.add(row['ticket'])
+    return waiting
+
+
+def filter_unreported(reports, capacity=None):
+    if not reports:
+        return reports
+    if capacity is None:
+        capacity = read(['docket', 'capacity', '--json'])
+    queued_slots = slot_waiting(capacity)
+    return [row for row in reports if row['id'] not in queued_slots]
 
 
 def unreported(tickets, excluded):
@@ -393,6 +418,7 @@ def main():
                 ready = {key: flag for key, flag in ready.items() if key in owned}
             outside, needs_design, attention, skipped, _, _, finished = (report[key] for key in keys)
             reports, stale, limit_holds, ready_to_resume = board_limit_holds(report, holds, skip=ready.keys())
+            reports = filter_unreported(reports)
             stale = [row for row in stale if row['id'] not in ready] + ready_entries(holds, ready)
             return emit(pending, report['board'] == 'work' or bool(ready) or bool(ready_to_resume),
                         outside, needs_design, attention, skipped, reports, stale, finished,
@@ -437,6 +463,7 @@ def main():
                 if state.get("kind") == "stalled":
                     entry.update({k: state[k] for k in ("root", "why") if k in state})
                 outside.append(entry)
+        capacity = None
         if outside:
             # Ready omits live builds even before they claim their tickets.
             capacity = read(["docket", "capacity", "--json"])
@@ -456,7 +483,7 @@ def main():
             stale = [row for row in stale if row['id'] in owned]
             limit_holds = [row for row in limit_holds if row['id'] in owned]
             ready_to_resume = [row for row in ready_to_resume if row['id'] in owned]
-        reports = unreported(tickets, excluded | waiting)
+        reports = filter_unreported(unreported(tickets, excluded | waiting), capacity)
         finished = finished_epics(tickets)
         work = work or bool(finished or ready_to_resume) or any(flag in row for row in stale for flag in READY)
         return emit(pending, work, outside, needs_design, attention, skipped, reports, stale, finished,

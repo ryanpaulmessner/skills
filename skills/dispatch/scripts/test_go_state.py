@@ -20,7 +20,7 @@ class GoStateTest(unittest.TestCase):
     def run_script(self, tickets, queued=(), running=(), ready=(), pickup=None, builds=(),
                    published=(), holds=None, other=(), stalled=(), skipped=(), questions=(), steps=(),
                    why=None, board=None, labels=None, peer=None, scope=None, chats=(), pulls=None, pull_records=None,
-                   limited=None):
+                   capacity_waiting=(), capacity_granted=(), limited=None):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         subprocess.run(['git', 'init', '-q', temp.name], check=True)
@@ -127,7 +127,8 @@ else: sys.exit(2)
             '    print(json.dumps([t for t in tickets if t["id"] in ready or\n'
             '                      (t["id"] in queued and pickup.get(t["id"]) != "needs_design")]))\n'
             'elif sys.argv[1:]==["capacity","--json"]:\n'
-            f'    print(json.dumps({{"ids": {running!r}, "running": {len(running) if running is not None else None}}}))\n'
+            f'    print(json.dumps({{"ids": {running!r}, "running": {len(running) if running is not None else None}, '
+            f'"waiting": {list(capacity_waiting)!r}, "granted": {list(capacity_granted)!r}}}))\n'
             'else: sys.exit(2)\n')
         docket.chmod(0o755)
         env = os.environ.copy()
@@ -246,6 +247,32 @@ else: sys.exit(2)
             other=[ticket('b-busy', 'in_progress')])
         self.assertEqual(result.returncode, 4, result.stderr)
         self.assertEqual([r['id'] for r in out['unreported']], ['a-2', 'a-3'])
+
+    def test_slot_waiting_or_granted_finishing_jobs_are_not_unreported(self):
+        keys = ['a-fix', 'a-resume', 'a-step', 'a-granted', 'a-pick', 'a-plain']
+        waiting = [
+            {'ticket': 'a-fix', 'job': 'fix_round'},
+            {'ticket': 'a-resume', 'job': 'resume'},
+            {'ticket': 'a-step', 'job': 'step_up'},
+            {'ticket': 'a-pick', 'job': 'after_pick'},
+        ]
+        granted = [{'ticket': 'a-granted', 'job': 'fix_round'}]
+        with self.subTest('legacy'):
+            result, out = self.run_script(
+                [ticket(k, 'in_progress') for k in keys],
+                builds=[(k, 'idle', True) for k in keys],
+                capacity_waiting=waiting, capacity_granted=granted)
+            self.assertEqual(result.returncode, 4, result.stderr)
+            self.assertEqual([r['id'] for r in out['unreported']], ['a-pick', 'a-plain'])
+        with self.subTest('board'):
+            board = dict(board='empty', stale_holds=[], finished_epics=[], go_outside_queue=[],
+                         needs_design=[], needs_attention=[], skipped_builds=[],
+                         unreported=[{'id': k, 'report': f'/tmp/{k}/report-r2.md'} for k in keys])
+            result, out = self.run_script(
+                [ticket(k, 'in_progress') for k in keys],
+                board=board, capacity_waiting=waiting, capacity_granted=granted)
+            self.assertEqual(result.returncode, 4, result.stderr)
+            self.assertEqual([r['id'] for r in out['unreported']], ['a-pick', 'a-plain'])
 
     def test_linked_holds_wait_on_the_ask_not_its_ticket(self):
         old = (datetime.now(timezone.utc) - timedelta(minutes=90)).isoformat()
