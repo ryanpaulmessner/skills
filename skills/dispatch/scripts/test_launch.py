@@ -1643,6 +1643,67 @@ else:
         self.assertEqual(self.git('rev-parse', 'HEAD', cwd=self.tree), target)
         self.assertIn(f'- Base SHA: {target}', self.loop.read_text())
 
+    def test_work_branch_refuses_unrecognized_branch_names(self):
+        remote = self.root / 'origin.git'
+        self.git('init', '-q', '--bare', '-b', 'main', remote)
+        self.git('remote', 'add', 'origin', remote)
+        self.git('push', '-q', 'origin', 'main')
+        self.git('switch', '-qc', 'work')
+        self.git('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                 'commit', '-qm', 'integration', '--allow-empty')
+        self.git('push', '-q', 'origin', 'work')
+        self.git('switch', '-q', 'main')
+        self.env['BRANCHES'] = '{"work_branch":"work","default_branch":"main"}'
+
+        # prepare refuses with nothing created.
+        for bad in ('my-change', 'feat/demo-1', 'feat/other-1-change'):
+            with self.subTest(cmd='prepare', branch=bad):
+                out = self.prepare(branch=bad, code=2)
+                self.assertIn('<kind>/<ticket-id>-<slug>', out)
+                self.assertIn('fix/demo-1-my-change', out)
+                self.assertFalse(self.tree.exists())
+                self.assertFalse(self.loop.exists())
+                self.assertFalse(self.brief.exists())
+                self.assertEqual(self.git('branch', '--list', bad), '')
+
+        # --self refuses with nothing created.
+        out = self.prepare('--self', '--design', 'none', branch='my-change', code=2)
+        self.assertIn('<kind>/<ticket-id>-<slug>', out)
+        self.assertIn('fix/demo-1-my-change', out)
+        self.assertFalse(self.tree.exists())
+        self.assertFalse(self.loop.exists())
+
+        # go refuses with nothing created.
+        fills = self.root / 'fills.md'
+        fills.write_text('## Goal\nx\n')
+        out = self.cli('go', 'demo-1', '--name', 'demo-build', '--branch', 'my-change',
+                       '--model', 'p/m', '--from', fills, code=2)
+        self.assertIn('<kind>/<ticket-id>-<slug>', out)
+        self.assertIn('fix/demo-1-my-change', out)
+        self.assertFalse(self.tree.exists())
+        self.assertFalse(self.loop.exists())
+        self.assertFalse(self.brief.exists())
+        self.assertEqual(self.git('branch', '--list', 'my-change'), '')
+
+    def test_linked_repo_refuses_unrecognized_branch_even_on_default(self):
+        code_repo = self.root / 'code'
+        code_repo.mkdir()
+        self.env['BRANCHES'] = json.dumps({
+            'work_branch': 'main',
+            'default_branch': 'main',
+            'code_repo': str(code_repo),
+        })
+        out = self.prepare(branch='my-change', code=2)
+        self.assertIn('<kind>/<ticket-id>-<slug>', out)
+        self.assertIn('fix/demo-1-my-change', out)
+        self.assertFalse(self.tree.exists())
+        self.assertFalse(self.loop.exists())
+
+    def test_default_branch_unlinked_allows_arbitrary_branch(self):
+        self.env['BRANCHES'] = '{"work_branch":"main","default_branch":"main"}'
+        self.prepare(branch='my-change')
+        self.assertEqual(self.git('branch', '--show-current', cwd=self.tree), 'my-change')
+
     def test_default_branch(self):
         self.assertIn('default', self.prepare(branch='main', code=2))
 

@@ -19,6 +19,7 @@ import time
 # Isolated Python omits the script directory from the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ask
+import branch_name
 import loop_record
 import instruct
 import docket_query
@@ -140,7 +141,7 @@ def main_checkout(tree):
     return Path(first.removeprefix('worktree ')).resolve(strict=True)
 
 
-def check_branch(tree, branch):
+def check_branch(tree, branch, tickets=None):
     checkout = main_checkout(tree)
     names = SYNC['branches'](checkout)
     if names:
@@ -149,6 +150,8 @@ def check_branch(tree, branch):
             raise ValueError(f'default branch: {branch}')
         if branch == work:
             raise ValueError(f'work branch: {branch}')
+        if tickets is not None and branch_name.needs_recognized_branch(checkout):
+            branch_name.check_branch_name(branch, tickets)
         return SYNC['remote_tip'](work, checkout) if work != default else 'HEAD'
     default = subprocess.run(['git', '-C', tree, 'symbolic-ref', '-q', 'refs/remotes/origin/HEAD'],
                              capture_output=True, text=True, check=False)
@@ -424,12 +427,12 @@ def prepare(args):
     if args.command == 'go' and not args.self:
         check_provider(model)
     if not args.worktree or not tree.exists():
-        start_point = check_branch(repo, args.branch)
+        start_point = check_branch(repo, args.branch, tickets=tickets)
         if tree.exists() or tree.is_symlink():
             raise ValueError(f'worktree path in use: {tree}')
         git(repo, 'worktree', 'add', '--no-track', '-b', args.branch, tree, start_point)
     else:
-        check_branch(tree, args.branch)
+        check_branch(tree, args.branch, tickets=tickets)
     base = check_tree(tree, args.branch)
     fields = {'Build name': args.name, 'Tickets': ' '.join(tickets), 'Worktree': tree,
               'Branch': args.branch, 'Base SHA': base, 'Coordinator': coordinator}
