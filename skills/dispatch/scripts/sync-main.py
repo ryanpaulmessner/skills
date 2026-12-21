@@ -62,26 +62,26 @@ def remote_tip(branch, checkout='.'):
         raise Refused(f'missing origin/{branch}; fetch origin and check the work branch')
 
 
-def main_checkout_mode(default_branch, default_tip, *, dry_run=False):
+def main_checkout_mode(work_branch, work_tip, *, dry_run=False):
     path = '.agents/closeout.toml'
     env = None
     scratch = None
     try:
-        present = subprocess.run(['git', 'cat-file', '-e', f'{default_tip}^{{commit}}'],
+        present = subprocess.run(['git', 'cat-file', '-e', f'{work_tip}^{{commit}}'],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if present.returncode != 0:
             if not dry_run:
                 raise Refused(
-                    f'missing commit {default_tip} for origin/{default_branch}; check the fetch refspec and retry'
+                    f'missing commit {work_tip} for origin/{work_branch}; check the fetch refspec and retry'
                 )
             scratch = Path(tempfile.mkdtemp(prefix='sync-main-cfg-')).resolve()
             env = dict(os.environ,
                        GIT_ALTERNATE_OBJECT_DIRECTORIES=str(Path('.git/objects').resolve()),
                        GIT_OBJECT_DIRECTORY=str(scratch))
             subprocess.run(['git', 'fetch', '-q', '--no-write-fetch-head', '--no-tags', '--refmap=',
-                            '--no-auto-maintenance', '--no-recurse-submodules', 'origin', default_branch],
+                            '--no-auto-maintenance', '--no-recurse-submodules', 'origin', work_branch],
                            env=env, stdout=subprocess.PIPE, check=True)
-        entry = os.fsdecode(subprocess.run(['git', 'ls-tree', default_tip, '--', path],
+        entry = os.fsdecode(subprocess.run(['git', 'ls-tree', work_tip, '--', path],
                                            env=env, stdout=subprocess.PIPE, check=True).stdout.rstrip(b'\n'))
         if not entry:
             return 'default_branch'
@@ -121,11 +121,6 @@ def checkout_base(*, dry_run=False):
     default, work = branches() or (branch, branch)
     if default != branch:
         raise Refused('docket default branch differs from origin HEAD')
-    mode = main_checkout_mode(default, default_tip, dry_run=dry_run)
-    expected = work if mode == 'work_branch' and work != default else default
-    if line('branch', '--show-current') != expected:
-        kind = 'work' if expected == work and work != default else 'default'
-        raise Refused(f'expected {kind} branch {expected}')
     target = default_tip
     if work != default:
         ref = 'refs/heads/' + work
@@ -136,6 +131,11 @@ def checkout_base(*, dry_run=False):
     # A narrow fetch refspec can leave a stale tracking ref even with --prune.
     if not dry_run and remote_tip(work) != target:
         raise Refused(f'stale origin/{work}; check the fetch refspec and retry')
+    mode = main_checkout_mode(work, target, dry_run=dry_run) if work != default else 'default_branch'
+    expected = work if mode == 'work_branch' and work != default else default
+    if line('branch', '--show-current') != expected:
+        kind = 'work' if expected == work and work != default else 'default'
+        raise Refused(f'expected {kind} branch {expected}')
     return default, work, target
 
 
