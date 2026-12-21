@@ -13,7 +13,7 @@ Read-only except the capture-only ticket filing in step 6: no launches, terminal
 
 ## Repo roles
 
-Resolve `$HC_TERMINAL_ID` with `hc get`. Match each live `labels.role` by machine, resolved main checkout and coordinator `labels.scope` (absent = repo), never name; exclude builds and scratch terminals. Report both addresses or gaps; ambiguous roles stay unknown. Only `owner-chat` skips filing capture-only tickets in step 6; `coordinator` follows step 6 as written. Compare instruction notes with loop outcomes, then lead the answer with:
+Resolve `$HC_TERMINAL_ID` with `hc get`. Match each live `labels.role` by machine, resolved main checkout and coordinator `labels.scope` (absent = repo), never name; exclude builds and scratch terminals. Report both addresses or gaps; ambiguous roles stay unknown. Both `owner-chat` and `issue-chat` skip filing capture-only tickets in step 6; `coordinator` follows step 6 as written. Compare instruction notes with loop outcomes, then lead the answer with:
 
 - `owner-chat`: outstanding owner decisions, pending instructions, what changed and one next action.
 - `coordinator`: unhandled instruction notes, live builds, missing reports, holds, available slots and review state.
@@ -34,7 +34,9 @@ Resolve `$HC_TERMINAL_ID` with `hc get`. Match each live `labels.role` by machin
 
    For every listed terminal, read `hc get <address> --json`: record address, name, `labels.ticket`, parent, cwd, state and native status. `hc ls` JSON omits labels; `--label ticket=<ticket-id>` filters an already-known ticket, not all builds. Builds use the ticket label and coordinator parent from `dispatch`; do not filter by agent name (`env` or a null agent can be a valid build). Preserve machine-qualified addresses.
 
-   Match app spaces/tabs/panes to core terminals by address, not display name. A live terminal without an app pane can be hidden, not failed. App unavailability leaves presentation unknown, not terminal state. Account for all terminals as builds, repo coordinators, the global coordinator (`role=global-coordinator`), other programs or unclassified; ambiguous ownership stays unclassified. Finish with core/app read results and a location or explicit gap for each build.
+   **Issue chats:** Separate `role=issue-chat` before matching builds, including in history and readiness checks. Its ticket label never establishes build ownership. List each live chat by address and ticket; check `$TICKETS show <ticket-id> --json` in its main checkout and flag a closed ticket's chat as **stale**.
+
+   Match app spaces/tabs/panes to core terminals by address, not display name. A live terminal without an app pane can be hidden, not failed. App unavailability leaves presentation unknown, not terminal state. Account for all terminals as builds, issue chats, repo coordinators, the global coordinator (`role=global-coordinator`), other programs or unclassified; ambiguous ownership stays unclassified. Finish with core/app read results and a location or explicit gap for each build.
 
 2. **In flight and Needs you.** For each build, use `dispatch`'s “Observe and steer” state definitions, but only its reads here. Native `state` (`live`/`finished`) and status (`working`, `idle`, `done`, `blocked`, `error`, or absent) are separate from workflow progress. A done turn is not an accepted report. Read `hc read <address> --lines 80` when a question, stopped build or failure needs explanation; incomplete history is a gap, and screen prose does not replace native status.
 
@@ -85,6 +87,7 @@ Use these short sections; no raw JSON or full backlog dump:
 - **Live state:** observation time, core/app availability and gaps. Per repo list coordinator addresses by scope: repo or top-level epic ID and title. Follow `parent` from approved work; mark initiatives without a live coordinator “covered by repo coordinator” if present.
 - **Parked** (if any): one line of repo names. Exclude them from all other sections, even with Go.
 - **Needs you (N / unknown):** ticket and terminal, what each needs, evidence and age when known.
+- **Issue chats:** ticket → address and any stale or unknown status.
 - **In flight:** ticket → terminal/parent → app location, native state/status and report/review progress; or **No builds running** when established above.
 - **Frontier:** repo → epic groups and counts, a few candidate IDs, and `pickup` for every approved queue entry; distinguish in-flight exclusions and incomplete scans.
 - **Unpushed:** repo/branch ahead counts, unknowns, cached-ref caveat.
