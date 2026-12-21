@@ -13,6 +13,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ask
+import house_toml
 
 
 class Refused(ValueError):
@@ -61,6 +62,48 @@ def remote_tip(branch, checkout='.'):
         raise Refused(f'missing origin/{branch}; fetch origin and check the work branch')
 
 
+def main_checkout_mode(default_branch, default_tip, *, dry_run=False):
+    path = '.agents/closeout.toml'
+    env = None
+    scratch = None
+    try:
+        present = subprocess.run(['git', 'cat-file', '-e', f'{default_tip}^{{commit}}'],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if present.returncode != 0:
+            if not dry_run:
+                raise Refused(
+                    f'missing commit {default_tip} for origin/{default_branch}; check the fetch refspec and retry'
+                )
+            scratch = Path(tempfile.mkdtemp(prefix='sync-main-cfg-')).resolve()
+            env = dict(os.environ,
+                       GIT_ALTERNATE_OBJECT_DIRECTORIES=str(Path('.git/objects').resolve()),
+                       GIT_OBJECT_DIRECTORY=str(scratch))
+            subprocess.run(['git', 'fetch', '-q', '--no-write-fetch-head', '--no-tags', '--refmap=',
+                            '--no-auto-maintenance', '--no-recurse-submodules', 'origin', default_branch],
+                           env=env, stdout=subprocess.PIPE, check=True)
+        entry = os.fsdecode(subprocess.run(['git', 'ls-tree', default_tip, '--', path],
+                                           env=env, stdout=subprocess.PIPE, check=True).stdout.rstrip(b'\n'))
+        if not entry:
+            return 'default_branch'
+        mode, kind, blob = entry.split('\t', 1)[0].split()
+        if not (mode.startswith('100') and kind == 'blob'):
+            raise Refused(f'{path} must be a regular file')
+        raw = subprocess.run(['git', 'cat-file', 'blob', blob],
+                             env=env, stdout=subprocess.PIPE, check=True).stdout
+        data = house_toml.loads(raw.decode('utf-8'))
+    except Refused:
+        raise
+    except (ValueError, subprocess.CalledProcessError) as error:
+        raise Refused(f'invalid {path}: {error}') from error
+    finally:
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
+    value = data.get('main_checkout', 'default_branch')
+    if value not in ('default_branch', 'work_branch'):
+        raise Refused(f'invalid {path}: main_checkout must be "default_branch" or "work_branch"')
+    return value
+
+
 def checkout_base(*, dry_run=False):
     if any(os.environ.get(key) for key in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE')):
         raise Refused('explicit Git directory, worktree or index override')
@@ -72,14 +115,18 @@ def checkout_base(*, dry_run=False):
     if not head.startswith('ref: refs/heads/'):
         raise Refused('cannot determine origin default branch')
     branch = head.split('/', 2)[2].split('\t')[0]
-    if line('branch', '--show-current') != branch:
-        raise Refused(f'expected default branch {branch}')
+    default_tip = advertised.partition('\t')[0]
     if not dry_run:
         git('fetch', '-q', '--prune', 'origin')
     default, work = branches() or (branch, branch)
     if default != branch:
         raise Refused('docket default branch differs from origin HEAD')
-    target = advertised.partition('\t')[0]
+    mode = main_checkout_mode(default, default_tip, dry_run=dry_run)
+    expected = work if mode == 'work_branch' and work != default else default
+    if line('branch', '--show-current') != expected:
+        kind = 'work' if expected == work and work != default else 'default'
+        raise Refused(f'expected {kind} branch {expected}')
+    target = default_tip
     if work != default:
         ref = 'refs/heads/' + work
         refs = line('ls-remote', '--heads', 'origin', ref).splitlines()
@@ -258,7 +305,7 @@ def main():
 
 def sync_checkout(args):
     default, branch, target = checkout_base(dry_run=args.dry_run)
-    if branch != default:
+    if branch != default and line('branch', '--show-current') != branch:
         # Dropping a copy normally means advancing the index underneath it.
         # Leave both intact here; records excludes copies already on this tip.
         if not args.dry_run:
