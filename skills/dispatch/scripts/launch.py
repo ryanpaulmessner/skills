@@ -977,7 +977,38 @@ def stopped_advice(ticket, flags):
     return f'find the build with {lookup}, then hc read <address>'
 
 
-def check_round_pickup(ticket, ready, shown, stalled, live):
+def slots_supported():
+    """docket-nwi.13 adds `docket slot`. Before it, slot calls are skipped and jobs run as before."""
+    try:
+        return subprocess.run(['docket', 'slot', '--help'], capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def slot_ask(ticket, kind):
+    """Ask docket for a slot for a finishing job. Returns only on a grant; nothing may be sent before this."""
+    if not slots_supported():
+        return
+    capacity = json.loads(output('docket', 'capacity', '--json'))
+    granted = capacity.get('granted') if isinstance(capacity, dict) else None
+    if any(isinstance(row, dict) and row.get('ticket') == ticket for row in granted or []):
+        return  # A rerun after the grant: a ticket has one job at a time, and its grant is already held.
+    result = subprocess.run(['docket', 'slot', 'ask', ticket, kind, '--json'],
+                            capture_output=True, text=True, timeout=60)
+    if result.returncode == 2:
+        raise ValueError(f'{ticket}: docket refused the {kind} slot ask: {result.stderr.strip() or result.stdout.strip()}')
+    if result.returncode:
+        raise ValueError(f'docket slot ask {ticket} {kind} exited {result.returncode}: {result.stderr.strip()}')
+    reply = json.loads(result.stdout)
+    state = reply.get('state') if isinstance(reply, dict) else None
+    if state == 'granted':
+        return
+    if state == 'waiting':
+        raise ValueError(f'{ticket}: waiting for a slot; nothing sent; rerun on the grant')
+    raise ValueError(f'{ticket}: {kind} slot ask returned {state}; nothing sent')
+
+
+def check_round_pickup(ticket, ready, shown, stalled, live, in_next):
     if ready is None:
         raise ValueError(f"{ticket} absent from docket ready --go; docket show: {shown['status']}")
     pickup = ready['pickup']
@@ -989,13 +1020,16 @@ def check_round_pickup(ticket, ready, shown, stalled, live):
     # ready --go accounts for inherited Go and closed dependencies. Only hc can
     # confirm a stale claim has no writer, so start still checks every ticket.
     allowed = {'unclaimed': True, 'building': bool(live) or ready.get('stale_claim') is True,
-               'turn_ended': bool(live)}
+               'turn_ended': bool(live), 'granted': bool(live) or in_next,
+               'waiting_for_slot': bool(live) and in_next}
     if not allowed.get(pickup):
         raise ValueError(f'{ticket}: cannot resume pickup {pickup}; inspect docket ready --go')
     if live and stalled and stalled['accounted'].get('terminal') not in (None, live):
         raise ValueError(f'{ticket}: terminal mismatch; inspect docket stalled')
     if live and kind == 'turn_ended':
         return
+    if pickup in ('granted', 'waiting_for_slot') and kind in (None, 'waiting_for_slot'):
+        return  # docket granted it, or it is next with a live build; allowed above
     if kind in ('turn_ended', 'build_blocked', 'build_error', 'waiting_on_you', 'asked',
                 'in_review', 'needs_design', 'waiting_for_slot'):
         raise ValueError(f'{ticket}: inspect docket stalled ({kind})')
@@ -1081,7 +1115,10 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
         if 'held' in pickups:
             raise ValueError(f'{ticket} is held; review before running docket release {ticket}')
         in_next = isinstance(capacity['next'], list) and ticket in capacity['next']
-        if not live and in_next:
+        granted = any(isinstance(row, dict) and row.get('ticket') == ticket for row in capacity.get('granted') or [])
+        # A granted slot is held for this ticket, so a full limit does not contradict it.
+        granted = granted or (in_next and pickups in (['granted'], ['waiting_for_slot']))
+        if not live and in_next and not granted:
             # Do not trust a contradictory capacity snapshot, even with a queued ID.
             remaining = capacity.get('remaining', 1)  # older snapshots omit this field
             if (capacity.get('status', 'available') != 'available'
@@ -1098,8 +1135,10 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
             shown = json.loads(output('docket', 'show', ticket, '--json')) if not rows else None
             stalled = json.loads(output('docket', 'stalled', *flags, '--json'))['tickets'] if rows else []
             accounted = next((row for row in stalled if row['id'] == ticket), None)
-            check_round_pickup(ticket, rows[0] if rows else None, shown, accounted, live)
-        elif not proposal and pickups != ['unclaimed']:
+            check_round_pickup(ticket, rows[0] if rows else None, shown, accounted, live, in_next)
+        # Docket capacity grants slots on read (docket-nwi.11) while ready --go may still say
+        # waiting_for_slot, so a granted ticket in capacity next starts either way.
+        elif not proposal and pickups != ['unclaimed'] and not (in_next and pickups in (['waiting_for_slot'], ['granted'])):
             raise ValueError(f'{ticket} not unclaimed in docket ready --go')
         if not resuming and not restart:
             available(name, tickets, tree)
@@ -1175,9 +1214,11 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
             claim_failed = False
             if not resuming:
                 # The new terminal changes pickup to building. Use the pre-launch snapshot.
-                unclaimed = {row['id'] for row in ready if row.get('pickup') == 'unclaimed'}
+                claimable = {row['id'] for row in ready
+                             if row.get('pickup') in ('unclaimed', 'granted', 'waiting_for_slot')
+                             and row.get('status') != 'in_progress'}
                 for target in tickets:
-                    if target not in unclaimed:
+                    if target not in claimable:
                         continue
                     try:
                         output('docket', 'update', target, '--status', 'in_progress')
@@ -1249,6 +1290,8 @@ def main():
     elif args.command == 'restart':
         return start(args.ticket, restart=True, model=args.model)
     elif args.command == 'round':
+        if args.source:
+            slot_ask(args.ticket, 'fix_round')  # Before any round writes: a waiting ask changes nothing.
         with ask.git_lock():
             checked_model = prepare_round(args.ticket, args.source, model=args.model)
         if args.source:

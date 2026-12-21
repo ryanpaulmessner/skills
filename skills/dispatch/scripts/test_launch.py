@@ -127,6 +127,12 @@ elif name == 'docket' and args[0] == 'show' and args[2:] == ['--json']:
                           visual='specified' if specified else 'yes' if labels else 'no',
                           visual_quote='Align left.\\nKeep it blue.' if specified else None,
                           go=None, blocked_by=['demo-2'])))
+elif name == 'docket' and args == ['slot', '--help']:
+    sys.exit(0 if os.getenv('SLOT') else 2)  # docket-nwi.13 adds the slot verb; unset means pre-nwi.13
+elif name == 'docket' and args[:1] == ['slot']:
+    print(os.getenv('SLOT_REPLY', '{"state":"granted"}'))
+    print(os.getenv('SLOT_ERR', ''), end='', file=sys.stderr)
+    sys.exit(int(os.getenv('SLOT_EXIT', '0')))
 elif name == 'docket' and args == ['capacity', '--json']:
     print(os.getenv('CAPACITY', '{"running":0,"next":["demo-1"]}'))
 elif name == 'docket' and args[:3] == ['ready', '--go', '--scope']:
@@ -1133,6 +1139,97 @@ else:
         self.assertIn('demo-1: this project is parked; only the owner brings it back', error)
         self.assertFalse(any(c[:2] in (['hc', 'run'], ['docket', 'hold']) for c in self.calls))
 
+    # sk-h8c: ported from desktop skills 6ffb724ef (sk-rdz), 493ef25dd (sk-vk9), e526f1776 (sk-xr6.44).
+    def slots(self, reply='{"state":"granted"}', code=0, err=''):
+        self.env.update(SLOT='1', SLOT_REPLY=reply, SLOT_EXIT=str(code), SLOT_ERR=err)
+
+    def slot_calls(self):
+        return [c[2:] for c in self.calls if c[:2] == ['docket', 'slot'] and c[2:] != ['--help']]
+
+    def test_granted_slot_starts_while_ready_says_waiting(self):
+        # docket-nwi.11: capacity grants on read; ready --go can still say waiting_for_slot.
+        self.prepare()
+        self.fill()
+        self.env['READY'] = '[{"id":"demo-1","pickup":"waiting_for_slot"}]'
+        self.env['CAPACITY'] = '{"status":"limit reached","running":4,"remaining":0,"next":["demo-1"]}'
+        self.assertIn('t9', self.cli('start', 'demo-1'))
+
+    def test_waiting_without_grant_still_refused(self):
+        self.prepare()
+        self.fill()
+        self.env['READY'] = '[{"id":"demo-1","pickup":"waiting_for_slot"}]'
+        self.env['CAPACITY'] = '{"status":"available","running":3,"remaining":1,"next":["demo-11"]}'
+        self.assertIn('not unclaimed in docket ready --go', self.cli('start', 'demo-1', code=2))
+        self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+    def test_granted_new_start_starts_when_next(self):
+        # Shape captured from docket 87e8c8a9: pickup granted, ticket listed in capacity next and granted.
+        self.prepare()
+        self.fill()
+        self.env['READY'] = '[{"id":"demo-1","pickup":"granted"}]'
+        self.env['CAPACITY'] = json.dumps(dict(status='available', running=1, remaining=9, next=['demo-1'], granted=[
+            dict(ticket='demo-1', project='demo', job='new', slot='guaranteed',
+                 at='2026-12-21T16:24:16Z', expires='2026-12-21T16:34:16Z')]))
+        self.assertIn('t9', self.cli('start', 'demo-1'))
+
+    def test_granted_not_in_next_refused(self):
+        self.prepare()
+        self.fill()
+        self.env.update(READY='[{"id":"demo-1","pickup":"granted"}]', CAPACITY='{"running":0,"next":[]}')
+        self.assertIn('not unclaimed in docket ready --go', self.cli('start', 'demo-1', code=2))
+        self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+    def test_first_launch_claims_granted_and_slot_waiting_tickets(self):
+        self.prepare('--also', 'demo-2', 'demo-3')
+        self.fill()
+        self.env['READY'] = json.dumps([dict(id='demo-1', pickup='granted', status='open'),
+                                        dict(id='demo-2', pickup='waiting_for_slot', status='open'),
+                                        dict(id='demo-3', pickup='waiting_for_slot', status='in_progress')])
+        self.assertIn('t9', self.cli('start', 'demo-1'))
+        self.assertEqual([c for c in self.calls if c[:2] == ['docket', 'update']], [
+            ['docket', 'update', 'demo-1', '--status', 'in_progress'],
+            ['docket', 'update', 'demo-2', '--status', 'in_progress'],
+        ])
+
+    def round_source(self):
+        source = self.root/'findings.md'
+        source.write_text('## This round\nFix the gate.')
+        return source
+
+    def test_round_asks_for_grant_then_sends(self):
+        self.live_build('idle')
+        self.slots()
+        self.assertEqual(self.cli('round', 'demo-1', '--from', self.round_source()).splitlines()[-1], 't9')
+        self.assertEqual(self.slot_calls(), [['ask', 'demo-1', 'fix_round', '--json']])
+        self.assertTrue(any(c[:2] == ['hc', 'send'] for c in self.calls))
+
+    def test_round_waiting_for_slot_sends_nothing(self):
+        self.live_build('idle')
+        self.slots('{"state":"waiting"}')
+        before = self.loop.read_bytes()
+        self.assertIn('waiting for a slot; nothing sent', self.cli('round', 'demo-1', '--from', self.round_source(), code=2))
+        self.assertEqual(self.loop.read_bytes(), before)
+        self.assertFalse(any(c[:2] in (['hc', 'send'], ['hc', 'run']) for c in self.calls))
+        self.assertFalse((self.docs/'brief-r2.md').exists())
+
+    def test_round_refused_ask_stops_with_docket_message(self):
+        self.live_build('idle')
+        self.slots(code=2, err='demo-1: no build for this ticket')
+        self.assertIn('no build for this ticket', self.cli('round', 'demo-1', '--from', self.round_source(), code=2))
+        self.assertFalse(any(c[:2] == ['hc', 'send'] for c in self.calls))
+
+    def test_granted_rerun_uses_grant_without_asking(self):
+        self.live_build('idle')
+        self.slots()
+        self.env['CAPACITY'] = '{"running":1,"next":["demo-1"],"granted":[{"ticket":"demo-1","job":"fix_round"}]}'
+        self.assertEqual(self.cli('round', 'demo-1', '--from', self.round_source()).splitlines()[-1], 't9')
+        self.assertEqual(self.slot_calls(), [])
+
+    def test_no_slot_verb_round_unchanged(self):
+        self.live_build('idle')
+        self.assertEqual(self.cli('round', 'demo-1', '--from', self.round_source()).splitlines()[-1], 't9')
+        self.assertEqual(self.slot_calls(), [])
+
     def test_build_limit_refusal(self):
         self.prepare()
         self.fill()
@@ -1934,3 +2031,27 @@ class PiStartupUnitTest(unittest.TestCase):
         self.assertIn('pin=none', error)
         self.assertFalse(any(c[:2] == ['hc', 'send'] for c in calls))
         self.assertFalse(any(c[:2] == ['hc', 'keys'] for c in calls))
+
+
+class RoundPickupTest(unittest.TestCase):
+    # check_round_pickup is pure; load launch.py's namespace instead of running the CLI.
+    def check(self, pickup, in_next, live, kind=None):
+        import runpy
+        namespace = runpy.run_path(str(SCRIPT), run_name='launch_under_test')
+        stalled = {'accounted': {'kind': kind}} if kind else None
+        namespace['check_round_pickup']('demo-1', {'pickup': pickup}, {'status': 'open'}, stalled, live, in_next)
+
+    def test_granted_with_live_build_allowed(self):
+        self.check('granted', in_next=False, live='t9', kind='turn_ended')
+        self.check('granted', in_next=True, live='t9', kind=None)
+
+    def test_waiting_in_next_with_live_build_allowed(self):
+        self.check('waiting_for_slot', in_next=True, live='t9', kind='waiting_for_slot')
+
+    def test_waiting_not_in_next_refused(self):
+        with self.assertRaisesRegex(ValueError, 'cannot resume pickup waiting_for_slot'):
+            self.check('waiting_for_slot', in_next=False, live='t9', kind='waiting_for_slot')
+
+    def test_granted_neither_next_nor_live_refused(self):
+        with self.assertRaisesRegex(ValueError, 'cannot resume pickup granted'):
+            self.check('granted', in_next=False, live=None, kind=None)
