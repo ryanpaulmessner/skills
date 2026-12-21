@@ -72,13 +72,16 @@ def checkout_base(*, dry_run=False):
     if not head.startswith('ref: refs/heads/'):
         raise Refused('cannot determine origin default branch')
     branch = head.split('/', 2)[2].split('\t')[0]
-    if line('branch', '--show-current') != branch:
-        raise Refused(f'expected default branch {branch}')
-    if not dry_run:
-        git('fetch', '-q', '--prune', 'origin')
     default, work = branches() or (branch, branch)
     if default != branch:
         raise Refused('docket default branch differs from origin HEAD')
+    allowed = (default, work) if work != default else (default,)
+    if line('branch', '--show-current') not in allowed:
+        if work != default:
+            raise Refused(f'expected default branch {default} or work branch {work}')
+        raise Refused(f'expected default branch {default}')
+    if not dry_run:
+        git('fetch', '-q', '--prune', 'origin')
     target = advertised.partition('\t')[0]
     if work != default:
         ref = 'refs/heads/' + work
@@ -258,7 +261,7 @@ def main():
 
 def sync_checkout(args):
     default, branch, target = checkout_base(dry_run=args.dry_run)
-    if branch != default:
+    if branch != default and line('branch', '--show-current') != branch:
         # Dropping a copy normally means advancing the index underneath it.
         # Leave both intact here; records excludes copies already on this tip.
         if not args.dry_run:

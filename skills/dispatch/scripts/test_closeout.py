@@ -1060,6 +1060,34 @@ esac
         self.publish()
         self.assertEqual(self.git(self.remote, 'show', 'feat/demo:builds/x-1/report.md'), 'retested')
 
+    def test_work_branch_checkout_publish_and_records(self):
+        prod_base = self.git(self.repo, 'rev-parse', 'main')
+        self.git(self.remote, 'branch', '-m', 'main', 'production')
+        self.git(self.remote, 'symbolic-ref', 'HEAD', 'refs/heads/production')
+        self.git(self.repo, 'branch', '-m', 'main', 'production')
+        self.git(self.repo, 'fetch', '-q', '--prune', 'origin')
+        self.git(self.repo, 'branch', '-u', 'origin/production', 'production')
+        self.git(self.repo, 'remote', 'set-head', 'origin', 'production')
+        self.env['BRANCHES'] = '{"default_branch":"production","work_branch":"staging"}'
+        self.git(self.repo, 'switch', '-qc', 'staging', prod_base)
+        self.git(self.repo, 'commit', '-qm', 'staging commit', '--allow-empty')
+        self.git(self.repo, 'push', '-q', 'origin', 'staging')
+        staging_tip = self.git(self.repo, 'rev-parse', 'origin/staging')
+        self.git(self.tree, 'merge', '--ff-only', staging_tip)
+        self.assertIn(URL, self.publish())
+        self.assertIn('--base staging', self.calls.read_text())
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'production'), prod_base)
+        self.assertEqual(self.git(self.repo, 'branch', '--show-current'), 'staging')
+        head = self.git(self.remote, 'rev-parse', 'feat/demo')
+        self.env['PRS'] = json.dumps([dict(OPEN, baseRefName='staging', headRefOid=head,
+                                           statusCheckRollup=[{'status': 'COMPLETED', 'conclusion': 'SUCCESS'}])])
+        self.env['RECORD'] = json.dumps(dict(version=1, pull=URL, head=head, approved=True,
+                                             reason='owner_approved'))
+        self.assertIn('gh pr merge', self.cli('approved', 'x-1'))
+        self.env['PRS'] = '[]'
+        self.assertIn(URL, self.cli(*RECORDS))
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'production'), prod_base)
+
     def test_invalid_closeout_config(self):
         before = self.git(self.tree, 'rev-parse', 'HEAD')
         self.pictures()
