@@ -6,13 +6,15 @@ Run in a docket repo's main checkout. stdout is JSON:
                     but neither in `docket ready --go` nor running; excludes open
                     tickets accounted blocked_by, includes stalled root and why when available
   unreported        stopped builds with a current report but no open PR
-  stale_holds       duplicate asks, owner holds beside a pull in review, closed targets, or rescope holds over an hour old;
+  stale_holds       duplicate asks, owner holds beside a pull in review, closed targets, cleared limit holds, or rescope holds over an hour old;
                     holds already settled in docket carry pull_request_approved, question_answered or step_done and count as work
+  limit_holds       holds waiting on an active provider usage limit in limited.json, if any
+  ready_to_resume   limit holds whose model mark has cleared or expired, if any
   finished_epics    unclosed epics with at least one child and all descendants closed
   needs_design      Go tickets needing a proposal or revision (id, why), if any
   needs_attention   stopped builds not covered by a wait or review
   skipped           stopped builds needing manual PR checks, if any
-  board             work for finished_epics, needs_design, needs_attention, skipped, settled holds or unclaimed/unapproved ready tickets, else empty
+  board             work for finished_epics, needs_design, needs_attention, skipped, settled holds, cleared limit holds or unclaimed/unapproved ready tickets, else empty
 Exit 1: read failed (unknown). Hidden marks (3) take precedence over empty (4).
 Exit 0: work with no hidden marks.
 """
@@ -32,6 +34,7 @@ from github_origin import origin_repo
 import house_toml
 import loop_record
 import instruct
+import model_fallback
 from launch import coordinator_scope, owned_ids, scope_flags
 
 
@@ -129,8 +132,28 @@ def hold_state(tickets, holds, asks, in_review=frozenset(), ready=None):
     now = datetime.now(timezone.utc)
     waiting = set()
     dependencies = {}
+    limit_models = {}
     for key, hold in holds.items():
         if key in ready:
+            continue
+        if hold['waits_on'] == 'rescope':
+            model = model_fallback.limit_hold_model(hold.get('reason'))
+            if model:
+                limit_models[key] = model
+    marks = model_fallback.limits() if limit_models else {}
+    limit_holds = []
+    ready_to_resume = []
+    for key, hold in holds.items():
+        if key in ready:
+            continue
+        if key in limit_models:
+            model = limit_models[key]
+            if model in marks:
+                waiting.add(key)
+                limit_holds.append({'id': key, 'model': model, 'reason': hold['reason'],
+                                    'until': marks[model]['until']})
+            else:
+                ready_to_resume.append({'id': key, 'model': model, 'reason': hold['reason']})
             continue
         target = hold['waits_on']
         if target == 'owner':
@@ -167,14 +190,16 @@ def hold_state(tickets, holds, asks, in_review=frozenset(), ready=None):
         duplicate = hold.get('other_open_ask')
         # The pull request on the owner's Pull requests tab is already the ask.
         beside_pull = hold['waits_on'] == 'owner' and key in in_review
-        grace = hold['waits_on'] == 'rescope' and age <= timedelta(hours=1)
+        cleared = key in limit_models and key not in waiting
+        grace = hold['waits_on'] == 'rescope' and key not in limit_models and age <= timedelta(hours=1)
         if duplicate or beside_pull or key in ready or (key not in waiting and not grace):
             stale.append({'id': key, 'reason': hold['reason'],
                           'age_minutes': age // timedelta(minutes=1),
                           **({'other_open_ask': duplicate} if duplicate else {}),
                           **({'pull_request_is_the_ask': True} if beside_pull else {}),
-                          **({ready[key]: True} if key in ready else {})})
-    return waiting, stale
+                          **({ready[key]: True} if key in ready else {}),
+                          **({'limit_cleared': True, 'model': limit_models[key]} if cleared else {})})
+    return waiting, stale, limit_holds, ready_to_resume
 
 
 def slot_waiting(capacity):
@@ -295,12 +320,71 @@ def publishing(ticket):
     return False
 
 
-def emit(pending, work, outside, needs_design, attention, skipped, reports, stale, finished):
+def board_limit_holds(report, holds=None, skip=frozenset()):
+    candidates = {}
+    for row in report.get('tickets', ()):
+        if not isinstance(row, dict) or row.get('id') in skip:
+            continue
+        state = row.get('accounted') or {}
+        if state.get('kind') == 'held':
+            model = model_fallback.limit_hold_model(state.get('reason'))
+            if model:
+                candidates[row['id']] = (model, state['reason'])
+    for row in report['stale_holds']:
+        if row.get('id') in skip:
+            continue
+        model = model_fallback.limit_hold_model(row.get('reason'))
+        if model and row['id'] not in candidates:
+            candidates[row['id']] = (model, row['reason'])
+    if not candidates:
+        return report['unreported'], report['stale_holds'], [], []
+    marks = model_fallback.limits()
+    waiting = set()
+    limit_holds = []
+    ready_to_resume = []
+    cleared = {}
+    for key, (model, reason) in candidates.items():
+        if model in marks:
+            waiting.add(key)
+            limit_holds.append({'id': key, 'model': model, 'reason': reason, 'until': marks[model]['until']})
+        else:
+            ready_to_resume.append({'id': key, 'model': model, 'reason': reason})
+            cleared[key] = (model, reason)
+    reports = [row for row in report['unreported'] if row['id'] not in waiting]
+    stale = []
+    seen = set()
+    for row in report['stale_holds']:
+        key = row['id']
+        if key in waiting and not row.get('other_open_ask') and not row.get('pull_request_is_the_ask'):
+            continue
+        seen.add(key)
+        if key in cleared:
+            stale.append({**row, 'limit_cleared': True, 'model': cleared[key][0]})
+        else:
+            stale.append(row)
+    missing = [key for key in cleared if key not in seen]
+    if missing:
+        now = datetime.now(timezone.utc)
+        holds = read_holds() if holds is None else holds
+        for key in missing:
+            model, reason = cleared[key]
+            age_minutes = ((now - hold_time(holds[key]['at'])) // timedelta(minutes=1)
+                           if key in holds and 'at' in holds[key] else 0)
+            stale.append({'id': key, 'reason': reason, 'age_minutes': age_minutes,
+                          'limit_cleared': True, 'model': model})
+    return reports, stale, limit_holds, ready_to_resume
+
+
+def emit(pending, work, outside, needs_design, attention, skipped, reports, stale, finished,
+         limit_holds=(), ready_to_resume=()):
     reports = [row for row in reports if not publishing(row['id'])]
     print(json.dumps({"pending_instructions": pending, "go_outside_queue": outside, "board": "work" if work else "empty",
                       **({'needs_design': needs_design} if needs_design else {}),
                       "needs_attention": attention, **({'skipped': skipped} if skipped else {}),
-                      "unreported": reports, "stale_holds": stale, "finished_epics": finished}, indent=2))
+                      "unreported": reports, "stale_holds": stale,
+                      **({'limit_holds': list(limit_holds)} if limit_holds else {}),
+                      **({'ready_to_resume': list(ready_to_resume)} if ready_to_resume else {}),
+                      "finished_epics": finished}, indent=2))
     if outside:
         return 3
     return 0 if work else 4
@@ -332,11 +416,13 @@ def main():
             if flags and ready:
                 owned = owned_ids(own, peers, ticket_rows('ls'), list(ready))
                 ready = {key: flag for key, flag in ready.items() if key in owned}
-            outside, needs_design, attention, skipped, reports, stale, finished = (report[key] for key in keys)
+            outside, needs_design, attention, skipped, _, _, finished = (report[key] for key in keys)
+            reports, stale, limit_holds, ready_to_resume = board_limit_holds(report, holds, skip=ready.keys())
             reports = filter_unreported(reports)
             stale = [row for row in stale if row['id'] not in ready] + ready_entries(holds, ready)
-            return emit(pending, report['board'] == 'work' or bool(ready), outside, needs_design, attention,
-                        skipped, reports, stale, finished)
+            return emit(pending, report['board'] == 'work' or bool(ready) or bool(ready_to_resume),
+                        outside, needs_design, attention, skipped, reports, stale, finished,
+                        limit_holds=limit_holds, ready_to_resume=ready_to_resume)
 
         # Legacy docket: reconstruct the board from the original stalled rows.
         all_tickets = tickets = ticket_rows("ls")
@@ -392,13 +478,16 @@ def main():
         in_review = {key for key, state in accounted.items() if state['kind'] == 'in_review'}
         holds = read_holds()
         ready = hold_ready(holds, settled)
-        waiting, stale = hold_state(all_tickets, holds, asks, in_review, ready)
+        waiting, stale, limit_holds, ready_to_resume = hold_state(all_tickets, holds, asks, in_review, ready)
         if flags:
             stale = [row for row in stale if row['id'] in owned]
+            limit_holds = [row for row in limit_holds if row['id'] in owned]
+            ready_to_resume = [row for row in ready_to_resume if row['id'] in owned]
         reports = filter_unreported(unreported(tickets, excluded | waiting), capacity)
         finished = finished_epics(tickets)
-        work = work or bool(finished) or any(flag in row for row in stale for flag in READY)
-        return emit(pending, work, outside, needs_design, attention, skipped, reports, stale, finished)
+        work = work or bool(finished or ready_to_resume) or any(flag in row for row in stale for flag in READY)
+        return emit(pending, work, outside, needs_design, attention, skipped, reports, stale, finished,
+                    limit_holds=limit_holds, ready_to_resume=ready_to_resume)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print(f"go-state: {error}", file=sys.stderr)
         return 1

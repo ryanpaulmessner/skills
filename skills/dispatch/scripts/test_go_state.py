@@ -20,7 +20,7 @@ class GoStateTest(unittest.TestCase):
     def run_script(self, tickets, queued=(), running=(), ready=(), pickup=None, builds=(),
                    published=(), holds=None, other=(), stalled=(), skipped=(), questions=(), steps=(),
                    why=None, board=None, labels=None, peer=None, scope=None, chats=(), pulls=None, pull_records=None,
-                   capacity_waiting=(), capacity_granted=()):
+                   capacity_waiting=(), capacity_granted=(), limited=None):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         subprocess.run(['git', 'init', '-q', temp.name], check=True)
@@ -135,10 +135,15 @@ else: sys.exit(2)
         env.pop('HC_TERMINAL_ID', None)
         if labels is not None:
             env['HC_TERMINAL_ID'] = 't1'
+        state_dir = root / 'state' / 'dispatch'
+        if limited is not None:
+            state_dir.mkdir(parents=True, exist_ok=True)
+            (state_dir / 'limited.json').write_text(json.dumps(limited))
         self.root = root
         result = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True,
                                 cwd=temp.name, env={**env, 'PATH': temp.name + os.pathsep + os.defpath, 'HOME': temp.name,
                                                     'XDG_DATA_HOME': temp.name,
+                                                    'XDG_STATE_HOME': str(root / 'state'),
                                                     'XDG_CONFIG_HOME': str(root / 'config')})
         return result, (json.loads(result.stdout) if result.stdout else None)
 
@@ -639,6 +644,107 @@ else: sys.exit(2)
         self.assertEqual(result.returncode, 1)
         self.assertIsNone(out)
         self.assertIn('go-state:', result.stderr)
+
+    def test_legacy_limit_holds_active_and_cleared(self):
+        at = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+        holds = {'a-1': {'reason': 'limit:agy:gemini-4-neon-medium Quota reached', 'waits_on': 'rescope', 'at': at}}
+        future = '2099-01-01T00:00:00+00:00'
+        result, out = self.run_script(
+            [ticket('a-1', 'open', go=GO)], queued=['a-1'], pickup={'a-1': 'held'}, holds=holds,
+            limited={'agy:gemini-4-neon-medium': {'reason': '429', 'until': future}})
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertEqual(out['board'], 'empty')
+        self.assertEqual(out['stale_holds'], [])
+        self.assertNotIn('ready_to_resume', out)
+        self.assertEqual(out['limit_holds'], [{
+            'id': 'a-1', 'model': 'agy:gemini-4-neon-medium',
+            'reason': holds['a-1']['reason'], 'until': future}])
+
+        # Expired/absent mark moves the hold to ready_to_resume and stale_holds with limit_cleared.
+        result, out = self.run_script(
+            [ticket('a-1', 'open', go=GO)], queued=['a-1'], pickup={'a-1': 'held'}, holds=holds,
+            limited={'agy:gemini-4-neon-medium': {'reason': '429', 'until': '2020-01-01T00:00:00+00:00'}})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(out['board'], 'work')
+        self.assertNotIn('limit_holds', out)
+        self.assertEqual(out['ready_to_resume'], [{
+            'id': 'a-1', 'model': 'agy:gemini-4-neon-medium', 'reason': holds['a-1']['reason']}])
+        self.assertEqual(len(out['stale_holds']), 1)
+        self.assertTrue(out['stale_holds'][0]['limit_cleared'])
+        self.assertEqual(out['stale_holds'][0]['model'], 'agy:gemini-4-neon-medium')
+
+    def test_board_limit_holds_alongside_settled_hold(self):
+        at = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+        holds = {
+            'a-lim': {'reason': 'limit:agy:gemini-4-neon-medium Waiting', 'waits_on': 'rescope', 'at': at},
+            'a-act': {'reason': 'limit:anthropic/claude-haiku-5-5 Waiting', 'waits_on': 'rescope', 'at': at},
+            'a-q': {'reason': 'waiting', 'waits_on': 'a-q-1', 'at': at},
+        }
+        future = '2099-01-01T00:00:00+00:00'
+        board = dict(
+            board='empty', stale_holds=[{'id': 'a-act', 'reason': holds['a-act']['reason'], 'age_minutes': 120}],
+            finished_epics=[], go_outside_queue=[], needs_design=[], needs_attention=[],
+            skipped_builds=[], unreported=[],
+        )
+        stalled = [
+            {'id': 'a-lim', 'accounted': {'kind': 'held', 'reason': holds['a-lim']['reason']}},
+            {'id': 'a-act', 'accounted': {'kind': 'held', 'reason': holds['a-act']['reason']}},
+        ]
+        questions = [{'id': 'a-q-1', 'ticket': 'a-q', 'status': 'answered'}]
+        result, out = self.run_script(
+            [], holds=holds, board=board, stalled=stalled, questions=questions,
+            limited={'anthropic/claude-haiku-5-5': {'reason': '429', 'until': future}})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(out['board'], 'work')
+        self.assertEqual([r['id'] for r in out['limit_holds']], ['a-act'])
+        self.assertEqual([r['id'] for r in out['ready_to_resume']], ['a-lim'])
+        by_id = {r['id']: r for r in out['stale_holds']}
+        self.assertNotIn('a-act', by_id)
+        self.assertTrue(by_id['a-lim']['limit_cleared'])
+        self.assertTrue(by_id['a-q']['question_answered'])
+
+    def test_documented_limit_hold_format_and_board_skips_settled_limit_hold(self):
+        at = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+        reason = 'limit:agy/gemini-4-neon Individual quota reached. Resets in 1h53m'
+        holds = {'a-doc': {'reason': reason, 'waits_on': 'rescope', 'at': at}}
+        future = '2099-01-01T00:00:00+00:00'
+        # Before reset: appears in limit_holds.
+        result, out = self.run_script(
+            [ticket('a-doc', 'open', go=GO)], queued=['a-doc'], pickup={'a-doc': 'held'}, holds=holds,
+            limited={'agy/gemini-4-neon': {'reason': 'Individual quota reached. Resets in 1h53m', 'until': future}})
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertEqual(out['limit_holds'], [{
+            'id': 'a-doc', 'model': 'agy/gemini-4-neon', 'reason': reason, 'until': future}])
+        self.assertNotIn('ready_to_resume', out)
+
+        # After reset: appears in ready_to_resume.
+        result, out = self.run_script(
+            [ticket('a-doc', 'open', go=GO)], queued=['a-doc'], pickup={'a-doc': 'held'}, holds=holds,
+            limited={'agy/gemini-4-neon': {'reason': 'Individual quota reached. Resets in 1h53m',
+                                           'until': '2020-01-01T00:00:00+00:00'}})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('limit_holds', out)
+        self.assertEqual(out['ready_to_resume'], [{
+            'id': 'a-doc', 'model': 'agy/gemini-4-neon', 'reason': reason}])
+
+        # Board path: a limit: hold already settled by sk-m2h is skipped by board_limit_holds.
+        settled_holds = {'a-both': {'reason': reason, 'waits_on': 'a-both-q', 'at': at}}
+        board = dict(
+            board='empty', stale_holds=[{'id': 'a-both', 'reason': reason, 'age_minutes': 120}],
+            finished_epics=[], go_outside_queue=[], needs_design=[], needs_attention=[],
+            skipped_builds=[], unreported=[],
+        )
+        stalled = [{'id': 'a-both', 'accounted': {'kind': 'held', 'reason': reason}}]
+        questions = [{'id': 'a-both-q', 'ticket': 'a-both', 'status': 'answered'}]
+        result, out = self.run_script(
+            [], holds=settled_holds, board=board, stalled=stalled, questions=questions,
+            limited={'agy/gemini-4-neon': {'reason': '429', 'until': future}})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('limit_holds', out)
+        self.assertNotIn('ready_to_resume', out)
+        self.assertEqual([r['id'] for r in out['stale_holds']], ['a-both'])
+        self.assertTrue(out['stale_holds'][0]['question_answered'])
+        self.assertNotIn('limit_cleared', out['stale_holds'][0])
 
 
 if __name__ == '__main__':

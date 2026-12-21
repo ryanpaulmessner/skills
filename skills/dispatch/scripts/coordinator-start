@@ -296,6 +296,12 @@ def recovery(repo, name, role, finished, fresh, agent, *, headless=False, scope=
     return session, last['address'], agent or 'claude'
 
 
+def hc_name(name):
+    derived = re.sub(r'[^a-z0-9._-]', '-', name.lower())
+    derived = re.sub(r'^[^a-z0-9]+', '', derived)[:32]
+    return derived or 'repo'
+
+
 def start(repo, name, role, space, session, agent, model, headless, scope, *, ticket=None):
     prompt = {
         'global-coordinator': GLOBAL_RESUME_PROMPT if session else GLOBAL_PROMPT,
@@ -338,7 +344,7 @@ def start(repo, name, role, space, session, agent, model, headless, scope, *, ti
         labels.extend(['--label', f'session-agent={agent}'])
     try:
         result = subprocess.check_output([
-            'hc', 'run', '--bg', '--outlive-parent', '--json', '--name', name,
+            'hc', 'run', '--bg', '--outlive-parent', '--json', '--name', hc_name(name),
             '--cwd', str(repo), '--label', f'role={role}',
             *(['--label', f'herdr.space={space}'] if space is not None else []),
             *labels, '--', *command], stderr=subprocess.PIPE if headless else None)
