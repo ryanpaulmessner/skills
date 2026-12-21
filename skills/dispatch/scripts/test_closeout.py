@@ -76,16 +76,30 @@ elif tool == 'gh':
     elif args[:2] == ['repo','view'] and args[3:] == ['--json','url','--jq','.url']:
         print(os.getenv('GH_TARGET', 'https://github.com/' + args[2]))
     elif args[:2] == ['pr','list']:
-        print(os.getenv('PRS','[]'))
+        rows = json.loads(os.getenv('PRS','[]'))
+        if '--base' in args:
+            base = args[args.index('--base')+1]
+            rows = [r for r in rows if r.get('baseRefName') == base]
+        if '--state' in args and args[args.index('--state')+1] == 'open':
+            rows = [r for r in rows if r.get('state') == 'OPEN']
+        print(json.dumps(rows))
     elif args[:2] in (['pr','create'], ['pr','edit']):
         if os.getenv('GH_FAIL') == args[1]:
             sys.exit('forge unavailable')
         if args[1] == 'create':
-            pr = dict(url=os.environ['URL'], state='OPEN', isCrossRepository=False,
+            url = os.getenv('REPLACEMENT_URL', os.environ['URL'])
+            pr = dict(url=url, state='OPEN', isCrossRepository=False,
                       baseRefName=args[args.index('--base')+1], headRefName=args[args.index('--head')+1])
             (root/'created').write_text(json.dumps(pr))
-        (root/'body').write_bytes(Path(args[args.index('--body-file')+1]).read_bytes())
-        print(os.environ['URL'].replace('test/demo', repo))
+            if '--body-file' in args:
+                (root/'body').write_bytes(Path(args[args.index('--body-file')+1]).read_bytes())
+            print(url.replace('test/demo', repo))
+        else:
+            if '--body-file' in args:
+                (root/'body').write_bytes(Path(args[args.index('--body-file')+1]).read_bytes())
+            print(os.environ['URL'].replace('test/demo', repo))
+    elif args[:2] == ['pr','close']:
+        print('closed')
     elif args[:2] == ['pr','view']:
         if os.getenv('GH_VIEW_FAIL'): sys.exit('HTTP 502: bad gateway')
         if 'VIEW' in os.environ:
@@ -123,8 +137,13 @@ elif tool == 'docket':
             print('error: unknown command ' + args[1], file=sys.stderr)
             sys.exit(2)
         print(os.environ[key])
-    elif args == ['pull','show',os.environ['URL'],'--json']:
+    elif args[:2] == ['pull','show'] and args[-1] == '--json':
         assert Path.cwd() == root/'demo'
+        records = json.loads(os.getenv('RECORDS', '{}'))
+        if args[2] in records:
+            print(json.dumps(records[args[2]]), flush=True)
+            sys.exit(0)
+        assert args[2] == os.environ['URL']
         print(os.environ['RECORD'], flush=True)
         if os.getenv('HANG'):
             import time
@@ -3717,3 +3736,178 @@ esac
             self.assertTrue(result['ok'], result)
             self.assertEqual(reads, 1)
             self.assertEqual(result['sleeps'], [])
+
+    def setup_stacked_pr(self, *, branch='feat/stacked', number=2, filename='stacked.txt',
+                         content='stacked\n', start_ref='origin/feat/demo', gate='test -f feature.txt && test -f stacked.txt',
+                         reason='missing', approved=False):
+        other = self.root / 'stacked-clone'
+        if not other.exists():
+            self.git(self.root, 'clone', '-q', self.code_remote, other)
+            self.git(other, 'config', 'user.name', 'stacked')
+            self.git(other, 'config', 'user.email', 'stacked@example.org')
+        self.git(other, 'fetch', '-q', 'origin')
+        self.git(other, 'switch', '-qc', branch, start_ref)
+        (other / filename).write_text(content)
+        self.git(other, 'add', filename)
+        self.git(other, 'commit', '-qm', f'stacked {filename}')
+        self.git(other, 'push', '-q', 'origin', branch)
+        head = self.git(other, 'rev-parse', 'HEAD')
+        url = f'https://github.com/test/code/pull/{number}'
+        pr = dict(url=url, number=number, state='OPEN', title='Stacked feature', body='Stacked body',
+                  baseRefName='feat/demo', headRefName=branch, headRefOid=head, isCrossRepository=False)
+        docs = self.repo / 'builds/x-2'
+        docs.mkdir(parents=True, exist_ok=True)
+        (docs / 'loop.md').write_text(f'# Loop: x-2\n- Ticket: x-2\n- Branch: {branch}\n')
+        (docs / 'pr.md').write_text(f'## Summary\nStacked\n## Evidence\nTests\n## Merge Danger\nLow\n{FOOTER}\n')
+        (docs / 'gates.json').write_text(json.dumps(dict(
+            base='0' * 40, tip=head, tree='1' * 40,
+            gates=[dict(command=gate, exit=0, time='2026-12-17T00:00:00+00:00')])))
+        verdict = dict(version=1, pull=url, head=head, approved=approved, reason=reason)
+        return pr, head, url, docs, verdict, other
+
+    def assert_safe_pushes(self):
+        pushes_file = self.root / 'pushes'
+        if not pushes_file.exists():
+            return []
+        pushes = pushes_file.read_text().splitlines()
+        for line in pushes:
+            self.assertNotIn('--force', line, pushes)
+            self.assertNotIn(' -f', line, pushes)
+            self.assertNotIn('refs/heads/develop', line, pushes)
+            self.assertNotIn('refs/heads/main', line, pushes)
+            self.assertNotRegex(line, r'\b(develop|main)\b', pushes)
+            self.assertNotIn(':+', line, pushes)
+            self.assertNotIn(' +', line, pushes)
+        return pushes
+
+    def test_stacked_retarget_and_regate_after_lower_merge(self):
+        self.retire_merged()
+        pr, head, url, docs, verdict, _ = self.setup_stacked_pr()
+        self.env.update(PRS=json.dumps([self.pull, pr]), RECORDS=json.dumps({url: verdict}))
+        (self.root / 'pushes').unlink(missing_ok=True)
+        out = self.cli(*RETIRE)
+        self.assertEqual(self.status.read_text(), 'closed')
+        calls = self.calls.read_text()
+        self.assertIn('gh pr edit 2 --repo test/code --base develop', calls)
+        self.assertNotIn('gh pr create', calls)
+        self.assertNotIn('gh pr close', calls)
+        self.assertEqual(self.assert_safe_pushes(), [])
+        receipt = json.loads((docs / 'gates.json').read_text())
+        self.assertEqual(receipt['base'], self.git(self.code_remote, 'rev-parse', 'refs/heads/develop'))
+        self.assertEqual(receipt['tip'], head)
+        self.assertEqual(receipt['gates'][0]['exit'], 0)
+        self.assertIn('approve', out.lower())
+
+    def test_stacked_conflict_cherry_picks_to_replacement_pr(self):
+        # Create an amended version of feat/demo (same patch as lower PR) and base feat/stacked on it,
+        # while editing shared.txt differently on origin/develop so a 3-way merge conflicts but
+        # cherry-picking feat/stacked's own commit onto origin/develop succeeds cleanly.
+        self.git(self.code_tree, 'commit', '--allow-empty', '-qm', 'lower marker')
+        (self.code_tree / 'shared.txt').write_text('from-lower\n')
+        self.git(self.code_tree, 'add', 'shared.txt')
+        self.git(self.code_tree, 'commit', '-qm', 'lower shared')
+        self.publish_linked()
+        # Before merging, build a clone with the same lower patch as a separate commit SHA (simulating amend/rebase).
+        stacked_clone = self.root / 'stacked-clone'
+        self.git(self.root, 'clone', '-qb', 'develop', self.code_remote, stacked_clone)
+        self.git(stacked_clone, 'config', 'user.name', 'stacked')
+        self.git(stacked_clone, 'config', 'user.email', 'stacked@example.org')
+        (stacked_clone / 'feature.txt').write_text('feature\n')
+        self.git(stacked_clone, 'add', 'feature.txt')
+        self.git(stacked_clone, 'commit', '-qm', 'lower v1')
+        (stacked_clone / 'shared.txt').write_text('from-lower\n')
+        self.git(stacked_clone, 'add', 'shared.txt')
+        self.git(stacked_clone, 'commit', '-qm', 'lower shared v1')
+        # Now stacked commit adds its own file cleanly (does not touch shared.txt).
+        self.git(stacked_clone, 'switch', '-qc', 'feat/stacked')
+        (stacked_clone / 'stacked.txt').write_text('stacked\n')
+        self.git(stacked_clone, 'add', 'stacked.txt')
+        self.git(stacked_clone, 'commit', '-qm', 'stacked own commit')
+        self.git(stacked_clone, 'push', '-q', 'origin', 'feat/stacked')
+        stacked_head = self.git(stacked_clone, 'rev-parse', 'HEAD')
+        # Merge origin/feat/demo into origin/develop, then change shared.txt on develop so merge conflicts.
+        merge_sha = self.merge_on_origin()
+        merger = self.root / 'merger'
+        (merger / 'shared.txt').write_text('from-develop\n')
+        self.git(merger, 'add', 'shared.txt')
+        self.git(merger, 'commit', '-qm', 'develop edits shared')
+        self.git(merger, 'push', '-q', 'origin', 'develop')
+        dev_tip = self.git(self.code_remote, 'rev-parse', 'refs/heads/develop')
+        url = 'https://github.com/test/code/pull/2'
+        replacement_url = 'https://github.com/test/code/pull/3'
+        pr = dict(url=url, number=2, state='OPEN', title='Stacked feature', body='Original body',
+                  baseRefName='feat/demo', headRefName='feat/stacked', headRefOid=stacked_head,
+                  isCrossRepository=False)
+        docs = self.repo / 'builds/x-2'
+        docs.mkdir(parents=True, exist_ok=True)
+        (docs / 'loop.md').write_text('# Loop: x-2\n- Ticket: x-2\n- Branch: feat/stacked\n')
+        (docs / 'pr.md').write_text(f'## Summary\nStacked\n## Evidence\nTests\n## Merge Danger\nLow\n{FOOTER}\n')
+        (docs / 'gates.json').write_text(json.dumps(dict(
+            base='0' * 40, tip=stacked_head, tree='1' * 40,
+            gates=[dict(command='test -f stacked.txt && test -f feature.txt',
+                        exit=0, time='2026-12-17T00:00:00+00:00')])))
+        verdict = dict(version=1, pull=url, head=stacked_head, approved=True, reason='owner_approved')
+        self.env.update(PR_BASE='develop', PR_HEAD=self.head, MERGED_SHA=merge_sha,
+                        PRS=json.dumps([self.pull, pr]), RECORDS=json.dumps({url: verdict}),
+                        REPLACEMENT_URL=replacement_url)
+        self.calls.write_text('')
+        (self.root / 'pushes').unlink(missing_ok=True)
+        out = self.cli(*RETIRE)
+        self.assertEqual(self.status.read_text(), 'closed')
+        pushes = self.assert_safe_pushes()
+        self.assertEqual(len(pushes), 1, pushes)
+        self.assertIn('refs/heads/feat/stacked-rebased', pushes[0])
+        calls = self.calls.read_text()
+        self.assertIn('gh pr create --base develop --head feat/stacked-rebased --repo test/code', calls)
+        self.assertIn('gh pr close 2 --repo test/code --comment', calls)
+        self.assertIn(replacement_url, calls)
+        self.assertNotIn('gh pr edit 2', calls)
+        body = (self.root / 'body').read_text()
+        self.assertIn(url, body)
+        self.assertIn('no approval', body.lower())
+        receipt = json.loads((docs / 'gates.json').read_text())
+        self.assertEqual(receipt['base'], dev_tip)
+        new_head = self.git(self.code_remote, 'rev-parse', 'refs/heads/feat/stacked-rebased')
+        self.assertEqual(receipt['tip'], new_head)
+        self.assertIn(replacement_url, out)
+
+    def test_stacked_conflict_un_cherry_pickable_stops_and_closes_old_pr(self):
+        # Create a shared file in develop, touch it differently on both develop (after merge) and stacked.
+        (self.code_tree / 'shared.txt').write_text('lower\n')
+        self.git(self.code_tree, 'add', 'shared.txt')
+        self.git(self.code_tree, 'commit', '-qm', 'add shared')
+        self.publish_linked()
+        pr, head, url, docs, verdict, _ = self.setup_stacked_pr(
+            filename='shared.txt', content='stacked-conflict\n',
+            start_ref=self.head, gate='true')
+        merge_sha = self.merge_on_origin()
+        merger = self.root / 'merger'
+        (merger / 'shared.txt').write_text('develop-conflict\n')
+        self.git(merger, 'add', 'shared.txt')
+        self.git(merger, 'commit', '-qm', 'develop conflict')
+        self.git(merger, 'push', '-q', 'origin', 'develop')
+        self.env.update(PR_BASE='develop', PR_HEAD=self.head, MERGED_SHA=merge_sha,
+                        PRS=json.dumps([self.pull, pr]), RECORDS=json.dumps({url: verdict}))
+        self.calls.write_text('')
+        (self.root / 'pushes').unlink(missing_ok=True)
+        out = self.cli(*RETIRE, code=1)
+        self.assertEqual(self.status.read_text(), 'closed')
+        self.assertIn('shared.txt', out)
+        self.assertEqual(self.assert_safe_pushes(), [])
+        calls = self.calls.read_text()
+        self.assertIn('gh pr close 2 --repo test/code --comment', calls)
+        self.assertIn('shared.txt', calls)
+        self.assertNotIn('gh pr create', calls)
+        self.assertNotIn('gh pr edit 2', calls)
+
+    def test_stacked_unrecorded_pr_is_skipped(self):
+        self.retire_merged()
+        pr, head, url, docs, verdict, _ = self.setup_stacked_pr(reason='unrecorded', approved=False)
+        self.env.update(PRS=json.dumps([self.pull, pr]), RECORDS=json.dumps({url: verdict}))
+        (self.root / 'pushes').unlink(missing_ok=True)
+        self.cli(*RETIRE)
+        calls = self.calls.read_text()
+        self.assertNotIn('gh pr edit 2', calls)
+        self.assertNotIn('gh pr create', calls)
+        self.assertNotIn('gh pr close', calls)
+        self.assertEqual(self.assert_safe_pushes(), [])

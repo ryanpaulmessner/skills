@@ -18,7 +18,13 @@ def read(ticket, text):
 
 
 def read_record(ticket, text):
-    data = query('doc', 'show', 'loop', ticket)
+    try:
+        data = query('doc', 'show', 'loop', ticket)
+    except ValueError as error:
+        # docket appends Usage:/Try: to every exit-2 failure, including loop.md parse errors.
+        lines = [line for line in str(error).splitlines()
+                 if not line.startswith(('Usage:', 'Try:'))]
+        raise ValueError('\n'.join(lines) or str(error)) from None
     if data is None or 'state' not in data:
         # Legacy docket: parse the locked snapshot, including repeated Design lines.
         result = fields(text)

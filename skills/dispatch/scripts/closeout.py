@@ -1390,6 +1390,197 @@ def file_staging_step(a):
     return item.step
 
 
+def is_recorded_pull(url):
+    try:
+        raw = subprocess.check_output(['docket', 'pull', 'show', url, '--json'],
+                                      stderr=subprocess.PIPE, timeout=10)
+        record = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_keys)
+    except (OSError, subprocess.SubprocessError, ValueError, RecursionError) as exc:
+        raise ValueError(f'approval lookup failed for {url}') from exc
+    require(isinstance(record, dict) and record.get('version') == 1 and record.get('pull') == url,
+            f'invalid docket verdict for {url}')
+    return record.get('reason') != 'unrecorded'
+
+
+def build_for_branch(a, branch):
+    matches = []
+    for path in sorted(Path('builds').glob('*/loop.md')):
+        fields = loop_record.fields(safe_path(Path.cwd(), path).read_text())
+        if fields.get('Branch') == branch:
+            ticket_id = path.parent.name
+            require(re.fullmatch(r'[a-zA-Z0-9][\w.-]*', ticket_id), 'invalid ticket')
+            matches.append(ticket_id)
+    require(len(matches) <= 1, f'ambiguous build for {branch}')
+    if not matches:
+        return None
+    item = argparse.Namespace(**vars(a))
+    item.ticket = matches[0]
+    item.branch = branch
+    item.pr = safe_path(Path.cwd(), Path('builds') / item.ticket / 'pr.md')
+    item.report = safe_path(Path.cwd(), Path('builds') / item.ticket / 'report.md')
+    return item
+
+
+def stacked_gate_commands(item):
+    if item is None:
+        return []
+    path = safe_path(Path.cwd(), item.pr.parent / 'gates.json')
+    if not path.is_file():
+        return []
+    try:
+        record = json.loads(path.read_text(), object_pairs_hook=unique_keys)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f'invalid gates.json for {item.ticket}') from exc
+    gates = record.get('gates') if isinstance(record, dict) else None
+    require(isinstance(gates, list) and all(isinstance(g, dict) and isinstance(g.get('command'), str)
+                                              and g['command'].strip() for g in gates),
+            f'invalid gates.json for {item.ticket}')
+    return [g['command'] for g in gates]
+
+
+def fresh_rebased_branch(a, branch):
+    stem = f'{branch}-rebased'
+    number = 1
+    while True:
+        candidate = stem if number == 1 else f'{stem}-{number}'
+        require(candidate not in (a.base, a.default, a.code_default),
+                'refusing to push work or default branch')
+        local = git(a.code_repo, 'branch', '--list', candidate)
+        remote = git(a.code_repo, 'ls-remote', '--heads', 'origin', 'refs/heads/' + candidate)
+        if not local and not remote:
+            return candidate
+        number += 1
+
+
+def decide_stacked_action(a, pr, lower_head):
+    """Decide retarget, replace (cherry-pick), or stop for a stacked pull request."""
+    head = pr['headRefOid']
+    require(re.fullmatch('[0-9a-f]{40}', str(head)) is not None, 'GitHub returned an invalid head')
+    run('git', 'fetch', '--no-tags', '--no-write-fetch-head', 'origin', head, cwd=a.code_repo)
+    with tempfile.TemporaryDirectory() as folder:
+        tree = Path(folder).resolve() / 'check'
+        try:
+            with ask.git_lock():
+                run('git', 'worktree', 'add', '--detach', tree, head, cwd=a.code_repo)
+            try:
+                run('git', 'merge', '--no-commit', '--no-ff', a.target, cwd=tree)
+                run('git', 'merge', '--abort', cwd=tree)
+                return dict(action='retarget', head=head)
+            except subprocess.CalledProcessError:
+                subprocess.run(['git', 'merge', '--abort'], cwd=tree, capture_output=True)
+        finally:
+            if not tree.is_symlink() and (tree / '.git').is_file():
+                with ask.git_lock():
+                    run('git', 'worktree', 'remove', '--force', tree, cwd=a.code_repo)
+    if is_ancestor(a.code_repo, lower_head, head):
+        raw_commits = git(a.code_repo, 'rev-list', '--reverse', f'{lower_head}..{head}')
+    else:
+        raw_commits = git(a.code_repo, 'rev-list', '--reverse', '--cherry-pick', '--right-only',
+                          f'{a.target}...{head}')
+    commits = [c for c in raw_commits.splitlines() if c.strip()]
+    if not commits:
+        return dict(action='stop', reason=f'no stacked commits to cherry-pick onto {a.base}')
+    with tempfile.TemporaryDirectory() as folder:
+        tree = Path(folder).resolve() / 'cherry'
+        try:
+            with ask.git_lock():
+                run('git', 'worktree', 'add', '--detach', tree, a.target, cwd=a.code_repo)
+            for commit in commits:
+                try:
+                    run('git', 'cherry-pick', commit, cwd=tree)
+                except subprocess.CalledProcessError:
+                    conflicts = [f for f in git(tree, 'diff', '-z', '--name-only', '--diff-filter=U').split('\0') if f]
+                    subprocess.run(['git', 'cherry-pick', '--abort'], cwd=tree, capture_output=True)
+                    detail = f': {", ".join(conflicts)}' if conflicts else ''
+                    return dict(action='stop', reason=f'conflict cherry-picking onto {a.base}{detail}')
+            new_head = git(tree, 'rev-parse', 'HEAD')
+            return dict(action='replace', head=new_head, commits=commits)
+        finally:
+            if not tree.is_symlink() and (tree / '.git').is_file():
+                with ask.git_lock():
+                    run('git', 'worktree', 'remove', '--force', tree, cwd=a.code_repo)
+
+
+def gate_stacked_retarget(item, head, target, commands, *, merged):
+    if item is None or not commands:
+        return False
+    record = safe_path(Path.cwd(), item.pr.parent / 'gates.json')
+    record.unlink(missing_ok=True)
+    if merged:
+        subject = f'chore({item.ticket}): merge {item.base} into {item.branch}'
+        with trial_tree(item, head, target, subject, repo=item.code_repo) as (tree, commit):
+            tree_id = git(tree, 'rev-parse', 'HEAD^{tree}')
+            results = run_gates(item, tree, '', commit, commands=commands)
+    else:
+        with tempfile.TemporaryDirectory() as folder:
+            tree = Path(folder).resolve() / 'trial'
+            try:
+                with ask.git_lock():
+                    run('git', 'worktree', 'add', '--detach', tree, head, cwd=item.code_repo)
+                tree_id = git(tree, 'rev-parse', 'HEAD^{tree}')
+                results = run_gates(item, tree, '', head, commands=commands)
+            finally:
+                if not tree.is_symlink() and (tree / '.git').is_file():
+                    with ask.git_lock():
+                        run('git', 'worktree', 'remove', '--force', tree, cwd=item.code_repo)
+    save_record(record, dict(base=target, tip=head, tree=tree_id, gates=results))
+    return True
+
+
+def retarget_stacked(a):
+    fields = 'url,number,state,title,body,baseRefName,headRefName,headRefOid,isCrossRepository'
+    pulls = json.loads(output('gh', 'pr', 'list', '--repo', a.repo, '--state', 'open',
+                              '--base', a.branch, '--limit', '1000', '--json', fields),
+                       object_pairs_hook=unique_keys)
+    require(isinstance(pulls, list) and len(pulls) < 1000, 'incomplete open PR listing')
+    lower_head = a.merged_pr['headRefOid']
+    for pr in pulls:
+        if (pr.get('state') != 'OPEN' or pr.get('baseRefName') != a.branch
+                or pr.get('isCrossRepository') is not False):
+            continue
+        url = pr['url']
+        if not is_recorded_pull(url):
+            continue
+        number = pull_number(a.repo, url)
+        branch = pr['headRefName']
+        decision = decide_stacked_action(a, pr, lower_head)
+        action = decision['action']
+        item = build_for_branch(a, branch)
+        commands = stacked_gate_commands(item)
+        if action == 'retarget':
+            head = decision['head']
+            run('gh', 'pr', 'edit', number, '--repo', a.repo, '--base', a.base)
+            gate_stacked_retarget(item, head, a.target, commands, merged=True)
+            print(f'retargeted {url} to {a.base}; approval does not carry over, owner must approve head {head}',
+                  flush=True)
+        elif action == 'replace':
+            new_head = decision['head']
+            new_branch = fresh_rebased_branch(a, branch)
+            require(new_branch not in (a.base, a.default, a.code_default),
+                    'refusing to push work or default branch')
+            run('git', 'push', 'origin', f'{new_head}:refs/heads/{new_branch}', cwd=a.code_repo)
+            title = pr.get('title') or f'Replace {branch}'
+            note = (f'Replaces {url} after {a.branch} merged into {a.base}.\n'
+                    f'No approval carried over from {url}; owner must approve this head.\n')
+            body_text = (pr.get('body') or '').rstrip()
+            combined_body = f'{body_text}\n\n{note}' if body_text else note
+            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as body_file:
+                body_file.write(combined_body)
+                body_file.flush()
+                replacement_url = output('gh', 'pr', 'create', '--base', a.base, '--head', new_branch,
+                                         '--repo', a.repo, '--title', title, '--body-file', body_file.name)
+            gate_stacked_retarget(item, new_head, a.target, commands, merged=False)
+            run('gh', 'pr', 'close', number, '--repo', a.repo, '--comment',
+                f'Replaced by {replacement_url} after {a.branch} merged into {a.base}. No approval carried over.')
+            print(f'replaced {url} with {replacement_url} ({new_branch}); no approval carried over',
+                  flush=True)
+        else:
+            reason = decision['reason']
+            run('gh', 'pr', 'close', number, '--repo', a.repo, '--comment',
+                f'Cannot retarget onto {a.base} after {a.branch} merged: {reason}')
+            raise ValueError(f'stacked PR {url} conflicts with {a.base} and could not be cherry-picked: {reason}')
+
+
 def linked_merged_pull(a):
     fields = 'state,url,headRefName,headRefOid,baseRefName,mergeCommit,isCrossRepository'
     try:
@@ -2092,9 +2283,9 @@ PLANS = {
     'regate': (check_regate, regate),
     'publish': (check_publish, merge, documents, gates, push, pull_request),
     'records': (check_records, records_tree, records_commit, push, pull_request, remove_tree),
-    'retire': (check_retire, sync_main, verify_merged, ticket, file_staging_step, remove_issue_chats, build_previews,
-               try_it_previews,
-               remove_terminals, remove_scratch, remove_tree, remove_branch),
+    'retire': (check_retire, sync_main, verify_merged, ticket, file_staging_step, retarget_stacked,
+               remove_issue_chats, build_previews, try_it_previews, remove_terminals, remove_scratch, remove_tree,
+               remove_branch),
 }
 
 
@@ -2188,8 +2379,8 @@ def execute(a):
             # Keep a consistent checkout across adjacent Git steps. Sync takes
             # its own lock; gates and waits must not retain the checkout.
             if effect in (queue, hand_over, documents, gates, regate, install, sync_main, ticket, file_staging_step,
-                          build_previews, try_it_previews, remove_issue_chats, remove_terminals, remove_scratch,
-                          pull_request):
+                          retarget_stacked, build_previews, try_it_previews, remove_issue_chats, remove_terminals,
+                          remove_scratch, pull_request):
                 if checkout_phase:
                     checkout_phase.close()
                     checkout_phase = None
@@ -2208,7 +2399,7 @@ def execute(a):
                 if a.linked:
                     plan = tuple(f for f in plan if f not in (sync_main, verify_merged))
                 else:
-                    plan = tuple(f for f in plan if f is not file_staging_step)
+                    plan = tuple(f for f in plan if f not in (file_staging_step, retarget_stacked))
                 if not a.terminal:
                     plan = tuple(f for f in plan if f not in (remove_terminals, remove_scratch))
             result = 'ok'
