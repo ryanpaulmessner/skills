@@ -100,6 +100,8 @@ elif name == 'docket' and args[:2] == ['doc', 'path']:
 elif name == 'hc' and args[0] == 'ls':
     rows = []
     if '--label' in args:
+        if os.getenv('ISSUE_CHAT') and ('ticket=demo-1' in args or 'role=issue-chat' in args):
+            rows.append({'state':'live', 'address':'t6'})
         if os.getenv('LIVE') and 'ticket=demo-1' in args:
             rows.extend(json.loads(os.environ['TERMINALS']))
         if args[args.index('--label') + 1] == os.getenv('LABEL'):
@@ -580,7 +582,14 @@ else:
         return self.cli('go', 'demo-1', '--name', 'demo-build', '--branch', 'feat/demo-1-launch',
                         '--model', 'test/test-model', *args, code=code)
 
+    def test_go_with_issue_chat(self):
+        self.env['ISSUE_CHAT'] = '1'
+        self.assert_go_launches()
+
     def test_go(self):
+        self.assert_go_launches()
+
+    def assert_go_launches(self):
         template = (SCRIPT.parents[1]/'brief-template.md').read_text()
         source = self.root/'fills.md'
         source.write_text(''.join(f'## {name}\n{NONE if name == "Design" else name}\n'
@@ -1101,6 +1110,7 @@ else:
         self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
 
     def test_review_masks_terminal_use_ticket_label_or_explain_lookup(self):
+        self.env['ISSUE_CHAT'] = '1'
         self.prepare()
         self.fill()
         self.env['READY'] = '[{"id":"demo-1","pickup":"turn_ended"}]'

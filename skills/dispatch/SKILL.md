@@ -11,7 +11,7 @@ Coordinators and builds run in Herdr with a separate worktree per build. Codex c
 
 Use `tickets` → Ticket tool for `$TICKETS`. After owner approval follow `tickets` → Onboard a repo in the main checkout; only Ryan adds it. Dispatch never migrates repos or starts tracker services. Subagents require explicit user request.
 
-Set `D` to the absolute path of the scripts directory beside this file. `coordinator-start [repo-path]` starts or focuses the repo's coordinator. Add `--pair` to start or reuse both roles and focus owner chat (`chat.md`). For `coordinator-start --global`, follow `global.md` instead.
+Set `D` to the absolute path of the scripts directory beside this file. `coordinator-start [repo-path]` starts or focuses the repo's coordinator. Add `--pair` to start or reuse both roles and focus owner chat (`chat.md`). Add `--issue <ticket>` to start or reuse one chat about one ticket (`issue-chat.md`). For `coordinator-start --global`, follow `global.md` instead.
 
 New sessions default to Claude Code even from a Codex shell. Select roles independently with `--agent` and `--chat-agent` (`claude`, `pi` or `codex`). For example, `coordinator-start --pair --agent codex <repo>` starts a Codex coordinator with Claude chat. The `coordinator-start-codex` wrapper defaults both roles to Codex. Explicit flags override either default. Both launchers reuse live roles and resume compatible sessions when possible.
 
