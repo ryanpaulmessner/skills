@@ -41,6 +41,7 @@ Hold for facts or tickets: `docket hold <id> --reason "<plain words>"`, not `doc
 - Each `unreported` is a report. Follow `closeout.md`.
 - For each `needs_attention` or `skipped` entry **this turn**, `hc read <terminal>`; for `skipped` also check the PR yourself. Take the report, answer or raise the question, or handle the error per `models.md`. Never launch a second build.
 - For each `finished_epics` entry follow `closeout.md` step 7 now.
+- On `[dispatch] recheck: ...`, re-read live state (`go-state.py` and `docket ready --go --json`) before acting; `recheck.py` only wakes and never claims, releases, or launches.
 
 ## Next Go
 

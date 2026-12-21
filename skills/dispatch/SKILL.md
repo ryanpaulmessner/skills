@@ -80,3 +80,4 @@ Raise **needs coordinator** to Ryan in the same turn per **Owner asks**; the app
 | `[docket question <id>] reopened` | Read `docket question show <id> --json`. If open, pause the dependent action, notify the affected build and wait for a new answer. |
 | `[docket] <repo> #<n> sent back: <reason> at <sha>` | Follow **Sent back** in `closeout.md`. |
 | `[docket] <repo> #<n> merged` | Verify the PR merged and inspect the checkout. Finish close-out checks and recheck **Go queue**, including **Next Go**. |
+| `[dispatch] recheck: <items>` | Re-read **Go queue** (`go-state.py` and `docket ready --go --json`) and act on every listed `ready_to_resume`, `stale_holds` and `unclaimed` ID. |
