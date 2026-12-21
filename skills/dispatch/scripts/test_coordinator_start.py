@@ -36,7 +36,7 @@ class CoordinatorStartTest(unittest.TestCase):
         for name in ('hc', 'herdr-app', 'docket'):
             stub = self.root / name
             stub.write_text(f'#!{sys.executable}\n' + '''
-import json, os, sys
+import json, os, re, sys
 from pathlib import Path
 name = Path(sys.argv[0]).name
 args = sys.argv[1:]
@@ -81,6 +81,10 @@ elif name == 'hc' and args[0] == 'ls' and '--label' in args:
 elif name == 'hc' and args[0] == 'run':
     if os.environ['RUN_ERROR']:
         sys.exit('launch failed')
+    term_name = args[args.index('--name') + 1]
+    if not re.fullmatch(r'[a-z0-9][a-z0-9._-]{0,31}', term_name):
+        print(f'bad name "{term_name}"', file=sys.stderr)
+        sys.exit(6)
     labels = dict(args[i+1].split('=', 1) for i, arg in enumerate(args) if arg == '--label')
     launched = Path(os.environ['LOG']).with_name('launched')
     records = json.loads(launched.read_text()) if launched.exists() else {}
@@ -90,7 +94,7 @@ elif name == 'hc' and args[0] == 'run':
         number += 1
     address = 't' + str(number)
     records[address] = dict(address=address, state='live', cwd=args[args.index('--cwd') + 1],
-                            role=labels['role'], labels=labels, name=args[args.index('--name') + 1])
+                            role=labels['role'], labels=labels, name=term_name)
     launched.write_text(json.dumps(records))
     print(json.dumps({'address': address, 'state': 'live'}))
 elif name == 'herdr-app' and os.environ['APP'] == 'off':
@@ -124,13 +128,14 @@ else:
             stub.chmod(0o755)
 
     def launch(self, *args, listing='{"terminals":[]}', app='on', caller=None,
-               help_text='  --session-id <uuid>', verify=None, run_error=''):
+               help_text='  --session-id <uuid>', verify=None, run_error='', spaces=None):
         (self.root / 'launched').unlink(missing_ok=True)
-        spaces = [
-            {'id': 'sp1', 'name': 'demo', 'tabs': [{'terminals': [{'terminal': 't1'}]}]},
-            {'id': 'sp2', 'name': 'other', 'tabs': [{'terminals': [{'terminal': 't2'}]}]},
-            {'id': 'sp3', 'name': 'demo', 'tabs': [{'terminals': [{'terminal': 't3'}]}]},
-        ]
+        if spaces is None:
+            spaces = [
+                {'id': 'sp1', 'name': 'demo', 'tabs': [{'terminals': [{'terminal': 't1'}]}]},
+                {'id': 'sp2', 'name': 'other', 'tabs': [{'terminals': [{'terminal': 't2'}]}]},
+                {'id': 'sp3', 'name': 'demo', 'tabs': [{'terminals': [{'terminal': 't3'}]}]},
+            ]
         env = dict(os.environ, PATH=str(self.root), DOCKET_REPLY=self.docket,
                    HOME=str(self.root), HELP=help_text, TZ='UTC',
                    VERIFY=json.dumps(verify or {}), RUN_ERROR=run_error,
@@ -870,3 +875,56 @@ else:
         self.assertEqual(result.stderr, '')
         self.assertIn(['herdr-app', 'do', 'agent.focus', '--terminal', 't4'], self.calls)
         self.assertFalse(any(call[:2] == ['hc', 'run'] for call in self.calls))
+
+    def init_repo(self, folder_name):
+        repo = self.root / folder_name
+        subprocess.run(['git', 'init', '-q', repo], check=True)
+        return repo
+
+    def test_mixed_case_repo_name_derives_hc_name_and_keeps_space_name(self):
+        repo = self.init_repo('MyApp')
+        spaces = [{'id': 'sp-mixed', 'name': 'MyApp', 'tabs': [{'terminals': [{'terminal': 't7'}]}]}]
+        result = self.launch(repo)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(run[run.index('--name') + 1], 'myapp')
+        self.assertIn('herdr.space=MyApp', run)
+        self.assertEqual(result.stdout, 'MyApp: started at t9\n')
+
+        joined = self.launch(repo, caller='t7', spaces=spaces)
+        self.assertEqual(joined.returncode, 0, joined.stderr)
+        run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(run[run.index('--name') + 1], 'myapp')
+        self.assertIn('herdr.space=sp-mixed', run)
+
+    def test_refused_characters_and_leading_non_alnum_derive_hc_name(self):
+        cases = [
+            ('_My App@2', 'my-app-2'),
+            ('+++', 'repo'),
+        ]
+        for folder, expected in cases:
+            with self.subTest(folder=folder):
+                repo = self.init_repo(folder)
+                result = self.launch(repo)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
+                self.assertEqual(run[run.index('--name') + 1], expected)
+                self.assertIn(f'herdr.space={folder}', run)
+
+    def test_long_repo_name_is_cut_to_32_characters(self):
+        folder = 'MyVeryLongRepositoryNameThatExceedsLimit'
+        repo = self.init_repo(folder)
+        result = self.launch(repo)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(run[run.index('--name') + 1], 'myverylongrepositorynamethatexce')
+        self.assertEqual(len(run[run.index('--name') + 1]), 32)
+        self.assertIn(f'herdr.space={folder}', run)
+
+    def test_valid_repo_name_stays_unchanged(self):
+        repo = self.init_repo('my_app-1.0')
+        result = self.launch(repo)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(run[run.index('--name') + 1], 'my_app-1.0')
+        self.assertIn('herdr.space=my_app-1.0', run)
