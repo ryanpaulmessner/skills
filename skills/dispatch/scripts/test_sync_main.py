@@ -253,17 +253,13 @@ exec {shutil.which('git')} "$@"
         self.assertIn('dropped tickets/t', self.sync())
         self.assertEqual(self.git(self.repo, 'status', '--porcelain'), '')
 
-    def make_production_and_staging(self, *, closeout_toml=None, staging_toml=None):
+    def make_production_and_staging(self):
         """Set up a repo with default branch 'production' and work branch 'staging'."""
         self.git(self.origin, 'branch', '-m', 'main', 'production')
         self.git(self.origin, 'symbolic-ref', 'HEAD', 'refs/heads/production')
         self.git(self.origin, 'switch', '-qc', 'staging')
-        if staging_toml is not None:
-            self.publish({'.agents/closeout.toml': staging_toml})
         self.publish({'code': 'staging-v1'})
         self.git(self.origin, 'switch', '-q', 'production')
-        if closeout_toml is not None:
-            self.publish({'.agents/closeout.toml': closeout_toml})
         shutil.rmtree(self.repo)
         self.git(self.repo.parent, 'clone', '-q', self.origin, self.repo)
         self.env['BRANCHES'] = '{"default_branch":"production","work_branch":"staging"}'
@@ -274,8 +270,8 @@ exec {shutil.which('git')} "$@"
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
-    def test_main_checkout_work_branch_on_syncs_work_branch(self):
-        self.make_production_and_staging(staging_toml='main_checkout = "work_branch"\n')
+    def test_work_branch_checkout_syncs_work_branch(self):
+        self.make_production_and_staging()
         self.git(self.repo, 'switch', '-q', 'staging')
         local_prod = self.git(self.repo, 'rev-parse', 'production')
         origin_prod = self.git(self.origin, 'rev-parse', 'production')
@@ -298,41 +294,26 @@ exec {shutil.which('git')} "$@"
         self.assertEqual(self.git(self.repo, 'rev-parse', 'production'), local_prod)
         self.assertEqual(self.git(self.origin, 'rev-parse', 'production'), origin_prod)
 
-    def test_main_checkout_work_branch_off_refuses_work_branch(self):
-        self.make_production_and_staging(closeout_toml=None)
-        self.git(self.repo, 'switch', '-q', 'staging')
-        self.refused('expected default branch production')
+    def test_default_branch_checkout_with_separate_work_branch_unchanged(self):
+        self.make_production_and_staging()
+        local_prod = self.git(self.repo, 'rev-parse', 'production')
+        self.git(self.origin, 'switch', '-q', 'staging')
+        self.publish({'code': 'staging-v2', 'questions/q': 'answered'})
+        target = self.git(self.origin, 'rev-parse', 'staging')
+        self.git(self.origin, 'switch', '-q', 'production')
+        out = self.run_sync_raw()
+        self.assertIn(f'origin/staging {target}; main checkout and local records unchanged', out)
+        self.assertEqual(self.git(self.repo, 'branch', '--show-current'), 'production')
+        self.assertEqual(self.git(self.repo, 'rev-parse', 'production'), local_prod)
 
-    def test_main_checkout_work_branch_on_production_only_ignored(self):
-        self.make_production_and_staging(closeout_toml='main_checkout = "work_branch"\n',
-                                         staging_toml=None)
-        self.git(self.repo, 'switch', '-q', 'staging')
-        self.refused('expected default branch production')
-
-    def test_main_checkout_work_branch_uncommitted_or_feature_branch_ignored(self):
-        self.make_production_and_staging(closeout_toml=None, staging_toml=None)
-        self.git(self.repo, 'switch', '-q', 'staging')
-        cfg = self.repo / '.agents' / 'closeout.toml'
-        cfg.parent.mkdir(parents=True, exist_ok=True)
-        cfg.write_text('main_checkout = "work_branch"\n')
-        self.refused('expected default branch production')
-        cfg.unlink()
-        self.git(self.repo, 'switch', '-qc', 'feat/try')
-        cfg.write_text('main_checkout = "work_branch"\n')
-        self.git(self.repo, 'add', '.agents/closeout.toml')
-        self.git(self.repo, '-c', 'user.name=test', '-c', 'user.email=test@example.com',
-                 'commit', '-qm', 'try setting')
-        self.refused('expected default branch production')
-
-    def test_main_checkout_work_branch_on_refuses_third_and_default_branch(self):
-        self.make_production_and_staging(staging_toml='main_checkout = "work_branch"\n')
+    def test_separate_work_branch_refuses_third_branch(self):
+        self.make_production_and_staging()
         self.git(self.repo, 'switch', '-qc', 'other')
-        self.refused('expected work branch staging')
-        self.git(self.repo, 'switch', '-q', 'production')
-        self.refused('expected work branch staging')
+        msg = self.sync(code=2)
+        self.assertIn('expected default branch production or work branch staging', msg)
 
-    def test_main_checkout_work_branch_without_separate_work_branch_ignored(self):
-        self.make_production_and_staging(closeout_toml='main_checkout = "work_branch"\n')
+    def test_no_separate_work_branch_unchanged(self):
+        self.make_production_and_staging()
         self.env['BRANCHES'] = '{"default_branch":"production","work_branch":"production"}'
         self.git(self.origin, 'switch', '-q', 'production')
         self.publish({'code': 'prod-v2'})
@@ -342,8 +323,3 @@ exec {shutil.which('git')} "$@"
         self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD'), target)
         self.git(self.repo, 'switch', '-q', 'staging')
         self.refused('expected default branch production')
-
-    def test_main_checkout_work_branch_invalid_value_refused(self):
-        self.make_production_and_staging(staging_toml='main_checkout = "invalid"\n')
-        self.git(self.repo, 'switch', '-q', 'staging')
-        self.refused('closeout.toml')

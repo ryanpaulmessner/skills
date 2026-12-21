@@ -71,11 +71,8 @@ def closeout_config(commit):
         data = house_toml.loads(SYNC['git']('cat-file', 'blob', blob).decode('utf-8'))
     except (ValueError, subprocess.CalledProcessError) as error:
         raise ValueError(f'invalid {path}: {error}') from error
-    require(data.keys() <= {'local_records', 'target', 'install', 'main_checkout'}, f'unknown key in {path}')
+    require(data.keys() <= {'local_records', 'target', 'install'}, f'unknown key in {path}')
     require(isinstance(data.get('local_records', False), bool), f'{path} needs a boolean local_records')
-    if 'main_checkout' in data:
-        require(data['main_checkout'] in ('default_branch', 'work_branch'),
-                f'{path} needs main_checkout = "default_branch" or "work_branch"')
     if 'target' in data or 'install' in data:
         require(all(isinstance(data.get(key), str) and data[key].strip() for key in ('target', 'install')),
                 f'{path} needs target and install strings')

@@ -1036,7 +1036,7 @@ esac
         self.publish()
         self.assertEqual(self.git(self.remote, 'show', 'feat/demo:builds/x-1/report.md'), 'retested')
 
-    def test_main_checkout_work_branch_publish_and_records(self):
+    def test_work_branch_checkout_publish_and_records(self):
         prod_base = self.git(self.repo, 'rev-parse', 'main')
         self.git(self.remote, 'branch', '-m', 'main', 'production')
         self.git(self.remote, 'symbolic-ref', 'HEAD', 'refs/heads/production')
@@ -1046,11 +1046,7 @@ esac
         self.git(self.repo, 'remote', 'set-head', 'origin', 'production')
         self.env['BRANCHES'] = '{"default_branch":"production","work_branch":"staging"}'
         self.git(self.repo, 'switch', '-qc', 'staging', prod_base)
-        cfg = self.repo / '.agents' / 'closeout.toml'
-        cfg.parent.mkdir(parents=True, exist_ok=True)
-        cfg.write_text('main_checkout = "work_branch"\n')
-        self.git(self.repo, 'add', '.agents/closeout.toml')
-        self.git(self.repo, 'commit', '-qm', 'staging closeout config')
+        self.git(self.repo, 'commit', '-qm', 'staging commit', '--allow-empty')
         self.git(self.repo, 'push', '-q', 'origin', 'staging')
         staging_tip = self.git(self.repo, 'rev-parse', 'origin/staging')
         self.git(self.tree, 'merge', '--ff-only', staging_tip)
@@ -1067,10 +1063,6 @@ esac
         self.env['PRS'] = '[]'
         self.assertIn(URL, self.cli(*RECORDS))
         self.assertEqual(self.git(self.remote, 'rev-parse', 'production'), prod_base)
-
-    def test_main_checkout_work_branch_invalid_config(self):
-        self.closeout_config('main_checkout = "bogus"\n')
-        self.assertIn('closeout.toml', self.publish(2))
 
     def test_invalid_closeout_config(self):
         before = self.git(self.tree, 'rev-parse', 'HEAD')
