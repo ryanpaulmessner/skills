@@ -487,6 +487,36 @@ else: sys.exit(2)
                 self.assertEqual(out['board'], 'empty')
                 self.assertEqual(out['needs_attention'], [])
 
+    def test_granted_pickup_on_legacy_path_is_work(self):
+        result, out = self.run_script(
+            [ticket('a-1', 'open', go=GO)], queued=['a-1'], pickup={'a-1': 'granted'})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(out['board'], 'work')
+        self.assertEqual(out['go_outside_queue'], [])
+
+    def test_map_pickup_on_legacy_path_is_empty_and_not_actionable(self):
+        result, out = self.run_script(
+            [ticket('a-1', 'open', go=GO)], queued=['a-1'], ready=['a-1'], pickup={'a-1': 'map'})
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertEqual(out['board'], 'empty')
+        for key in ('go_outside_queue', 'needs_design', 'needs_attention', 'skipped',
+                    'unreported', 'stale_holds', 'finished_epics', 'ready_to_resume'):
+            self.assertEqual(out.get(key, []), [], key)
+
+    def test_consumer_contract_v1_pickups_accepted(self):
+        contract = json.loads(Path(__file__).resolve().with_name('consumer_contract.json').read_text())
+        self.assertEqual(contract['version'], 1)
+        self.assertEqual(len(contract['pickup_values']), 13)
+        for pickup in contract['pickup_values']:
+            with self.subTest(pickup=pickup):
+                why = {'a-1': 'pending'} if pickup == 'needs_design' else None
+                result, out = self.run_script(
+                    [ticket('a-1', 'open', go=GO)], queued=['a-1'], pickup={'a-1': pickup}, why=why)
+                expected_code = 0 if pickup in ('unclaimed', 'granted') else 4
+                expected_board = 'work' if expected_code == 0 else 'empty'
+                self.assertEqual(result.returncode, expected_code, f'{pickup}: {result.stderr}')
+                self.assertEqual(out['board'], expected_board, pickup)
+
     def test_pending_design_is_accounted_not_work(self):
         result, out = self.run_script(
             [ticket('a-1', 'open', go=GO)], queued=['a-1'],

@@ -1223,6 +1223,73 @@ else:
         self.assertIn('not unclaimed in docket ready --go', self.cli('start', 'demo-1', code=2))
         self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
 
+    def test_map_start_refused_with_owner_planning_message(self):
+        self.prepare()
+        self.fill()
+        self.env.update(
+            READY='[{"id":"demo-1","pickup":"map","hold":null,"labels":[],"stale_claim":false,"status":"open","title":"Map","why":null}]',
+            CAPACITY='{"status":"available","running":0,"remaining":1,"next":["demo-1"],"granted":[]}',
+        )
+        err = self.cli('start', 'demo-1', code=2)
+        self.assertIn('map', err)
+        self.assertIn('planning', err)
+        self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+    def test_consumer_contract_v1_fields_and_pickups_on_start(self):
+        contract = json.loads(Path(__file__).resolve().with_name('consumer_contract.json').read_text())
+        ready_fields = contract['launcher_fields']['ready --go']
+        cap_fields = contract['launcher_fields']['capacity']
+        granted_fields = contract['launcher_fields']['capacity.granted[]']
+        self.assertIn('state', contract['launcher_fields']['slot ask'])
+        for field in ('hold', 'id', 'labels', 'pickup', 'stale_claim', 'status', 'title', 'why'):
+            self.assertIn(field, ready_fields)
+        for field in ('granted', 'ids', 'next', 'remaining', 'running', 'status'):
+            self.assertIn(field, cap_fields)
+        for field in ('expires', 'job', 'ticket'):
+            self.assertIn(field, granted_fields)
+        self.prepare()
+        self.fill()
+        for pickup in contract['pickup_values']:
+            if pickup in ('unclaimed', 'granted', 'waiting_for_slot'):
+                continue
+            with self.subTest(pickup=pickup):
+                row = {
+                    'id': 'demo-1', 'pickup': pickup, 'hold': None, 'labels': [],
+                    'stale_claim': False, 'status': 'open', 'title': 'Demo',
+                    'why': 'missing' if pickup == 'needs_design' else None,
+                }
+                capacity = {
+                    'status': 'available', 'running': 0, 'remaining': 1,
+                    'ids': [], 'next': [], 'granted': [],
+                }
+                self.env['READY'] = json.dumps([row])
+                self.env['CAPACITY'] = json.dumps(capacity)
+                self.cli('start', 'demo-1', code=2)
+                self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+        for pickup in ('unclaimed', 'granted', 'waiting_for_slot'):
+            with self.subTest(pickup=pickup):
+                case = LaunchTest('test_go')
+                case.setUp()
+                try:
+                    case.prepare()
+                    case.fill()
+                    row = {
+                        'id': 'demo-1', 'pickup': pickup, 'hold': None, 'labels': [],
+                        'stale_claim': False, 'status': 'open', 'title': 'Demo', 'why': None,
+                    }
+                    granted_row = {'ticket': 'demo-1', 'job': 'new', 'expires': '2026-12-22T18:00:00Z'}
+                    capacity = {
+                        'status': 'available', 'running': 0, 'remaining': 1,
+                        'ids': [], 'next': ['demo-1'],
+                        'granted': [granted_row] if pickup == 'granted' else [],
+                    }
+                    case.env['READY'] = json.dumps([row])
+                    case.env['CAPACITY'] = json.dumps(capacity)
+                    self.assertIn('t9', case.cli('start', 'demo-1'))
+                finally:
+                    case.tearDown()
+                    case.doCleanups()
+
     def test_first_launch_claims_granted_and_slot_waiting_tickets(self):
         self.prepare('--also', 'demo-2', 'demo-3')
         self.fill()
@@ -2160,3 +2227,26 @@ class RoundPickupTest(unittest.TestCase):
     def test_granted_neither_next_nor_live_refused(self):
         with self.assertRaisesRegex(ValueError, 'cannot resume pickup granted'):
             self.check('granted', in_next=False, live=None, kind=None)
+
+    def test_map_refused_with_owner_planning_message(self):
+        with self.assertRaisesRegex(ValueError, 'map.*planning'):
+            self.check('map', in_next=False, live=None, kind=None)
+
+    def test_consumer_contract_v1_pickups_through_round_check(self):
+        contract = json.loads(Path(__file__).resolve().with_name('consumer_contract.json').read_text())
+        self.assertEqual(contract['version'], 1)
+        self.assertEqual(len(contract['pickup_values']), 13)
+        fields = contract['launcher_fields']
+        self.assertEqual(
+            set(fields),
+            {'ready --go', 'capacity', 'capacity.granted[]', 'slot ask'},
+        )
+        allowed_without_live = {'unclaimed'}
+        for pickup in contract['pickup_values']:
+            with self.subTest(pickup=pickup):
+                if pickup in allowed_without_live:
+                    self.check(pickup, in_next=False, live=None, kind=None)
+                else:
+                    pattern = 'map.*planning' if pickup == 'map' else 'cannot resume'
+                    with self.assertRaisesRegex(ValueError, pattern):
+                        self.check(pickup, in_next=False, live=None, kind=None)
