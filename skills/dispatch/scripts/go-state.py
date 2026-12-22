@@ -45,7 +45,7 @@ READY = ('pull_request_approved', 'question_answered', 'step_done')
 PULL_URL = re.compile(r'https://github\.com/[^/\s]+/[^/\s]+/pull/[0-9]+')
 # in_review: an open pull request with no build terminal; the pull request is the ask.
 PICKUPS = {'unclaimed', 'building', 'held', 'waiting_on_you', 'waiting_for_slot', 'needs_design', 'in_review',
-           'waiting_for_undo', *STOPPED}
+           'waiting_for_undo', 'granted', 'map', *STOPPED}
 SLOT_JOBS = {'fix_round', 'resume', 'step_up'}
 
 
@@ -447,7 +447,8 @@ def main():
                  if (not flags or t["id"] in owned) and t["status"] == "open" and t["type"] != "epic"}
         # Queue membership includes approvals inherited from a parent epic.
         attention, skipped, accounted = stopped_builds(report)
-        work = (bool(needs_design or attention or skipped) or "unclaimed" in queued.values()
+        work = (bool(needs_design or attention or skipped)
+                or bool({"unclaimed", "granted"} & set(queued.values()))
                 or not ready.issubset(queued))
         outside = []
         for ticket in tickets:

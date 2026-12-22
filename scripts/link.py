@@ -5,11 +5,69 @@ Dry run by default; pass --apply to change anything. Only symlinks are ever
 created or removed; real directories in the harness dirs are left alone.
 --replace-from PATH also removes links that point into PATH (an old skill repo).
 """
-import argparse, os, sys
+import argparse, json, os, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILLS = os.path.join(ROOT, "skills")
+CONTRACT = os.path.join(SKILLS, "dispatch", "scripts", "consumer_contract.json")
 TARGETS = [os.path.expanduser("~/.claude/skills"), os.path.expanduser("~/.agents/skills")]
+DECLARATION = os.path.expanduser("~/.config/docket/consumer-contract/launcher.json")
+
+
+def is_positive_int(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def contract_version():
+    with open(CONTRACT, encoding="utf-8") as handle:
+        data = json.load(handle)
+    version = data.get("version") if isinstance(data, dict) else None
+    if not is_positive_int(version):
+        raise ValueError(f"invalid consumer contract version in {CONTRACT}: {version!r}")
+    return version
+
+
+def plan_declaration(path, version):
+    folder = os.path.dirname(path)
+    parent = os.path.dirname(folder)
+    for check_path in (parent, folder, path):
+        if os.path.islink(check_path):
+            raise ValueError(f"refusing to write consumer contract declaration through symlink: {check_path}")
+    desired = json.dumps({"version": version}, separators=(",", ":")) + "\n"
+    if not os.path.lexists(path):
+        return desired
+    try:
+        with open(path, encoding="utf-8") as handle:
+            existing = json.load(handle)
+    except (OSError, ValueError):
+        return desired
+    if not isinstance(existing, dict) or set(existing) != {"version"} or not is_positive_int(existing["version"]):
+        return desired
+    if existing["version"] > version:
+        print(f"warning: {path} declares version {existing['version']} > {version}; leaving unchanged",
+              file=sys.stderr)
+        return None
+    if existing["version"] == version:
+        return None
+    return desired
+
+
+def write_declaration(path, content):
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=folder,
+                                         prefix=".launcher.", suffix=".tmp", delete=False) as tmp:
+            tmp_path = tmp.name
+            tmp.write(content)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.replace(tmp_path, path)
+    except BaseException:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
 
 
 def main():
@@ -19,6 +77,12 @@ def main():
     ap.add_argument("--codex-docket", action="store_true",
                     help="also link skills in the dedicated Docket Codex home")
     args = ap.parse_args()
+    try:
+        version = contract_version()
+        declaration = plan_declaration(DECLARATION, version)
+    except (OSError, ValueError) as exc:
+        print(f"link: {exc}", file=sys.stderr)
+        return 1
     targets = list(TARGETS)
     if args.codex_docket:
         home = os.environ.get("CODEX_DOCKET_HOME") or "~/.codex-docket"
@@ -60,7 +124,13 @@ def main():
                 os.unlink(link)
             if kind in ("link", "relink"):
                 os.symlink(src, link)
-    print(f"{len(actions)} actions{'' if args.apply else ' (dry run; pass --apply)'}")
+    count = len(actions)
+    if declaration is not None:
+        print(f"declare {DECLARATION} -> {declaration.strip()}")
+        count += 1
+        if args.apply:
+            write_declaration(DECLARATION, declaration)
+    print(f"{count} actions{'' if args.apply else ' (dry run; pass --apply)'}")
     return 0
 
 

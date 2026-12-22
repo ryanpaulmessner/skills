@@ -1037,6 +1037,8 @@ def check_round_pickup(ticket, ready, shown, stalled, live, in_next):
                'turn_ended': bool(live), 'granted': bool(live) or in_next,
                'waiting_for_slot': bool(live) and in_next}
     if not allowed.get(pickup):
+        if pickup == 'map':
+            raise ValueError(f'{ticket} is a map (owner planning session); never launches a build')
         raise ValueError(f'{ticket}: cannot resume pickup {pickup}; inspect docket ready --go')
     if live and stalled and stalled['accounted'].get('terminal') not in (None, live):
         raise ValueError(f'{ticket}: terminal mismatch; inspect docket stalled')
@@ -1153,6 +1155,8 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
         # Docket capacity grants slots on read (docket-nwi.11) while ready --go may still say
         # waiting_for_slot, so a granted ticket in capacity next starts either way.
         elif not proposal and pickups != ['unclaimed'] and not (in_next and pickups in (['waiting_for_slot'], ['granted'])):
+            if 'map' in pickups:
+                raise ValueError(f'{ticket} is a map (owner planning session); never launches a build')
             raise ValueError(f'{ticket} not unclaimed in docket ready --go')
         if not resuming and not restart:
             available(name, tickets, tree)

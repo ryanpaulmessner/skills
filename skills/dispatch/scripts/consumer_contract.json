@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "pickup_values": [
+    "build_blocked",
+    "build_error",
+    "building",
+    "granted",
+    "held",
+    "in_review",
+    "map",
+    "needs_design",
+    "turn_ended",
+    "unclaimed",
+    "waiting_for_slot",
+    "waiting_for_undo",
+    "waiting_on_you"
+  ],
+  "launcher_fields": {
+    "ready --go": ["hold", "id", "labels", "pickup", "stale_claim", "status", "title", "why"],
+    "capacity": ["granted", "ids", "next", "remaining", "running", "status"],
+    "capacity.granted[]": ["expires", "job", "ticket"],
+    "slot ask": ["state"]
+  }
+}
