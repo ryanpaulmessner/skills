@@ -22,6 +22,7 @@ import time
 # python -I (as the Stop hook runs these) leaves the script's folder off the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ask
+import branch_name
 import instruct
 import house_toml
 import loop_record
@@ -522,6 +523,10 @@ def lock_publish_tickets(a):
 
 def check_publish(a):
     build(a)
+    if (a.linked or a.separate) and not branch_name.matches_branch_name(a.branch, a.tickets):
+        existing = open_pull(a)
+        if not (existing and branch_name.is_pull_recorded(existing)):
+            branch_name.check_branch_name(a.branch, a.tickets)
     lock_publish_tickets(a)
     instruct.check_stops(a.tickets)
     require(a.gate and all(g.strip() for g in a.gate), 'provide at least one --gate')
