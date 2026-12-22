@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 # python -I (as the Stop hook runs these) leaves the script's folder off the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -35,6 +36,8 @@ LAUNCH = runpy.run_path(str(SCRIPTS / 'launch.py'))
 document = LAUNCH['document']
 clean_runtime_dirs = LAUNCH['clean_runtime_dirs']
 FOOTER = '🤖 Generated with [Claude Code](https://claude.com/claude-code)'
+HEAD_WAIT_SECONDS = 30
+HEAD_POLL_SECONDS = 2
 
 
 def step(plan, index, succeeded):
@@ -917,13 +920,15 @@ def verify_target(a):
 
 def open_pull(a):
     prs = json.loads(output('gh', 'pr', 'list', '--repo', a.repo, '--head', a.branch, '--state', 'open',
-                            '--json', 'url,state,baseRefName,headRefName,isCrossRepository'),
+                            '--json', 'url,state,baseRefName,headRefName,headRefOid,isCrossRepository'),
                      object_pairs_hook=unique_keys)
     require(isinstance(prs, list) and len(prs) <= 1, 'ambiguous pull requests')
     if prs:
         check_pull(a, prs[0])
         require(prs[0]['state'] == 'OPEN', 'expected an open PR')
+        a.previous_head = prs[0].get('headRefOid')
         return prs[0]['url']
+    a.previous_head = None
 
 
 def push(a):
@@ -982,14 +987,23 @@ def pull_request(a):
     return post_pull_request(a)
 
 
-def post_pull_request(a):
+def post_pull_request(a, *, sleep=time.sleep, monotonic=time.monotonic):
     if a.command == 'publish' and a.design:
         LAUNCH['check_approval'](a.design, a.tickets)
     url = a.existing
     if not url:
         url = submit(a, 'gh', 'pr', 'create', '--base', a.base, '--head', a.branch, '--repo', a.repo,
                      '--title', a.title, '--body-file', a.body)
+    previous = getattr(a, 'previous_head', None) if a.existing else None
     view = live_pull(a, url)
+    if previous is not None and previous != a.head:
+        deadline = monotonic() + HEAD_WAIT_SECONDS
+        while view['headRefName'] == a.branch and view['headRefOid'] == previous:
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                break
+            sleep(min(HEAD_POLL_SECONDS, remaining))
+            view = live_pull(a, url)
     require(view['headRefName'] == a.branch and view['headRefOid'] == a.head, 'wrong PR head')
     if a.existing and a.command == 'publish' and (a.linked or a.local_records or (a.pending and a.pending.exists())):
         submit(a, 'gh', 'pr', 'edit', url, '--body-file', a.body, '--repo', a.repo)
