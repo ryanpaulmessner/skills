@@ -5,7 +5,7 @@ A `ticket=<id>` terminal with `role=issue-chat` is a conversation, not a build o
 From the coordinator’s Herdr terminal in the main checkout, launch sequentially. Pick one:
 
 ```bash
-# New build: --branch names the feature branch (e.g. fix/x-1-demo), never the base
+# New build: --branch uses <kind>/<ticket-id>-<slug> (e.g. fix/x-1-demo), never the base
 python3 "$D/launch.py" go <ticket> --name <build> --branch <branch> --model <model> --from <fills file>
 # Fix round on a parked build
 python3 "$D/launch.py" round <ticket> --from <findings file> [--model <provider/model>]

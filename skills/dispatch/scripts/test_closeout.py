@@ -117,7 +117,7 @@ elif tool == 'gh':
             sys.exit()
         if os.getenv('NO_PR'): sys.exit('no pull requests found for branch')
         print(json.dumps(dict(url=os.environ['URL'],state=os.getenv('STATE','MERGED'),
-                              headRefName=args[2] if args[2].startswith('chore/x-1-records') else 'feat/demo',
+                              headRefName=args[2] if args[2].startswith('chore/x-1-records') else os.getenv('PR_HEAD_REF', 'feat/demo'),
                               headRefOid=os.getenv('PR_HEAD') if 'headRefOid' in args[-1] else None,
                               mergeCommit=dict(oid=os.getenv('MERGED_SHA')),
                               isCrossRepository=bool(os.getenv('FORK')),baseRefName=os.getenv('PR_BASE','main'))))
@@ -369,8 +369,17 @@ esac
     def publish(self, code=0):
         return self.cli(*PUBLISH, '--gate', 'test -f builds/x-1/report.md', code=code)
 
+    def use_branch(self, branch):
+        old = self.git(self.tree, 'branch', '--show-current')
+        if old != branch:
+            self.git(self.tree, 'branch', '-m', old, branch)
+            loop = self.docs / 'loop.md'
+            loop.write_text(loop.read_text().replace(f'- Branch: {old}', f'- Branch: {branch}'))
+
     def work_branch(self):
+        self.use_branch('feat/x-1-demo')
         self.env['BRANCHES'] = '{"work_branch":"work","default_branch":"main"}'
+        self.env['PR_HEAD_REF'] = 'feat/x-1-demo'
         self.git(self.repo, 'switch', '-qc', 'work')
         self.git(self.repo, 'commit', '-qm', 'integration', '--allow-empty')
         self.git(self.repo, 'push', '-q', 'origin', 'work')
@@ -415,13 +424,14 @@ esac
         base = self.work_branch()
         main = self.git(self.repo, 'rev-parse', 'HEAD')
         self.assertIn(URL, self.publish())
-        self.assertIn('gh pr create --base work --head feat/demo --repo test/demo', self.calls.read_text())
+        self.assertIn('gh pr create --base work --head feat/x-1-demo --repo test/demo', self.calls.read_text())
         self.assertEqual(json.loads((self.root/'holds').read_text())['x-1']['waits_on'], URL)
         self.assertNotIn('docket step create', self.calls.read_text())
-        self.assertEqual(self.git(self.remote, 'merge-base', 'feat/demo', 'work'), base)
+        self.assertEqual(self.git(self.remote, 'merge-base', 'feat/x-1-demo', 'work'), base)
         self.assertIn('into work', self.cli(*RETIRE, code=2))
         self.env['PR_BASE'] = 'work'
-        self.git(self.remote, 'update-ref', 'refs/heads/work', 'feat/demo')
+        self.env['PR_HEAD_REF'] = 'feat/x-1-demo'
+        self.git(self.remote, 'update-ref', 'refs/heads/work', 'feat/x-1-demo')
         self.git(self.tree, 'branch', '--unset-upstream')
         self.cli(*RETIRE)
         self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD'), main)
@@ -448,6 +458,8 @@ esac
     def test_work_approved(self):
         self.approval_build()
         base = self.work_branch()
+        self.pr = dict(self.pr, headRefName='feat/x-1-demo')
+        self.env.update(PRS=json.dumps([self.pr]), VIEW=json.dumps(self.pr))
         self.assertIn('different base', self.cli('approved', 'x-1', code=2))
         self.gated(base, 'work')
         self.env['PRS'] = json.dumps([dict(self.pr, baseRefName='work')])
@@ -540,7 +552,7 @@ esac
         before = self.git(self.tree, 'rev-parse', 'HEAD')
         self.assertIn('origin/work', self.publish(2))
         self.assertEqual(self.git(self.tree, 'rev-parse', 'HEAD'), before)
-        self.assertFalse(self.git(self.remote, 'branch', '--list', 'feat/demo'))
+        self.assertFalse(self.git(self.remote, 'branch', '--list', 'feat/x-1-demo'))
 
     def test_work_capture(self):
         base = self.work_branch()
@@ -610,6 +622,7 @@ esac
         self.assertEqual(self.git(self.remote, 'rev-parse', 'pr-assets^'), tip)
 
     def test_assets_cannot_update_work_branch(self):
+        self.use_branch('feat/x-1-demo')
         self.env['BRANCHES'] = '{"work_branch":"pr-assets","default_branch":"main"}'
         tip = self.git(self.repo, 'rev-parse', 'HEAD')
         self.git(self.repo, 'push', '-q', 'origin', 'HEAD:pr-assets')
@@ -670,11 +683,11 @@ esac
         self.body.write_text(body)
         self.report.write_text('final report')
         self.assertIn(URL, self.publish())
-        self.assertEqual(self.git(self.remote, 'rev-parse', 'feat/demo~2'), head)
-        self.assertEqual(self.git(self.remote, 'rev-parse', 'feat/demo~1^2'), base)
-        self.assertEqual(self.git(self.remote, 'show', 'feat/demo:builds/x-1/report.md'), 'final report')
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'feat/x-1-demo~2'), head)
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'feat/x-1-demo~1^2'), base)
+        self.assertEqual(self.git(self.remote, 'show', 'feat/x-1-demo:builds/x-1/report.md'), 'final report')
         # Docket's window requires Captured to name the pull request's actual head.
-        final = self.git(self.remote, 'rev-parse', 'feat/demo')
+        final = self.git(self.remote, 'rev-parse', 'feat/x-1-demo')
         self.assertEqual((self.root/'body').read_text(), body.replace(head, final))
         self.assertEqual(self.body.read_text(), body)
         self.assertFalse((self.root/'checked').exists())
@@ -688,7 +701,7 @@ esac
         self.env.update(CHECK_BODY=json.dumps(dict(version=1, complete=False, gaps=[gap])), CHECK_BODY_EXIT='1')
         failure = self.publish(1)
         self.assertIn('x-1/badge: Captured: stale or duplicate', failure)
-        self.assertEqual(self.git(self.remote, 'branch', '--list', 'feat/demo'), '')
+        self.assertEqual(self.git(self.remote, 'branch', '--list', 'feat/x-1-demo'), '')
         self.assertFalse((self.root/'body').exists())
         for reply, code in (('{"version":1,"complete":true,"gaps":[]}', '1'), ('', '0'),
                             ('{"version":2,"complete":true,"gaps":[]}', '0')):
@@ -696,7 +709,7 @@ esac
             self.assertIn('docket pull check-body', self.publish(1))
         self.env.update(CHECK_BODY='{"version":1,"complete":true,"gaps":[]}', CHECK_BODY_EXIT='0')
         self.assertIn(URL, self.publish())
-        final = self.git(self.remote, 'rev-parse', 'feat/demo')
+        final = self.git(self.remote, 'rev-parse', 'feat/x-1-demo')
         posted = body.replace(head, final)
         self.assertEqual((self.root/'checked').read_text(), f'{base} {final} x-1 --json\n{posted}')
         self.assertEqual((self.root/'body').read_text(), posted)
@@ -709,7 +722,7 @@ esac
         self.assertIn('failed at gates', self.cli(*PUBLISH, '--gate', 'exit 9', code=1))
         final = self.git(self.tree, 'rev-parse', 'HEAD')
         self.assertIn(URL, self.publish())
-        self.assertEqual(self.git(self.remote, 'rev-parse', 'feat/demo'), final)
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'feat/x-1-demo'), final)
 
     def test_design_merge_changes_product_requires_recapture(self):
         (self.repo/'code').write_text('changed on main')
@@ -852,7 +865,7 @@ esac
         (self.repo/'tickets').mkdir()
         (self.repo/'tickets/x-2.md').write_text('---\nstatus: closed\n---\n')
         self.publish()
-        self.assertNotIn('x-2', self.git(self.remote, 'ls-tree', '-r', 'feat/demo'))
+        self.assertNotIn('x-2', self.git(self.remote, 'ls-tree', '-r', 'feat/x-1-demo'))
 
     def test_publish_refuses_own_symlink(self):
         (self.docs/'report-2.md').symlink_to(self.report)
@@ -896,6 +909,7 @@ esac
         (tickets/'x-4.md').write_text(child)
         first = self.repo/'builds/x-4'
         first.mkdir()
+        self.use_branch('feat/x-4-demo')
         for file in self.docs.iterdir():
             (first/file.name).write_text(file.read_text().replace('x-1', 'x-4'))
         out = self.cli('publish', 'x-4', '--title', 'First', '--gate', 'true')
@@ -907,7 +921,8 @@ esac
         self.assertEqual((self.tree/'docs/specs/demo.design.md').read_text(), 'pack')
         self.assertFalse((self.tree/'docs/specs/private.md').exists())
 
-        self.git(self.remote, 'update-ref', 'refs/heads/work', 'feat/demo')
+        self.git(self.remote, 'update-ref', 'refs/heads/work', 'feat/x-4-demo')
+        self.use_branch('feat/x-1-demo')
         parent.write_text('---\nparent: x-3\n---\nedited')
         (specs/'demo.md').write_text('edited')
         (tickets/'x-1.md').write_text(child + 'See docs/specs/demo.md')
@@ -977,7 +992,7 @@ esac
         self.assertIn('Carrying closed ticket: x-3', self.publish())
         self.assertEqual(pending.read_text(), '')
         self.assertNotIn('Carrying closed ticket', self.publish())
-        self.git(self.remote, 'update-ref', 'refs/heads/work', 'feat/demo')
+        self.git(self.remote, 'update-ref', 'refs/heads/work', 'feat/x-1-demo')
         pending.write_text('x-3\n')
         self.assertNotIn('Carrying closed ticket', self.publish())
         self.assertEqual(pending.read_text(), '')
@@ -1061,6 +1076,7 @@ esac
         self.assertEqual(self.git(self.remote, 'show', 'feat/demo:builds/x-1/report.md'), 'retested')
 
     def test_work_branch_checkout_publish_and_records(self):
+        self.use_branch('feat/x-1-demo')
         prod_base = self.git(self.repo, 'rev-parse', 'main')
         self.git(self.remote, 'branch', '-m', 'main', 'production')
         self.git(self.remote, 'symbolic-ref', 'HEAD', 'refs/heads/production')
@@ -1078,8 +1094,8 @@ esac
         self.assertIn('--base staging', self.calls.read_text())
         self.assertEqual(self.git(self.remote, 'rev-parse', 'production'), prod_base)
         self.assertEqual(self.git(self.repo, 'branch', '--show-current'), 'staging')
-        head = self.git(self.remote, 'rev-parse', 'feat/demo')
-        self.env['PRS'] = json.dumps([dict(OPEN, baseRefName='staging', headRefOid=head,
+        head = self.git(self.remote, 'rev-parse', 'feat/x-1-demo')
+        self.env['PRS'] = json.dumps([dict(OPEN, headRefName='feat/x-1-demo', baseRefName='staging', headRefOid=head,
                                            statusCheckRollup=[{'status': 'COMPLETED', 'conclusion': 'SUCCESS'}])])
         self.env['RECORD'] = json.dumps(dict(version=1, pull=URL, head=head, approved=True,
                                              reason='owner_approved'))
@@ -1259,7 +1275,7 @@ esac
         body = self.body.read_bytes()
         self.body.unlink()
         result = self.launch('prepare', 'x-1', '--name', 'build', '--worktree', self.tree,
-                             '--branch', 'feat/demo', *args)
+                             '--branch', self.git(self.tree, 'branch', '--show-current'), *args)
         self.body.write_bytes(body)
         return result
 
@@ -1851,9 +1867,9 @@ No'''
         self.work_branch()
         loop = self.docs/'loop.md'
         body = loop.read_text()
-        for branch in ('work', 'master', '+feat/demo', 'feat/demo:other'):
+        for branch in ('work', 'master', '+feat/x-1-demo', 'feat/x-1-demo:other'):
             with self.subTest(branch=branch):
-                loop.write_text(body.replace('feat/demo', branch))
+                loop.write_text(body.replace('feat/x-1-demo', branch))
                 self.assertRegex(self.publish(2), 'default branch|invalid branch|check-ref-format')
         self.assertNotIn('gh pr', self.calls.read_text())
 
@@ -2088,7 +2104,7 @@ No'''
         self.assertTrue(path.is_file())
         record = json.loads(path.read_text())
         self.assertEqual(record['base'], base)
-        self.assertEqual(record['tip'], self.git(self.remote, 'rev-parse', 'feat/demo'))
+        self.assertEqual(record['tip'], self.git(self.remote, 'rev-parse', 'feat/x-1-demo'))
         self.assertEqual([(g['command'], g['exit']) for g in record['gates']], [('echo $HOME', 0), ('true', 0)])
         self.assertTrue(all(g['time'] for g in record['gates']))
         self.assertNotIn(str(self.root), path.read_text())
@@ -3122,7 +3138,7 @@ esac
         self.git(self.code_repo, 'commit', '-qm', 'develop base')
         self.git(self.code_repo, 'push', '-q', 'origin', 'develop')
         self.git(self.code_repo, 'switch', '-q', 'main')
-        self.git(self.code_repo, 'worktree', 'add', '-qb', 'feat/demo', self.code_tree, 'develop')
+        self.git(self.code_repo, 'worktree', 'add', '-qb', 'feat/x-1-demo', self.code_tree, 'develop')
         (self.code_tree / 'feature.txt').write_text('feature\n')
         self.git(self.code_tree, 'add', '.')
         self.git(self.code_tree, 'commit', '-qm', 'feature work')
@@ -3136,7 +3152,7 @@ esac
         (self.docs / 'loop.md').write_text(f'''# Loop: x-1
 - Ticket: x-1
 - Build name: build
-- Branch: feat/demo
+- Branch: feat/x-1-demo
 - Worktree: {self.code_tree}
 - Terminal: t1 (launched today)
 - Report: {self.report}
@@ -3205,9 +3221,10 @@ esac
         # A gated, pushed, open linked pull request that docket has approved for its head.
         self.cli(*PUBLISH, '--gate', 'true')
         self.head = self.git(self.code_tree, 'rev-parse', 'HEAD')
-        self.pull = dict(url=self.url, state='OPEN', baseRefName='develop', headRefName='feat/demo',
+        self.pull = dict(url=self.url, state='OPEN', baseRefName='develop', headRefName='feat/x-1-demo',
                          headRefOid=self.head, isCrossRepository=False, statusCheckRollup=[])
-        self.env.update(PRS=json.dumps([self.pull]), RECORD=json.dumps(self.verdict()))
+        self.env.update(PRS=json.dumps([self.pull]), PR_HEAD_REF='feat/x-1-demo',
+                        RECORD=json.dumps(self.verdict()))
         self.calls.write_text('')
 
     def merge_on_origin(self):
@@ -3215,7 +3232,7 @@ esac
         self.git(self.root, 'clone', '-qb', 'develop', self.code_remote, other)
         self.git(other, 'config', 'user.name', 'other')
         self.git(other, 'config', 'user.email', 'other@example.org')
-        self.git(other, 'merge', '-q', '--no-ff', '-m', 'merge feat/demo', 'origin/feat/demo')
+        self.git(other, 'merge', '-q', '--no-ff', '-m', 'merge feat/x-1-demo', 'origin/feat/x-1-demo')
         self.git(other, 'push', '-q', 'origin', 'develop')
         return self.git(self.code_remote, 'rev-parse', 'refs/heads/develop')
 
@@ -3293,8 +3310,8 @@ esac
         self.assertEqual(self.status.read_text(), 'closed')
         self.assertNotIn('step create', self.calls.read_text())
         self.assertFalse(self.code_tree.exists())
-        self.assertFalse(self.git(self.code_repo, 'branch', '--list', 'feat/demo'))
-        self.assertIn('gh pr view feat/demo --repo test/code', self.calls.read_text())
+        self.assertFalse(self.git(self.code_repo, 'branch', '--list', 'feat/x-1-demo'))
+        self.assertIn('gh pr view feat/x-1-demo --repo test/code', self.calls.read_text())
 
     def test_linked_retire_refusals_leave_ticket_open(self):
         self.retire_merged()
@@ -3304,7 +3321,7 @@ esac
             'changed target': (dict(PR_BASE='main'), 'target branch changed'),
             'merge not on work branch': (dict(MERGED_SHA='d' * 40), 'merge commit is not on origin/develop'),
             'merged head not in merge': (dict(PR_HEAD='c' * 40), 'merged head is not in the merge commit'),
-            'github error': (dict(GH_VIEW_FAIL='1'), 'GitHub error reading feat/demo'),
+            'github error': (dict(GH_VIEW_FAIL='1'), 'GitHub error reading feat/x-1-demo'),
         }
         for name, (env, expected) in cases.items():
             with self.subTest(name):
@@ -3367,18 +3384,18 @@ esac
         self.assertIn(self.url, out)
         # Feature branch gained no merge commit; pushed tip equals feature_tip.
         self.assertEqual(self.git(self.code_tree, 'rev-parse', 'HEAD'), feature_tip)
-        self.assertEqual(self.git(self.code_remote, 'rev-parse', 'refs/heads/feat/demo'), feature_tip)
+        self.assertEqual(self.git(self.code_remote, 'rev-parse', 'refs/heads/feat/x-1-demo'), feature_tip)
         # Only the feature branch was pushed, never with force, and work/default branches are untouched.
         pushes = (self.root / 'pushes').read_text().splitlines()
         self.assertEqual(len(pushes), 1, pushes)
-        self.assertIn('feat/demo', pushes[0])
+        self.assertIn('feat/x-1-demo', pushes[0])
         self.assertNotIn('--force', pushes[0])
         self.assertNotIn(' -f', pushes[0])
         self.assertNotIn('+', pushes[0])
         self.assertEqual(self.git(self.code_remote, 'rev-parse', 'refs/heads/develop'), origin_dev)
         self.assertEqual(self.git(self.code_remote, 'rev-parse', 'refs/heads/main'), origin_main)
         # No ticket or build files reached the code repo.
-        files = self.git(self.code_remote, 'ls-tree', '-r', '--name-only', 'refs/heads/feat/demo').splitlines()
+        files = self.git(self.code_remote, 'ls-tree', '-r', '--name-only', 'refs/heads/feat/x-1-demo').splitlines()
         self.assertEqual(sorted(files), ['app.txt', 'dev.txt', 'feature.txt'])
         # code_repo stayed read-only (HEAD and origin/develop tracking ref unchanged).
         self.assertEqual(self.git(self.code_repo, 'rev-parse', 'HEAD'), code_head_before)
@@ -3390,7 +3407,7 @@ esac
         self.assertFalse(gate_cwd.exists())
         self.assertEqual(len(self.git(self.code_repo, 'worktree', 'list', '--porcelain').split('\n\n')), 2)
         # PR opened in code repo against develop with pr.md body; records stay in ticket folder.
-        self.assertIn('gh pr create --base develop --head feat/demo --repo test/code', self.calls.read_text())
+        self.assertIn('gh pr create --base develop --head feat/x-1-demo --repo test/code', self.calls.read_text())
         self.assertEqual((self.root / 'body').read_text(), self.body.read_text())
         receipt = json.loads((self.docs / 'gates.json').read_text())
         self.assertEqual(receipt['base'], origin_dev)
@@ -3439,10 +3456,10 @@ esac
         # Only the feature branch is pushed; no pr-assets branch, file or upload exists anywhere.
         pushes = (self.root / 'pushes').read_text().splitlines()
         self.assertEqual(len(pushes), 1, pushes)
-        self.assertIn('feat/demo', pushes[0])
+        self.assertIn('feat/x-1-demo', pushes[0])
         self.assertFalse(self.git(self.code_remote, 'branch', '--list', 'pr-assets'))
         self.assertNotIn('pr-assets', self.git(self.code_remote, 'for-each-ref', '--format=%(refname)'))
-        self.assertNotIn('after.png', self.git(self.code_remote, 'ls-tree', '-r', '--name-only', 'refs/heads/feat/demo'))
+        self.assertNotIn('after.png', self.git(self.code_remote, 'ls-tree', '-r', '--name-only', 'refs/heads/feat/x-1-demo'))
         # The picture stays in the ticket checkout, uncommitted, and the posted body names it by path.
         self.assertNotIn('builds/x-1/after.png', self.git(self.repo, 'ls-files'))
         self.assertEqual((self.root / 'body').read_text(), self.body.read_text())
@@ -3526,7 +3543,7 @@ esac
         self.cli(*PUBLISH, '--gate', 'true')
         feature_tip = self.git(self.code_tree, 'rev-parse', 'HEAD')
         pr = dict(url=self.url, state='OPEN', baseRefName='develop',
-                  headRefName='feat/demo', headRefOid=feature_tip, isCrossRepository=False)
+                  headRefName='feat/x-1-demo', headRefOid=feature_tip, isCrossRepository=False)
         self.env['PRS'] = json.dumps([pr])
         self.calls.write_text('')
         updated = f'## Summary\nUpdated body\n## Evidence\nTests\n## Merge Danger\nLow\n{FOOTER}\n'
@@ -3538,19 +3555,19 @@ esac
         self.assertEqual((self.root / 'body').read_text(), updated)
 
     def test_linked_publish_never_force_pushes_diverged_branch(self):
-        # Create a divergent commit on origin/feat/demo.
+        # Create a divergent commit on origin/feat/x-1-demo.
         other = self.root / 'diverge-clone'
         self.git(self.root, 'clone', '-qb', 'develop', self.code_remote, other)
         self.git(other, 'config', 'user.name', 'other')
         self.git(other, 'config', 'user.email', 'other@example.org')
-        self.git(other, 'switch', '-qc', 'feat/demo')
+        self.git(other, 'switch', '-qc', 'feat/x-1-demo')
         (other / 'other.txt').write_text('remote only\n')
         self.git(other, 'add', 'other.txt')
         self.git(other, 'commit', '-qm', 'remote diverge')
-        self.git(other, 'push', '-q', 'origin', 'feat/demo')
-        remote_tip = self.git(self.code_remote, 'rev-parse', 'refs/heads/feat/demo')
+        self.git(other, 'push', '-q', 'origin', 'feat/x-1-demo')
+        remote_tip = self.git(self.code_remote, 'rev-parse', 'refs/heads/feat/x-1-demo')
         self.cli(*PUBLISH, '--gate', 'true', code=1)
-        self.assertEqual(self.git(self.code_remote, 'rev-parse', 'refs/heads/feat/demo'), remote_tip)
+        self.assertEqual(self.git(self.code_remote, 'rev-parse', 'refs/heads/feat/x-1-demo'), remote_tip)
         self.assertNotIn('gh pr create', self.calls.read_text())
 
     def test_linked_publish_rejects_moved_work_branch_before_push(self):
@@ -3567,11 +3584,55 @@ esac
         out = self.cli(*PUBLISH, '--gate', gate, code=1)
         self.assertIn('base moved', out)
         self.assertFalse((self.root / 'pushes').exists())
-        self.assertFalse(self.git(self.code_remote, 'branch', '--list', 'feat/demo'))
+        self.assertFalse(self.git(self.code_remote, 'branch', '--list', 'feat/x-1-demo'))
         self.assertNotIn('gh pr create', self.calls.read_text())
 
+    def test_linked_publish_refuses_unrecognized_and_unrecorded_branch(self):
+        self.git(self.code_tree, 'branch', '-m', 'feat/x-1-demo', 'feat/demo')
+        loop = self.docs / 'loop.md'
+        loop.write_text(loop.read_text().replace('- Branch: feat/x-1-demo', '- Branch: feat/demo'))
+        (self.root / 'pushes').unlink(missing_ok=True)
+        gate_marker = self.root / 'gate-ran'
+        gate = f'touch "{gate_marker}"'
+        # No PR open yet.
+        self.env['PRS'] = '[]'
+        out = self.cli(*PUBLISH, '--gate', gate, code=2)
+        self.assertIn('<kind>/<ticket-id>-<slug>', out)
+        self.assertIn('fix/x-1-my-change', out)
+        self.assertFalse(gate_marker.exists())
+        self.assertFalse((self.root / 'pushes').exists())
+        self.assertNotIn('gh pr create', self.calls.read_text())
+
+        # Open PR exists, but Docket reports it unrecorded.
+        feature_tip = self.git(self.code_tree, 'rev-parse', 'HEAD')
+        pr = dict(url=self.url, state='OPEN', baseRefName='develop',
+                  headRefName='feat/demo', headRefOid=feature_tip, isCrossRepository=False)
+        self.env['PRS'] = json.dumps([pr])
+        self.env['URL'] = self.url
+        self.env['RECORD'] = json.dumps(dict(
+            version=1, pull=self.url, head=feature_tip, approved=False, reason='unrecorded'))
+        out = self.cli(*PUBLISH, '--gate', gate, code=2)
+        self.assertIn('<kind>/<ticket-id>-<slug>', out)
+        self.assertIn('fix/x-1-my-change', out)
+        self.assertFalse(gate_marker.exists())
+        self.assertFalse((self.root / 'pushes').exists())
+
+    def test_linked_publish_allows_already_recorded_pull(self):
+        self.git(self.code_tree, 'branch', '-m', 'feat/x-1-demo', 'feat/demo')
+        loop = self.docs / 'loop.md'
+        loop.write_text(loop.read_text().replace('- Branch: feat/x-1-demo', '- Branch: feat/demo'))
+        feature_tip = self.git(self.code_tree, 'rev-parse', 'HEAD')
+        pr = dict(url=self.url, state='OPEN', baseRefName='develop',
+                  headRefName='feat/demo', headRefOid=feature_tip, isCrossRepository=False)
+        self.env['PRS'] = json.dumps([pr])
+        self.env['URL'] = self.url
+        self.env['RECORD'] = json.dumps(dict(
+            version=1, pull=self.url, head=feature_tip, approved=False, reason='missing'))
+        self.cli(*PUBLISH, '--gate', 'true')
+        self.assertIn(f'gh pr edit {self.url}', self.calls.read_text())
+
     def setup_stacked_pr(self, *, branch='feat/stacked', number=2, filename='stacked.txt',
-                         content='stacked\n', start_ref='origin/feat/demo', gate='test -f feature.txt && test -f stacked.txt',
+                         content='stacked\n', start_ref='origin/feat/x-1-demo', gate='test -f feature.txt && test -f stacked.txt',
                          reason='missing', approved=False):
         other = self.root / 'stacked-clone'
         if not other.exists():
@@ -3587,7 +3648,7 @@ esac
         head = self.git(other, 'rev-parse', 'HEAD')
         url = f'https://github.com/test/code/pull/{number}'
         pr = dict(url=url, number=number, state='OPEN', title='Stacked feature', body='Stacked body',
-                  baseRefName='feat/demo', headRefName=branch, headRefOid=head, isCrossRepository=False)
+                  baseRefName='feat/x-1-demo', headRefName=branch, headRefOid=head, isCrossRepository=False)
         docs = self.repo / 'builds/x-2'
         docs.mkdir(parents=True, exist_ok=True)
         (docs / 'loop.md').write_text(f'# Loop: x-2\n- Ticket: x-2\n- Branch: {branch}\n')
@@ -3632,7 +3693,7 @@ esac
         self.assertIn('approve', out.lower())
 
     def test_stacked_conflict_cherry_picks_to_replacement_pr(self):
-        # Create an amended version of feat/demo (same patch as lower PR) and base feat/stacked on it,
+        # Create an amended version of feat/x-1-demo (same patch as lower PR) and base feat/stacked on it,
         # while editing shared.txt differently on origin/develop so a 3-way merge conflicts but
         # cherry-picking feat/stacked's own commit onto origin/develop succeeds cleanly.
         self.git(self.code_tree, 'commit', '--allow-empty', '-qm', 'lower marker')
@@ -3658,7 +3719,7 @@ esac
         self.git(stacked_clone, 'commit', '-qm', 'stacked own commit')
         self.git(stacked_clone, 'push', '-q', 'origin', 'feat/stacked')
         stacked_head = self.git(stacked_clone, 'rev-parse', 'HEAD')
-        # Merge origin/feat/demo into origin/develop, then change shared.txt on develop so merge conflicts.
+        # Merge origin/feat/x-1-demo into origin/develop, then change shared.txt on develop so merge conflicts.
         merge_sha = self.merge_on_origin()
         merger = self.root / 'merger'
         (merger / 'shared.txt').write_text('from-develop\n')
@@ -3669,7 +3730,7 @@ esac
         url = 'https://github.com/test/code/pull/2'
         replacement_url = 'https://github.com/test/code/pull/3'
         pr = dict(url=url, number=2, state='OPEN', title='Stacked feature', body='Original body',
-                  baseRefName='feat/demo', headRefName='feat/stacked', headRefOid=stacked_head,
+                  baseRefName='feat/x-1-demo', headRefName='feat/stacked', headRefOid=stacked_head,
                   isCrossRepository=False)
         docs = self.repo / 'builds/x-2'
         docs.mkdir(parents=True, exist_ok=True)
