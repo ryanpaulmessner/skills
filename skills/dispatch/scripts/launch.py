@@ -23,6 +23,7 @@ import branch_name
 import loop_record
 import instruct
 import docket_query
+import model_fallback
 from github_origin import origin_repo
 
 
@@ -132,7 +133,11 @@ def check_retired(ticket, loop, terminals):
     if (not tree.is_absolute() or os.path.lexists(tree) or loop.stat().st_nlink != 1
             or (terminal and any(row.get('address') == terminal[0] for row in terminals))
             or git('.', 'branch', '--list', '--', fields['Branch'])):
-        raise ValueError(f'inspect existing build: {loop}')
+        hint = ''
+        if fields.get('Design') == [DESIGN_ROUND]:
+            closeout = Path(__file__).resolve().with_name('closeout.py')
+            hint = f'; retire the finished design round first: python3 {closeout} retire {ticket} --design-round'
+        raise ValueError(f'inspect existing build: {loop}{hint}')
     return previous
 
 
@@ -1022,7 +1027,45 @@ def slot_ask(ticket, kind):
     raise ValueError(f'{ticket}: {kind} slot ask returned {state}; nothing sent')
 
 
-def check_round_pickup(ticket, ready, shown, stalled, live, in_next):
+def grant_jobs(design, *, resuming, restart, rounds):
+    """Finishing jobs whose grant admits this start outside capacity next; the first is the one to ask for."""
+    if DESIGN_ROUND in design:
+        return ()
+    # One `round` delivers a fix, a resume or a step-up, so the loop cannot tell them apart.
+    if resuming or (restart and rounds):
+        return ('fix_round', 'resume', 'step_up')
+    picked = any(line not in (NO_DESIGN, NO_DESIGN.rstrip('.'), SPECIFIED) for line in design)
+    jobs = ('after_pick',) if picked else ()  # check_approval verifies the pick before anything is sent.
+    return (*jobs, 'resume', 'step_up') if restart else jobs
+
+
+def require_grant(capacity, ticket, jobs, *, command='start', now=None):
+    """Refuse unless capacity grants this ticket one unexpired slot for one of jobs."""
+    if not jobs:
+        raise ValueError(f'{ticket}: an after_pick grant starts only a real build with an approved pick '
+                         'under ## Design')
+    again = (f'run docket slot ask {ticket} {jobs[0]}, wait for the Slot granted notice, '
+             f'then launch.py {command} {ticket}')
+    grants = capacity.get('granted', [])
+    if not isinstance(grants, list) or not all(isinstance(row, dict) for row in grants):
+        raise ValueError(f'{ticket}: unreadable docket grants; {again}')
+    rows = [row for row in grants if row.get('ticket') == ticket]
+    if not rows:
+        raise ValueError(f'{ticket} not in docket capacity next and has no slot grant; {again}')
+    if len(rows) > 1:
+        raise ValueError(f'{ticket}: more than one docket grant; {again}')
+    try:
+        job = rows[0]['job']
+        expires = model_fallback.timestamp(rows[0]['expires'])
+    except (KeyError, ValueError) as exc:
+        raise ValueError(f'{ticket}: unreadable docket grant; {again}') from exc
+    if job not in jobs:
+        raise ValueError(f'{ticket}: slot granted for {job}, not {" or ".join(jobs)}; {again}')
+    if expires <= (now or datetime.now(timezone.utc)):
+        raise ValueError(f'{ticket}: slot grant for {job} lapsed; {again}')
+
+
+def check_round_pickup(ticket, ready, shown, stalled, live, in_next, *, admitted=False, grant_error=None):
     if ready is None:
         raise ValueError(f"{ticket} absent from docket ready --go; docket show: {shown['status']}")
     pickup = ready['pickup']
@@ -1034,9 +1077,11 @@ def check_round_pickup(ticket, ready, shown, stalled, live, in_next):
     # ready --go accounts for inherited Go and closed dependencies. Only hc can
     # confirm a stale claim has no writer, so start still checks every ticket.
     allowed = {'unclaimed': True, 'building': bool(live) or ready.get('stale_claim') is True,
-               'turn_ended': bool(live), 'granted': bool(live) or in_next,
-               'waiting_for_slot': bool(live) and in_next}
+               'turn_ended': bool(live), 'granted': bool(live) or in_next or admitted,
+               'waiting_for_slot': admitted or (bool(live) and in_next)}
     if not allowed.get(pickup):
+        if grant_error and pickup in ('granted', 'waiting_for_slot'):
+            raise grant_error
         if pickup == 'map':
             raise ValueError(f'{ticket} is a map (owner planning session); never launches a build')
         raise ValueError(f'{ticket}: cannot resume pickup {pickup}; inspect docket ready --go')
@@ -1131,7 +1176,21 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
         if 'held' in pickups:
             raise ValueError(f'{ticket} is held; review before running docket release {ticket}')
         in_next = isinstance(capacity['next'], list) and ticket in capacity['next']
-        granted = any(isinstance(row, dict) and row.get('ticket') == ticket for row in capacity.get('granted') or [])
+        # Docket lists finishing jobs only in granted, never in next.
+        admitted, grant_error = False, None
+        if not live and not in_next:
+            jobs = grant_jobs(design, resuming=resuming, restart=restart, rounds=fields.get('Fix rounds', '0') != '0')
+            grants = capacity.get('granted')
+            stray = isinstance(grants, list) and any(isinstance(row, dict) and row.get('ticket') == ticket
+                                                     and row.get('job') == 'after_pick' for row in grants)
+            if jobs or stray:
+                try:
+                    require_grant(capacity, ticket, jobs, command=event)
+                    admitted = True
+                except ValueError as exc:
+                    grant_error = exc
+        granted = in_next and any(isinstance(row, dict) and row.get('ticket') == ticket
+                                  for row in capacity.get('granted') or [])
         # A granted slot is held for this ticket, so a full limit does not contradict it.
         granted = granted or (in_next and pickups in (['granted'], ['waiting_for_slot']))
         if not live and in_next and not granted:
@@ -1140,10 +1199,10 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
             if (capacity.get('status', 'available') != 'available'
                     or type(remaining) is not int or remaining <= 0):
                 raise ValueError(f'{ticket}: inconsistent docket capacity, no confirmed free slot')
-        if not live and not in_next and pickups in (['waiting_for_slot'], ['unclaimed']):
+        if not live and not in_next and not admitted and pickups in (['waiting_for_slot'], ['unclaimed']):
             if capacity.get('status') == 'global limit unset':
                 raise ValueError(f'{ticket}: global limit unset; the owner must set the build limit')
-            if capacity.get('status') == 'limit reached':
+            if capacity.get('status') == 'limit reached' and not grant_error:
                 raise ValueError(f'{ticket}: limit reached; wait for a running build to finish')
         if resuming or (restart and not proposal):
             if len(rows) > 1:
@@ -1151,19 +1210,23 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
             shown = json.loads(output('docket', 'show', ticket, '--json')) if not rows else None
             stalled = json.loads(output('docket', 'stalled', *flags, '--json'))['tickets'] if rows else []
             accounted = next((row for row in stalled if row['id'] == ticket), None)
-            check_round_pickup(ticket, rows[0] if rows else None, shown, accounted, live, in_next)
+            check_round_pickup(ticket, rows[0] if rows else None, shown, accounted, live, in_next,
+                               admitted=admitted, grant_error=grant_error)
         # Docket capacity grants slots on read (docket-nwi.11) while ready --go may still say
         # waiting_for_slot, so a granted ticket in capacity next starts either way.
-        elif not proposal and pickups != ['unclaimed'] and not (in_next and pickups in (['waiting_for_slot'], ['granted'])):
+        elif (not proposal and pickups != ['unclaimed']
+              and not ((in_next or admitted) and pickups in (['waiting_for_slot'], ['granted']))):
             if 'map' in pickups:
                 raise ValueError(f'{ticket} is a map (owner planning session); never launches a build')
+            if grant_error and pickups in (['waiting_for_slot'], ['granted']):
+                raise grant_error
             raise ValueError(f'{ticket} not unclaimed in docket ready --go')
         if not resuming and not restart:
             available(name, tickets, tree)
-        if not live and not proposal and not in_next:
+        if not live and not proposal and not in_next and not admitted:
             remaining = capacity.get('remaining')
             if not ((resuming or restart) and capacity.get('status') == 'available' and type(remaining) is int and remaining > 0):
-                raise ValueError(f'{ticket} not in docket capacity next')
+                raise grant_error or ValueError(f'{ticket} not in docket capacity next')
 
         agent = ['pi', '--model', selected]
         if codex():
