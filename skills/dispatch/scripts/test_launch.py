@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -1216,6 +1217,156 @@ else:
                  at='2026-12-21T16:24:16Z', expires='2026-12-21T16:34:16Z')]))
         self.assertIn('t9', self.cli('start', 'demo-1'))
 
+    # Docket lists a finishing job's grant in capacity granted, never in next.
+    def grant(self, job='after_pick', expires='2999-01-01T00:00:00.123456789Z', **extra):
+        return dict(ticket='demo-1', project='demo', job=job, slot='shared',
+                    at='2026-01-01T00:00:00Z', expires=expires, id=1, **extra)
+
+    def granted_only(self, *rows, pickup='granted', granted=None):
+        self.env['READY'] = json.dumps([dict(id='demo-1', pickup=pickup, status='open')])
+        self.env['CAPACITY'] = json.dumps(dict(status='limit reached', running=4, remaining=0, next=[],
+                                               granted=list(rows) if granted is None else granted))
+
+    def picked(self):
+        self.env.update(MARKED='demo-1', QUESTION=json.dumps(QUESTION))
+
+    def launched(self):
+        return any(c[:2] in (['hc', 'run'], ['hc', 'send']) for c in self.calls)
+
+    def fills(self, design):
+        template = (SCRIPT.parents[1]/'brief-template.md').read_text()
+        source = self.root/'fills.md'
+        source.write_text(''.join(f'## {name}\n{design if name == "Design" else name}\n'
+                                  for name in re.findall(r'<<FILL: (.*?)>>', template)))
+        return source
+
+    def test_go_starts_after_pick_grant_outside_next(self):
+        self.picked()
+        self.granted_only(self.grant())
+        self.assertEqual(self.go('--from', self.fills(LINE)).splitlines()[-1], 't9')
+
+    def test_start_starts_after_pick_grant_outside_next(self):
+        self.picked()
+        self.prepare()
+        self.fill(LINE)
+        for pickup in ('granted', 'unclaimed', 'waiting_for_slot'):
+            with self.subTest(pickup=pickup):
+                loop = self.loop.read_text()
+                self.granted_only(self.grant(), pickup=pickup)
+                self.assertEqual(self.cli('start', 'demo-1').splitlines()[-1], 't9')
+                self.loop.write_text(loop)
+
+    def test_after_pick_refuses_bad_grants_and_says_what_to_run(self):
+        self.picked()
+        self.prepare()
+        self.fill(LINE)
+        good = self.grant()
+        cases = {
+            'missing': dict(rows=[]),
+            'other ticket': dict(rows=[dict(good, ticket='demo-2')]),
+            'expired': dict(rows=[self.grant(expires='2000-01-01T00:00:00Z')]),
+            'wrong job': dict(rows=[self.grant('fix_round')]),
+            'new start job': dict(rows=[self.grant('new')]),
+            'duplicate': dict(rows=[good, good]),
+            'not a list': dict(granted=5),
+            'row not an object': dict(rows=['demo-1']),
+            'no job': dict(rows=[{k: v for k, v in good.items() if k != 'job'}]),
+            'no expiry': dict(rows=[{k: v for k, v in good.items() if k != 'expires'}]),
+            'bad expiry': dict(rows=[self.grant(expires='soon')]),
+            'no timezone': dict(rows=[self.grant(expires='2999-01-01T00:00:00')]),
+        }
+        for pickup in ('granted', 'unclaimed'):
+            for name, case in cases.items():
+                with self.subTest(name, pickup=pickup):
+                    self.granted_only(*case.get('rows', []), pickup=pickup, granted=case.get('granted'))
+                    error = self.cli('start', 'demo-1', code=2)
+                    self.assertIn('docket slot ask demo-1 after_pick', error)
+                    self.assertIn('Slot granted', error)
+                    self.assertFalse(self.launched())
+        self.assertNotIn('Launch:', self.loop.read_text())
+
+    def test_after_pick_grant_does_not_replace_the_owner_pick(self):
+        self.picked()
+        self.env['QUESTION'] = json.dumps(dict(QUESTION, design_approved=False))
+        self.prepare()
+        self.fill(LINE)
+        self.granted_only(self.grant())
+        self.assertIn('no matching current approval', self.cli('start', 'demo-1', code=2))
+        self.assertFalse(self.launched())
+
+    def test_after_pick_grant_keeps_other_checks(self):
+        self.picked()
+        self.prepare()
+        self.fill(LINE)
+        for pickup, message in (('held', 'is held'), ('needs_design', 'needs design approval'),
+                                ('waiting_for_undo', 'undo window'), ('map', 'planning'),
+                                ('turn_ended', 'no second build')):
+            with self.subTest(pickup):
+                self.granted_only(self.grant(), pickup=pickup)
+                self.assertIn(message, self.cli('start', 'demo-1', code=2))
+                self.assertFalse(self.launched())
+
+    def test_after_pick_grant_never_starts_a_design_round(self):
+        self.env['MARKED'] = 'demo-1'
+        self.prepare()
+        self.fill('Design round: mockups only')
+        for pickup in ('granted', 'unclaimed'):
+            with self.subTest(pickup):
+                self.granted_only(self.grant(), pickup=pickup)
+                self.assertIn('approved pick', self.cli('start', 'demo-1', code=2))
+                self.assertFalse(self.launched())
+
+    def test_after_pick_grant_needs_a_pick_in_the_brief(self):
+        self.prepare()
+        self.fill()
+        self.granted_only(self.grant())
+        self.assertIn('approved pick', self.cli('start', 'demo-1', code=2))
+        self.assertFalse(self.launched())
+
+    def test_after_pick_waits_for_the_design_round_to_be_retired(self):
+        self.env['MARKED'] = 'demo-1'
+        self.prepare()
+        self.fill('Design round: mockups only')
+        self.env.update(READY=json.dumps([dict(id='demo-1', pickup='needs_design', why='missing')]),
+                        CAPACITY='{"status":"available","running":0,"remaining":1,"next":[]}')
+        self.cli('start', 'demo-1')
+        (self.docs/'report.md').write_text('mockups')
+        self.picked()
+        self.granted_only(self.grant())
+        fills = self.fills(LINE)
+        error = self.go('--from', fills, code=2)
+        self.assertIn('inspect existing build', error)
+        self.assertIn('closeout.py retire demo-1 --design-round', error)
+        self.git('worktree', 'remove', '--force', self.tree)
+        self.git('branch', '-D', 'feat/demo-1-launch')
+        self.assertEqual(self.go('--from', fills).splitlines()[-1], 't9')
+
+    def test_granted_finishing_round_with_terminal_gone(self):
+        self.park()
+        self.granted_only(self.grant('fix_round'))
+        original = self.brief
+        brief = self.brief = Path(self.cli('round', 'demo-1'))
+        self.fill_from(dict(self.sections(), Design=NONE))
+        self.brief = original
+        for rows in ([], [self.grant('after_pick')], [self.grant('fix_round', '2000-01-01T00:00:00Z')]):
+            self.granted_only(*rows)
+            self.log.write_text('')
+            self.assertIn('docket slot ask demo-1 fix_round', self.cli('start', 'demo-1', code=2))
+            self.assertFalse(self.launched())
+        loop = self.loop.read_text()
+        for job in ('fix_round', 'resume', 'step_up'):
+            for pickup in ('granted', 'waiting_for_slot', 'unclaimed'):
+                with self.subTest(job, pickup=pickup):
+                    self.loop.write_text(loop)
+                    self.granted_only(self.grant(job), pickup=pickup)
+                    self.assertEqual(self.cli('start', 'demo-1').splitlines()[-1], 't10')
+        self.assertIn(str(brief), self.loop.read_text())
+
+    def test_granted_restart_with_terminal_gone(self):
+        self.failed_start()
+        self.granted_only(self.grant('resume'))
+        self.assertEqual(self.cli('restart', 'demo-1').splitlines()[-1], 't10')
+
     def test_granted_not_in_next_refused(self):
         self.prepare()
         self.fill()
@@ -2203,6 +2354,17 @@ class PiStartupUnitTest(unittest.TestCase):
         self.assertIn('pin=none', error)
         self.assertFalse(any(c[:2] == ['hc', 'send'] for c in calls))
         self.assertFalse(any(c[:2] == ['hc', 'keys'] for c in calls))
+
+
+class GrantExpiryTest(unittest.TestCase):
+    def test_grant_lapses_at_its_expiry(self):
+        import runpy
+        require = runpy.run_path(str(SCRIPT), run_name='launch_under_test')['require_grant']
+        capacity = dict(granted=[dict(ticket='demo-1', job='after_pick', expires='2026-01-01T12:00:00Z')])
+        noon = datetime(2026, 1, 1, 12, tzinfo=timezone.utc)
+        require(capacity, 'demo-1', ('after_pick',), now=noon - timedelta(seconds=1))
+        with self.assertRaisesRegex(ValueError, 'lapsed'):
+            require(capacity, 'demo-1', ('after_pick',), now=noon)
 
 
 class RoundPickupTest(unittest.TestCase):
