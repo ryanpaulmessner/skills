@@ -3179,6 +3179,7 @@ class TipMergeFailure(ValueError):
 
 
 def push_tip_merge(a):
+    check_origin('.' if CODE is None else CODE, a.tree)
     require(checkout_base(a, refresh=True) == (a.default, a.base, a.target), 'base moved; rerun tip-merge')
     view = tip_merge_view(a)
     check_tip_merge_head(a, view)

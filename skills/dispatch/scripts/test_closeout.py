@@ -3314,6 +3314,13 @@ fi
         self.assertEqual(self.worktrees, self.git(self.repo, 'worktree', 'list', '--porcelain')
                          .replace(f'HEAD {head}', f'HEAD {self.tip}'))
 
+    def test_tip_merge_refuses_a_different_push_target(self):
+        self.advance_base()
+        self.tip_merge_view('DIRTY')
+        self.env['PUSH_ORIGIN'] = 'git@github.com:parent/alpha.git'
+        self.assertIn('origin push target differs from fetch', self.cli('tip-merge', '--pull', PULL, code=1))
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'feat/x-1-demo'), self.tip)
+
     def test_tip_merged_head_can_publish_without_another_review(self):
         self.prepare_tip_merge_round(conflict=False)
         self.tip_merge_view('DIRTY')

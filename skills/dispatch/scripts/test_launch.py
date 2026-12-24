@@ -5258,6 +5258,7 @@ else:
         self.failed_start(design='Design round: mockups only')
         self.slots()
         self.grants(('demo-1', 'resume', '2099-01-01T00:00:00Z'))
+        self.env['READY'] = '[{"id":"demo-1","pickup":"granted"}]'
         self.assertEqual(self.cli('restart', 'demo-1', '--model', 'second/model'), 't10')
         self.assertEqual(self.last_recovery()['resume_at'], 'design')
 
