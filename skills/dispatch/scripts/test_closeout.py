@@ -14,6 +14,7 @@ import time
 import unittest
 from unittest import mock
 
+import closeout
 from factory_fixture import use_test_models
 
 SCRIPT = Path(__file__).with_name('closeout.py').resolve()
@@ -360,6 +361,32 @@ elif tool == 'hc':
 
 
 NONVISUAL = '## Design\nNone: nothing a user sees changes.\n'
+
+
+class GateGroupTest(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS refuses to signal an exited-only group')
+    def test_exited_only_group_is_empty(self):
+        with subprocess.Popen(['true'], start_new_session=True) as proc:
+            deadline = time.monotonic() + 5
+            # ps reads the state without collecting the process.
+            while not subprocess.run(['ps', '-o', 'stat=', '-p', str(proc.pid)], text=True,
+                                     capture_output=True).stdout.startswith('Z'):
+                self.assertLess(time.monotonic(), deadline, 'process did not exit')
+                time.sleep(.01)
+            for signum in (0, signal.SIGTERM, signal.SIGKILL):
+                self.assertFalse(closeout.gate_group(proc.pid, signum))
+
+    def refused_signal(self, platform):
+        with mock.patch.object(sys, 'platform', platform), \
+                mock.patch.object(os, 'killpg', side_effect=PermissionError):
+            return closeout.gate_group(12345, 0)
+
+    def test_refused_signal_is_an_empty_group_on_macos(self):
+        self.assertFalse(self.refused_signal('darwin'))
+
+    def test_refused_signal_still_raises_on_linux(self):
+        with self.assertRaises(PermissionError):
+            self.refused_signal('linux')
 
 
 class CloseoutTest(unittest.TestCase):
@@ -2410,6 +2437,32 @@ No'''
             if n == 1:
                 first = data
         self.assertEqual((self.docs/'gate-fail-1.log').read_bytes(), first)
+
+    def test_gate_failure_with_an_uncollected_group_member(self):
+        # The helper leaves the gate's group and does not collect its exited child,
+        # so the group holds only that child when the gate shell fails.
+        helper = shlex.join((sys.executable, '-c', '''
+import os, time
+from pathlib import Path
+
+child = os.fork()
+if child == 0:
+    os._exit(0)
+os.setsid()
+Path('helper-ready').touch()
+time.sleep(1.5)
+'''))
+        command = (f'{helper} </dev/null >/dev/null 2>&1 & '
+                   'while [ ! -e helper-ready ]; do sleep .02; done; rm helper-ready; '
+                   'echo details; echo problem >&2; exit 37')
+        out = self.cli('gate', 'x-1', '--gate', command, code=1, timeout=30)
+        self.assertNotIn('PermissionError', out)
+        self.assertIn('\ndetails\n', out)
+        self.assertIn('\nproblem\n', out)
+        log = (self.docs/'gate-fail-1.log').read_text()
+        self.assertIn('exit: 37', log)
+        self.assertIn('details\n', log)
+        self.assertIn('problem\n', log)
 
     def test_install_without_declaration(self):
         self.env['MERGED_SHA'] = self.git(self.repo, 'rev-parse', 'HEAD')

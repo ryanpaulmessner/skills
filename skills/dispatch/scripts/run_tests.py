@@ -47,6 +47,9 @@ def run_module(start, name, timeout):
             os.killpg(proc.pid, signal.SIGKILL)  # the module's own children must not outlive it
         except ProcessLookupError:
             pass
+        except PermissionError:
+            if sys.platform != 'darwin':  # macOS: the group holds only exited, uncollected processes
+                raise
         out, err = proc.communicate()
         return name, None, out + err + f'\n{name}: timed out after {timeout:g}s\n'
     return name, proc.returncode, out + err
