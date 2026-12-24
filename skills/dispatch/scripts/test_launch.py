@@ -243,7 +243,7 @@ else:
                         CAPACITY='{"running":0,"next":[],"remaining":1,"status":"available"}')
 
     def live_build(self, status):
-        self.park()
+        self.park('--model', 'openai-codex/gpt-6.3-astra')
         row = dict(address='t9', name='demo-build', state='live', cwd=str(self.tree))
         self.env.update(ADDRESS='t9', LIVE=status, TERMINALS=json.dumps([row]),
                         READY='[{"id":"demo-1","pickup":"turn_ended"}]',
@@ -380,7 +380,7 @@ else:
         self.assertEqual(self.loop.read_text().count('Fix rounds: 1'), 1)
 
     def test_resume_parked_build(self):
-        self.park()
+        self.park('--model', 'openai-codex/gpt-6.3-astra')
         self.env['TERMINALS'] = '[{"address":"t9","name":"demo-build","state":"finished"}]'
         # Every pi build leaves its harness log folder at the worktree root.
         (self.tree/'.pi').mkdir()
@@ -679,7 +679,7 @@ else:
         self.assertEqual(sum(c[:2] == ['hc', 'run'] for c in self.calls), 1)
 
     def test_unrunnable_pi_warns_without_blocking(self):
-        self.prepare()
+        self.prepare('--model', 'openai-codex/gpt-6.3-astra')
         self.fill()
         (self.root/'pi').unlink()
         (self.root/'git').symlink_to(shutil.which('git'))
@@ -742,7 +742,7 @@ else:
         self.assertFalse(self.brief.exists())
 
     def test_first_launch_claims_only_unclaimed_build_tickets_after_confirmation(self):
-        self.prepare('--also', 'demo-2', 'demo-3', 'demo-4')
+        self.prepare('--also', 'demo-2', 'demo-3', 'demo-4', '--model', 'openai-codex/gpt-6.3-astra')
         self.fill()
         self.env['READY'] = json.dumps([dict(id='demo-1', pickup='unclaimed'),
                                         dict(id='demo-2', pickup='building'),
@@ -835,6 +835,55 @@ else:
                        '--waits-on', 'demo-1'], self.calls)
         self.assertIn('Terminal: t9', self.loop.read_text())
         self.assertIn('working', self.loop.read_text())
+
+    def default_fills(self):
+        template = (SCRIPT.parents[1]/'brief-template.md').read_text()
+        source = self.root/'fills.md'
+        source.write_text(''.join(f'## {name}\n{NONE if name == "Design" else name}\n'
+                                  for name in re.findall(r'<<FILL: (.*?)>>', template)))
+        return source
+
+    def go_without_model(self, source, code=0):
+        return self.cli('go', 'demo-1', '--name', 'demo-build', '--branch', 'feat/demo-1-launch',
+                        '--from', source, code=code)
+
+    def test_template_default_is_sonnet_in_claude_code(self):
+        header = (SCRIPT.parents[1]/'brief-template.md').read_text().split('\n', 1)[0]
+        self.assertEqual(header, 'Default model: claude:claude-sonnet-5-6')
+
+    def test_default_go_runs_claude_code(self):
+        self.env.pop('CLAUDE_CONFIG_DIR', None)
+        self.go_without_model(self.default_fills())
+        self.assertEqual(self.claude_run(), f'Read {self.brief} and do what it says.')
+        self.assertIn('- Model: claude:claude-sonnet-5-6\n', self.loop.read_text())
+
+    def test_default_prepare_records_claude_code(self):
+        self.prepare()
+        self.assertIn('- Model: claude:claude-sonnet-5-6\n', self.loop.read_text())
+
+    def test_default_go_under_codex_uses_codex_model(self):
+        self.env['COORDINATOR_HARNESS'] = 'codex'
+        self.go_without_model(self.default_fills())
+        run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(run[-5:-1], ['--model', 'gpt-6.3-astra', '--add-dir', str(self.repo)])
+        self.assertIn('- Model: gpt-6.3-astra\n', self.loop.read_text())
+
+    def test_default_prepare_under_codex_records_codex_model(self):
+        self.env['COORDINATOR_HARNESS'] = 'codex'
+        self.prepare()
+        self.assertIn('- Model: gpt-6.3-astra\n', self.loop.read_text())
+
+    def test_default_without_claude_program_stops_before_anything(self):
+        (self.root/'claude').unlink()
+        (self.root/'git').symlink_to(shutil.which('git'))
+        self.env['PATH'] = str(self.root)
+        source = self.default_fills()
+        for error in (self.go_without_model(source, code=2), self.prepare(code=2)):
+            self.assertIn('claude is not on PATH', error)
+            self.assertIn('name a model with --model', error)
+        self.assertFalse(self.tree.exists() or self.loop.exists() or self.brief.exists())
+        self.assertFalse((self.root/'.claude.json').exists())
+        self.assertFalse(any(c[:2] == ['hc', 'run'] or c[0] == 'pi' for c in self.calls))
 
     def claude_run(self):
         run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
@@ -1907,7 +1956,7 @@ else:
         self.assertIn('idle', self.loop.read_text())
 
     def test_turn_confirms_without_status(self):
-        self.prepare()
+        self.prepare('--model', 'openai-codex/gpt-6.3-astra')
         self.fill()
         self.env['GETS'] = json.dumps([
             {'state': 'live', 'turn': 0, 'status': {'state': 'idle'}},
@@ -2104,7 +2153,7 @@ else:
         self.assertIn('main checkout', self.prepare(cwd=self.tree, code=2))
 
     def test_prepare(self):
-        self.assertEqual(self.prepare(), str(self.brief))
+        self.assertEqual(self.prepare('--model', 'openai-codex/gpt-6.3-astra'), str(self.brief))
         self.assertEqual(self.git('branch', '--show-current', cwd=self.tree), 'feat/demo-1-launch')
         text = self.brief.read_text()
         self.assertIn('## Design\n<<FILL: Design>>\n\n## Done when', text)

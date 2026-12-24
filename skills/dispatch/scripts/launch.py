@@ -31,6 +31,8 @@ from github_origin import origin_repo
 
 SYNC = runpy.run_path(str(Path(__file__).resolve().with_name('sync-main.py')))
 TEMPLATE = Path(__file__).resolve().parents[1] / 'brief-template.md'
+# A Codex coordinator cannot run the template's Claude Code default.
+CODEX_DEFAULT = 'gpt-6.3-astra'
 
 
 def output(*args, **kwargs):
@@ -477,7 +479,10 @@ def prepare(args):
         if brief.exists():
             raise ValueError(f'existing build documents in {loop.parent}; inspect before preparing')
     header, template = TEMPLATE.read_text().split('\n\n', 1)
-    model = args.model or header.split(': ', 1)[1]
+    model = args.model or (CODEX_DEFAULT if codex() else header.split(': ', 1)[1])
+    if (not args.self and not args.model and model_fallback.parse(model)[0] == 'claude'
+            and not shutil.which('claude')):
+        raise ValueError(f'claude is not on PATH for the default {model}; name a model with --model')
     if codex():
         model = model.removeprefix('openai-codex/')
     coordinator = os.environ['HC_TERMINAL_ID']

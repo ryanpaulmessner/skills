@@ -1524,7 +1524,8 @@ esac
         body = self.body.read_bytes()
         self.body.unlink()
         result = self.launch('prepare', 'x-1', '--name', 'build', '--worktree', self.tree,
-                             '--branch', self.git(self.tree, 'branch', '--show-current'), *args)
+                             '--branch', self.git(self.tree, 'branch', '--show-current'),
+                             '--model', 'openai-codex/gpt-6.3-astra', *args)
         self.body.write_bytes(body)
         return result
 
@@ -1666,7 +1667,7 @@ esac
         self.env['DESIGN'] = json.dumps(dict(id='x-q-1', ticket='x-1', kind='design', status='answered',
             proposal=proposal, design_approved=True, approved_option='Keep colour', answer={'pick': ['Keep colour']},
             design_options={'Keep colour': {'badge': [url]}}))
-        brief = Path(self.launch('prepare', 'x-1', '--name', 'build', '--branch', 'feat/demo'))
+        brief = Path(self.launch('prepare', 'x-1', '--name', 'build', '--branch', 'feat/demo', '--model', 'openai-codex/gpt-6.3-astra'))
         brief.write_text(f'## Design\n{line}\n')
         self.launch('start', 'x-1')
         self.assertEqual((self.tree/'code').read_text(), 'old')
@@ -1797,7 +1798,7 @@ No'''
         self.git(self.tree, 'push', '-q', 'origin', 'HEAD:main')
         self.cli(*RETIRE)
         self.assertFalse(self.tree.exists())
-        next_brief = self.launch('prepare', 'x-1', '--name', 'another', '--branch', 'feat/another')
+        next_brief = self.launch('prepare', 'x-1', '--name', 'another', '--branch', 'feat/another', '--model', 'openai-codex/gpt-6.3-astra')
         self.assertEqual(Path(next_brief), self.docs/'brief-r2.md')
         source = self.root/'sections.md'
         names = re.findall('<<FILL: (.*?)>>', Path(next_brief).read_text())
@@ -1823,7 +1824,7 @@ No'''
         self.publish()
         self.git(self.tree, 'push', '-q', 'origin', 'HEAD:main')
         self.cli(*RETIRE)
-        second = Path(self.launch('prepare', 'x-1', '--name', 'build', '--branch', 'feat/demo'))
+        second = Path(self.launch('prepare', 'x-1', '--name', 'build', '--branch', 'feat/demo', '--model', 'openai-codex/gpt-6.3-astra'))
         second.write_text(NONVISUAL)
         self.launch('start', 'x-1')
         corrected = self.docs/'report-r2.md'

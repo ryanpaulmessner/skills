@@ -62,7 +62,7 @@ class ModelFallbackTest(unittest.TestCase):
                     fb.canonical(bad)
 
     def test_default_order_holds_no_paid_model(self):
-        self.assertEqual(fb.order(), ['openai-codex/gpt-6.3-astra'])
+        self.assertEqual(fb.order(), ['claude:claude-sonnet-5-6', 'openai-codex/gpt-6.3-astra'])
 
     def test_agy_models_strips_spinner_and_parses_labels(self):
         raw = (
