@@ -618,14 +618,14 @@ mkdirSync(roleBin);
 writeFileSync(join(roleBin, "hc"), `#!/bin/sh
 case "$*" in
   'get t991 --json') echo '{"address":"t991","state":"live","cwd":"/","labels":{"role":"coordinator"}}' ;;
-  'get t992 --json') echo '{"address":"t992","state":"live","cwd":"/","labels":{"ticket":"demo-1"}}' ;;
+  'get t992 --json') echo '{"address":"t992","state":"live","cwd":"/","labels":{"ticket":"demo-1","scratch":"1"}}' ;;
   *) exit 1 ;;
 esac
 `, { mode: 0o755 });
 process.env.PATH = `${roleBin}:${priorPath}`;
 const closeTicket = { command: "docket close demo-1 --reason done" };
 process.env.HC_TERMINAL_ID = "t992";
-await verdict("allow", "bash", closeTicket, "", { label: "ticket terminal" });
+await verdict("allow", "bash", closeTicket, "", { label: "scratch terminal" });
 process.env.HC_TERMINAL_ID = "t991";
 await verdict("block", "bash", closeTicket, roleReason, { label: "coordinator outside checkout" });
 
