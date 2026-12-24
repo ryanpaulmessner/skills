@@ -1,6 +1,6 @@
 # sk-k1q round 2 — ready for coordinator review
 
-Branch `chore/sk-k1q-docket-queries` in `/home/rpmessner/dev/utils/docketqueries`. No push, PR, merge, child agents or scratch terminals. No tracked changes left; `.pi/` untracked as at start. Ticket in progress; coordinator owns closure.
+Branch `chore/sk-k1q-docket-queries` in `~/dev/utils/docketqueries`. No push, PR, merge, child agents or scratch terminals. No tracked changes left; `.pi/` untracked as at start. Ticket in progress; coordinator owns closure.
 
 ## Changes and evidence
 
@@ -11,7 +11,7 @@ Branch `chore/sk-k1q-docket-queries` in `/home/rpmessner/dev/utils/docketqueries
 
 ## Board comparison and contract differences
 
-In `/home/rpmessner/dev/utils/skills`, ran `python3 skills/dispatch/scripts/go-state.py` and `python3 ../docketqueries/skills/dispatch/scripts/go-state.py` consecutively. Both exit 0, identical JSON: `{"go_outside_queue":[],"board":"work","needs_attention":[],"unreported":[],"stale_holds":[],"finished_epics":[]}`. No observed differences.
+In `~/dev/utils/skills`, ran `python3 skills/dispatch/scripts/go-state.py` and `python3 ../docketqueries/skills/dispatch/scripts/go-state.py` consecutively. Both exit 0, identical JSON: `{"go_outside_queue":[],"board":"work","needs_attention":[],"unreported":[],"stale_holds":[],"finished_epics":[]}`. No observed differences.
 
 Docket `skipped` is observation notes, not stopped builds; `skipped_builds` maps to script `skipped`. Empty skipped/design keys remain omitted. `unreported: null` with reason means unknown (exit 1), not empty. Docket checks an owner hold beside an open pull with confirmed absence of a build terminal directly, unlike legacy reliance on `in_review` which an owner step can mask. Docket ages only rescope, retains inconclusive targets and counts open descendants. Parked/unavailable history can now yield explicit unknown. The board scalar does not replace hidden-mark exit 3.
 

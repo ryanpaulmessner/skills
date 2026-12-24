@@ -1,0 +1,17 @@
+{
+  "base": "d0101409dffccd0ea0ea84312798d99ed6263105",
+  "tip": "8d2b8adb87505dddbddc7390d3ac3400bfe58160",
+  "gates": [
+    {
+      "command": "node pi/house-guard/test.ts",
+      "exit": 0,
+      "time": "2026-12-19T16:57:23.877016+00:00"
+    },
+    {
+      "command": "python3 scripts/check.py",
+      "exit": 0,
+      "time": "2026-12-19T16:57:23.929441+00:00"
+    }
+  ],
+  "tested": "5e3f19d25d64ccc2c9ad84ae6969cc8d35b67c5c"
+}

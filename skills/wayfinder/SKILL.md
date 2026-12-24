@@ -38,7 +38,7 @@ created by the coordinator in the main checkout; build sessions report proposals
 | Blocking (second pass) | `$TICKETS dep add <blocked> <blocker>` |
 | Frontier | `$TICKETS ready --json \| jq --arg map "$MAP" '[.[] \| select(.parent == $map)]'` |
 | Claim | `$TICKETS update <id> --status in_progress` |
-| Resolution | `$TICKETS note <id> "<answer>"`, then `$TICKETS close <id> --reason "<gist>"` |
+| Resolution | `$TICKETS note <id> "<answer>"`, then `$TICKETS close <id> --reason "<gist>"`. Research: `docket review report <id> --note <path>…` instead; never close (the owner's Accept closes it) |
 | Rewrite map | `$TICKETS update <map> --body "<full updated body>"` |
 
 On docket, follow `tickets` → Docket approval parts for every `--body`, including rewrites. Put the map or question under `## Details`, keeping `## Notes` last.
@@ -148,8 +148,8 @@ User invokes with a map (ticket id). A ticket is **optional**: without one, you 
 1. Load the **map**: the low-res view, not every ticket body.
 2. Choose the ticket. If the user named one, use it. Otherwise take the first frontier ticket in order. **Claim it** using the detected tracker's operation before any work.
 3. Resolve it as the type its `wayfinder:<type>` label names (see [Ticket Types](#ticket-types)). Read the label, not just the body: the body never states the type. **Zoom as needed**: fetch the full body of any related or closed ticket on demand; run whichever skills the `## Notes` block names. If in doubt, run the `grilling` and `domain-modeling` skills.
-4. Record the resolution: post the answer as a **resolution note/comment**, **close** the issue, and **append a context pointer** to the map's Decisions-so-far.
-5. Add newly-surfaced tickets (create-then-wire); graduate any fog the answer has made specifiable, clearing each graduated patch from **Not yet specified** so it lives only as its new ticket. If the answer reveals that a ticket (this one or another) sits beyond the destination, **rule it out of scope** rather than resolving it on the route. If the decision invalidates other parts of the map, update or close those tickets with the reason.
+4. Record the resolution: post the answer as a **resolution note/comment**, **close** the issue, and **append a context pointer** to the map's Decisions-so-far. A research ticket is not closed here: run `docket review report` on its notes and wait for the owner's Accept, which closes it. Its Decisions-so-far line goes in once accepted.
+5. Add newly-surfaced tickets (create-then-wire). Follow-up tickets drawn from accepted research use `--discovered-from <research id>` and cite the note sections as `note#section`; graduate any fog the answer has made specifiable, clearing each graduated patch from **Not yet specified** so it lives only as its new ticket. If the answer reveals that a ticket (this one or another) sits beyond the destination, **rule it out of scope** rather than resolving it on the route. If the decision invalidates other parts of the map, update or close those tickets with the reason.
 
 ### Reaching a spec destination
 

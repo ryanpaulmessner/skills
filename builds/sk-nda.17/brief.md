@@ -2,14 +2,14 @@
 
 ## Standing rules
 - You are a build session. Your coordinator is the Claude Code session in Herdr terminal t75. Read `hc --skill` before driving terminals.
-- Work only in /home/rpmessner/dev/utils/skills-focusonly on feat/sk-nda.17-focus-expect. One writer per worktree. Start no child agents unless this brief explicitly authorizes them.
+- Work only in ~/dev/utils/skills-focusonly on feat/sk-nda.17-focus-expect. One writer per worktree. Start no child agents unless this brief explicitly authorizes them.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.
-- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout /home/rpmessner/dev/utils/skills (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question`, `docket hold`, `docket release` or `docket go` on the real repo from a build. Use a scratch repo for probes.
+- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout ~/dev/utils/skills (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question`, `docket hold`, `docket release` or `docket go` on the real repo from a build. Use a scratch repo for probes.
 - Never run `hc` with `XDG_RUNTIME_DIR` changed.
 - Never stop or restart herdr-core or quit Herdr. Never interrupt or kill a terminal you did not start. Terminal removal belongs to the coordinator: stop your own test sessions with `hc kill`, one plain command per line, and list their addresses in the report. Send only to your coordinator or your own authorized children.
 - If a guard refuses a command, read the refusal. If it states the accepted form, use that form; otherwise do not route around it in any form, and report the exact command and refusal. Run `git commit` as its own command with `git -C <literal path>`, never chained after `cd` or other commands.
 - A question for Ryan goes to the coordinator: `hc send t75 "[sk-nda.17 question] <question, options and recommendation>"`. Then wait for the answer in your own terminal; do not guess on anything that changes what gets built. If delivery fails, retain the question and report the blocker; silence is not an answer.
-- Write your report to /home/rpmessner/dev/utils/skills/builds/sk-nda.17/report.md, not inside this worktree. Then run `hc send t75 "[sk-nda.17 report] /home/rpmessner/dev/utils/skills/builds/sk-nda.17/report.md"`. A failed send does not erase the report: retain its path for recovery.
+- Write your report to ~/dev/utils/skills/builds/sk-nda.17/report.md, not inside this worktree. Then run `hc send t75 "[sk-nda.17 report] ~/dev/utils/skills/builds/sk-nda.17/report.md"`. A failed send does not erase the report: retain its path for recovery.
 - If the coordinator re-announces its address, use that address for subsequent questions and reports.
 
 ## Goal
@@ -23,7 +23,7 @@ The docket window can bring a repo's coordinator to the front with one call that
 
 
 ## Tickets
-sk-nda.17. Start with `docket update <id> --status in_progress` for each unclaimed ticket in /home/rpmessner/dev/utils/skills.
+sk-nda.17. Start with `docket update <id> --status in_progress` for each unclaimed ticket in ~/dev/utils/skills.
 The coordinator creates new tickets in the main checkout and closes them after verification. Report discovered work rather than creating tickets here.
 
 ## Skills
@@ -56,7 +56,7 @@ Send material blockers to the coordinator with `hc send`. Work until every done 
 
 ## Done when
 - Tests, each failing first: success line; terminal gone; terminal finished; wrong repo; not labelled coordinator; app unreachable; focus call fails; --expect without --focus; plain start, reuse and --focus without --expect unchanged.
-- Real check, read-only apart from focus: run `skills/dispatch/scripts/coordinator-start --focus --expect t0zzz /home/rpmessner/dev/utils/skills` (a made-up address) and show it exits non-zero with one line and that `hc ls --label role=coordinator` lists the same terminals before and after. Do not focus the real coordinator yourself; the coordinator does that check.
+- Real check, read-only apart from focus: run `skills/dispatch/scripts/coordinator-start --focus --expect t0zzz ~/dev/utils/skills` (a made-up address) and show it exits non-zero with one line and that `hc ls --label role=coordinator` lists the same terminals before and after. Do not focus the real coordinator yourself; the coordinator does that check.
 - `python3 -m unittest discover -s skills/dispatch/scripts`, `python3 scripts/check.py`, `docket check` in the main checkout pass.
 
 ## Report back

@@ -1,0 +1,3 @@
+{"id": "sel-risk-rules-api", "findings": [
+  {"axis": "risk", "rule": "RISK-API", "file": "src/rules.py", "lines": "6-8", "note": "load_rules now returns a dict but app/applicable.py iterates it as a list"}
+]}

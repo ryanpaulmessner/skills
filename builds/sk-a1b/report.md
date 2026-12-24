@@ -15,8 +15,8 @@ Implemented uncommitted in `feat/try-it-closeout`. **Round 1 resolves both revie
 Final command (temporary files stay within the permitted build directory; Git ceiling prevents non-repo fixtures inheriting the enclosing checkout):
 
 ```sh
-TMPDIR=/Users/ryanmessner/dev/utils/skills/builds/sk-a1b/evidence/tmp \
-GIT_CEILING_DIRECTORIES=/Users/ryanmessner/dev/utils/skills/builds/sk-a1b/evidence/tmp \
+TMPDIR=~/dev/utils/skills/builds/sk-a1b/evidence/tmp \
+GIT_CEILING_DIRECTORIES=~/dev/utils/skills/builds/sk-a1b/evidence/tmp \
 python3 -m unittest discover -s skills/dispatch/scripts
 ```
 

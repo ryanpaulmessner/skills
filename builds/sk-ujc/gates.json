@@ -1,0 +1,32 @@
+{
+  "base": "c8feca1a7d808629949a6a9a408d85054d4c730b",
+  "tip": "44862ab05bd9bdd5ec23354ad33774a9f2d57062",
+  "gates": [
+    {
+      "command": "python3 .claude/skills/verify-merge-approval/check.py",
+      "exit": 0,
+      "time": "2026-12-19T18:22:10.883139+00:00"
+    },
+    {
+      "command": "python3 .claude/skills/verify-factory-stage-log/check.py",
+      "exit": 0,
+      "time": "2026-12-19T18:22:12.964275+00:00"
+    },
+    {
+      "command": "python3 scripts/check.py",
+      "exit": 0,
+      "time": "2026-12-19T18:22:13.050045+00:00"
+    },
+    {
+      "command": "nice -n 19 python3 -m unittest discover -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-19T18:33:42.041977+00:00"
+    },
+    {
+      "command": "uv run --python 3.9 --no-project python -m unittest discover -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-19T18:43:41.955707+00:00"
+    }
+  ],
+  "tested": "e37a38e8d8f47f3b248b20b84602d42f07b4a446"
+}

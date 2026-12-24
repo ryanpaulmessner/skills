@@ -1,0 +1,30 @@
+# Loop: sk-xr6.5
+
+- Build name: xr65-repo-factory
+- Tickets: sk-xr6.5
+- Worktree: ~/dev/utils/xr65-repo-factory
+- Branch: feat/sk-xr6.5-repo-factory
+- Base SHA: 6ca64ede2e610894e2cc1b27917a33da7d38e6e6
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-opus-5-5
+- Brief: ~/dev/utils/skills/builds/sk-xr6.5/brief.md
+- Report: ~/dev/utils/skills/builds/sk-xr6.5/report.md
+- Fix rounds: 0
+- Model policy: complex
+- Stage log: {"at": "2026-12-19T07:00:30Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name xr65-repo-factory --branch feat/sk-xr6.5-repo-factory", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:00:30Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name xr65-repo-factory --branch feat/sk-xr6.5-repo-factory", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2xn
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T07:03:19Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-opus-5-5", "evidence": "terminal t2xn", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-xr6.5/report.md at 2026-12-19T08:08:39Z
+- Stage log: {"at": "2026-12-19T08:08:39Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 12ff6713b3b859d6c3b0e47e4ab5b80f04dc6d68", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:08:39Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 12ff6713b3b859d6c3b0e47e4ab5b80f04dc6d68", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:08:44Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/209 at 12ff6713b3b859d6c3b0e47e4ab5b80f04dc6d68", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:11:46Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/209 at 12ff6713b3b859d6c3b0e47e4ab5b80f04dc6d68", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:12:15Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/209", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:12:18Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 209: repos carry .factory/imports/house.yaml (OFS import + x-house differences), checked by check.py and loaded by launch.py prepare; skills' own file added. Drafts for docket, dotfiles, form-engine routed to their coordinators.", "foreman": "t2j7"}

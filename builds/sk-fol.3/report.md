@@ -2,7 +2,7 @@
 
 Complete for the brief's repo scope. No push, PR, merge, ticket edits, child agents, unit changes or machine-config edits.
 
-- Worktree: `/home/rpmessner/dev/utils/sk-cleanup`
+- Worktree: `~/dev/utils/sk-cleanup`
 - Branch: `feat/sk-fol.3-delete-old-scripts`
 - Base: `6da67649051cebd365b555af97431ee08c1f0206`
 - Commit: `21ada29edfbeb7177b7b179cdd28ff5baf2a0a09` (`chore(sk-fol.3): remove retired build transport`)
@@ -127,7 +127,7 @@ No open findings. Declined to judge: removal of the pi configuration link, expli
 
 ## Remaining work and limits
 
-- Coordinator must remove the dangling machine pi link/config entry for `foreman-wait`. I did not inspect or edit `/home/rpmessner/.pi`, as directed.
+- Coordinator must remove the dangling machine pi link/config entry for `foreman-wait`. I did not inspect or edit `~/.pi`, as directed.
 - Coordinator owns publication, ticket closure and terminal cleanup.
 - No live preview was deleted or real service restarted for testing. Preview behavior was verified through the CLI fixtures, not against live user previews.
 - No browser check applies. No fresh-agent skill behavior trials were run: this brief prohibits child agents. Documentation verification was by diff/reference inspection and search, not a claimed agent-behavior experiment.

@@ -1,0 +1,4 @@
+# Job state
+
+- REQ-1: `save_state(path, state)` in `src/state.py` writes the state dict to `path` as JSON.
+- REQ-2: The reader in `src/reader.py` polls that file from another process.

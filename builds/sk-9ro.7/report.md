@@ -7,7 +7,7 @@ The scratch preview is live. Hand `skills-gw2/builds/sk-9ro.7/apps.toml` to the 
 Open http://127.0.0.1:4131/ now. Expect GW2 Account Intelligence, a no-snapshot message, Daily farm and Next world bosses. No sync needed. To start again, use the URL printed by:
 
 ```sh
-cd /home/rpmessner/dev/games/gw2-devserve
+cd ~/dev/games/gw2-devserve
 DEVSERVE_CONFIG_DIR=/tmp/tmp.3w3JQQLCOL DEVSERVE_OWNER=try-it-sk-9ro.7 devserve up
 ```
 

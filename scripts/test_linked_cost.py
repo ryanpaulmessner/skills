@@ -89,7 +89,7 @@ class LinkedCostTest(unittest.TestCase):
         self.skill(repo / "skills/example", "example", "House")
         (repo / "docket.toml").touch()
         (repo / "scripts").mkdir()
-        for name in ("check.py", "house_toml.py", "link.py", "linked_cost.py"):
+        for name in ("check.py", "check_factory.py", "house_toml.py", "link.py", "linked_cost.py"):
             shutil.copyfile(ROOT / "scripts" / name, repo / "scripts" / name)
         for args in (["init"], ["add", "."], ["commit", "-m", "Fixture"]):
             subprocess.run(["git", "-C", repo, "-c", "user.name=Test", "-c",

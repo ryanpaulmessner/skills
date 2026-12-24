@@ -1,0 +1,5 @@
+# Phone validation
+
+Add `is_valid(number)` to `src/phone.py`.
+
+- REQ-1: Return True when the number has 10 to 15 digits after non-digits are removed.

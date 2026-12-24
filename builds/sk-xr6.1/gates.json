@@ -1,0 +1,31 @@
+{
+  "base": "64ec97aa4b06b3e391d9f0d2790046447806960e",
+  "tip": "4c56d561b72aaf5215111099d3f0940eee8dcc34",
+  "gates": [
+    {
+      "command": "python3 scripts/check.py",
+      "exit": 0,
+      "time": "2026-12-18T18:45:59.966750+00:00"
+    },
+    {
+      "command": "nice -n 19 python3 -m unittest discover -s scripts",
+      "exit": 0,
+      "time": "2026-12-18T18:46:00.623355+00:00"
+    },
+    {
+      "command": "nice -n 19 python3 -m unittest discover -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-18T18:53:05.716763+00:00"
+    },
+    {
+      "command": "uv run --python 3.9 --no-project python -m unittest discover -s scripts",
+      "exit": 0,
+      "time": "2026-12-18T18:53:06.264275+00:00"
+    },
+    {
+      "command": "uv run --no-project --with jsonschema --with pyyaml python scripts/check_factory_schema.py",
+      "exit": 0,
+      "time": "2026-12-18T18:53:06.572227+00:00"
+    }
+  ]
+}

@@ -9,7 +9,7 @@ Implemented and verified in temporary repos. The coordinator’s live close-out 
 
 ## Try it
 
-Run from `/home/rpmessner/dev/utils/skills` on the current default branch. Use the worktree copy for the first two calls because main won’t have this command until retire syncs it. First review the report and diff and write `builds/sk-t9u.3/pr.md` per `pr`, ending with `🤖 Generated with [Claude Code](https://claude.com/claude-code)` on its own line. Sync first if main is behind origin.
+Run from `~/dev/utils/skills` on the current default branch. Use the worktree copy for the first two calls because main won’t have this command until retire syncs it. First review the report and diff and write `builds/sk-t9u.3/pr.md` per `pr`, ending with `🤖 Generated with [Claude Code](https://claude.com/claude-code)` on its own line. Sync first if main is behind origin.
 
 ```sh
 python3 ../skills-closeout/skills/dispatch/scripts/closeout.py publish sk-t9u.3 --title 'feat(dispatch): publish and retire builds and separate coordinator records (sk-t9u.3)' --gate 'python3 -m unittest discover -s skills/dispatch/scripts' --gate 'python3 scripts/check.py'

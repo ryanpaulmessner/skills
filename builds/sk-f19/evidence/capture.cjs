@@ -1,4 +1,4 @@
-const pw = require('/Users/ryanmessner/.npm/_npx/e41f203b7505f1fb/node_modules/playwright');
+const pw = require('~/.npm/_npx/e41f203b7505f1fb/node_modules/playwright');
 const launch = pw.chromium.launch.bind(pw.chromium);
 pw.chromium.launch = async options => {
   const browser = await launch(options);

@@ -2,13 +2,13 @@
 
 Build criteria met. Ticket acceptance still needs the coordinator to launch one real build. No real pi build started here. No push, PR or ticket close.
 
-Branch `feat/sk-t9u.2-launch-command` in `/home/rpmessner/dev/utils/skills-launch`: `fb842cf` (prepare/start, template, docs, CLI tests), `289786e` (review fixes). Only the pre-existing untracked `.pi/` remains outside git.
+Branch `feat/sk-t9u.2-launch-command` in `~/dev/utils/skills-launch`: `fb842cf` (prepare/start, template, docs, CLI tests), `289786e` (review fixes). Only the pre-existing untracked `.pi/` remains outside git.
 
 `skills/dispatch/scripts/launch.py prepare` writes the brief and loop record; `start` checks ownership, blanks and capacity, records its attempt before hc run, checks native startup and holds carried tickets on confirmation. The skill points to `brief-template.md` for Standing rules and the default model. Per t75 the old Billing value `openai-codex/gpt-6-astra` was stale: the template names `openai-codex/gpt-6.3-astra`. The existing try-it test still checks every handoff field, now in the template (scope extension approved by t75).
 
 ## Try it
 
-From the build checkout run `python3 -m unittest -v skills.dispatch.scripts.test_launch`. Expect 25 passing CLI cases in temporary Git repos, with no real terminals. For the next approved build, from its docket main checkout in the coordinator terminal, set `D=/home/rpmessner/dev/utils/skills-launch/skills/dispatch/scripts` and substitute the actual ID, name and feature branch:
+From the build checkout run `python3 -m unittest -v skills.dispatch.scripts.test_launch`. Expect 25 passing CLI cases in temporary Git repos, with no real terminals. For the next approved build, from its docket main checkout in the coordinator terminal, set `D=~/dev/utils/skills-launch/skills/dispatch/scripts` and substitute the actual ID, name and feature branch:
 
 ```bash
 python3 "$D/launch.py" prepare "$id" --name "$name" --branch "$branch"
@@ -48,5 +48,5 @@ Reported to t75 and followed the guard's prescribed separate literal-path comman
 
 - `python3 -m unittest discover -s skills/dispatch/scripts`: Ran 58 tests in 9.172s, OK.
 - `python3 scripts/check.py`: 68 skills, always-on ~2470/2500 tokens, 0 errors (unchanged).
-- `docket check` in `/home/rpmessner/dev/utils/skills`: `{"valid":true,"errors":[],"warnings":["stale go mark on closed ticket sk-8d0; owner can run docket check --clean-go --owner","stale go mark on closed ticket sk-9ro.5; owner can run docket check --clean-go --owner"]}`. Both warnings present before the change.
+- `docket check` in `~/dev/utils/skills`: `{"valid":true,"errors":[],"warnings":["stale go mark on closed ticket sk-8d0; owner can run docket check --clean-go --owner","stale go mark on closed ticket sk-9ro.5; owner can run docket check --clean-go --owner"]}`. Both warnings present before the change.
 - `git diff --check`: clean.

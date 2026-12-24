@@ -2,26 +2,26 @@
 
 ## Standing rules
 - You are a build session. Your coordinator is the Claude Code session in Herdr terminal t75. Read `hc --skill` before driving terminals.
-- Work only in /home/rpmessner/dev/utils/skills-ownervar on refactor/sk-nda.3-preview-owner-var. One writer per worktree. Start no child agents.
+- Work only in ~/dev/utils/skills-ownervar on refactor/sk-nda.3-preview-owner-var. One writer per worktree. Start no child agents.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.
-- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout /home/rpmessner/dev/utils/skills. Never run a tracker's service verbs or start its units.
+- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout ~/dev/utils/skills. Never run a tracker's service verbs or start its units.
 - Never run `hc` with `XDG_RUNTIME_DIR` changed.
 - Never stop or restart herdr-core or quit Herdr. Never interrupt or kill a terminal you did not start. Terminal removal belongs to the coordinator. Send only to your coordinator.
 - A question for Ryan goes to the coordinator: `hc send t75 "[sk-nda.3 question] <question, options and recommendation>"`. Then wait for the answer in your own terminal; do not guess on anything that changes what gets built. If delivery fails, retain the question and report the blocker; silence is not an answer.
-- Write your report to /home/rpmessner/dev/utils/skills/builds/sk-nda.3/report.md, not inside this worktree. Then run `hc send t75 "[sk-nda.3 report] /home/rpmessner/dev/utils/skills/builds/sk-nda.3/report.md"`. A failed send does not erase the report: retain its path for recovery.
+- Write your report to ~/dev/utils/skills/builds/sk-nda.3/report.md, not inside this worktree. Then run `hc send t75 "[sk-nda.3 report] ~/dev/utils/skills/builds/sk-nda.3/report.md"`. A failed send does not erase the report: retain its path for recovery.
 - If the coordinator re-announces its address, use that address for subsequent questions and reports.
 
 ## Goal
 The variable that names a devserve preview's owner is called `DEVSERVE_OWNER`. devserve still honours `FOREMAN_SESSION` so that builds and previews already running, and briefs already written, keep working; the new name wins when both are set.
 
 ## Read first
-- AGENTS.md; `docket show sk-nda.3` in /home/rpmessner/dev/utils/skills
+- AGENTS.md; `docket show sk-nda.3` in ~/dev/utils/skills
 - skills/devserve/scripts/devserve (line ~432: `owner=os.environ.get('FOREMAN_SESSION') or getpass.getuser()`), skills/devserve/SKILL.md and configuration.md, the devserve tests
 - skills/dispatch/SKILL.md (the brief template's Browser checks slot, the Launch command and the two paragraphs after it), skills/dispatch/scripts/test_try_it_brief.py
 - `rg -n FOREMAN_SESSION skills pi scripts README.md` for every use
 
 ## Tickets
-sk-nda.3. Start with `docket update sk-nda.3 --status in_progress` in /home/rpmessner/dev/utils/skills.
+sk-nda.3. Start with `docket update sk-nda.3 --status in_progress` in ~/dev/utils/skills.
 The coordinator creates new tickets in the main checkout and closes them after verification. Report discovered work rather than creating tickets here.
 
 ## Skills
@@ -51,7 +51,7 @@ Send material blockers to the coordinator with `hc send`. Work until every done 
 ## Done when
 - Unit test for the four cases fails before and passes after.
 - `rg -n FOREMAN_SESSION skills pi scripts README.md` shows only the fallback read, its test and the one sentence; output in the report.
-- `python3 -m unittest discover -s skills/devserve/scripts`, the same with `DEVSERVE_INTEGRATION=1` (expect OK), `python3 -m unittest discover -s skills/dispatch/scripts`, `python3 scripts/check.py`, `docket check` in /home/rpmessner/dev/utils/skills all pass.
+- `python3 -m unittest discover -s skills/devserve/scripts`, the same with `DEVSERVE_INTEGRATION=1` (expect OK), `python3 -m unittest discover -s skills/dispatch/scripts`, `python3 scripts/check.py`, `docket check` in ~/dev/utils/skills all pass.
 - `devserve ls --json` (installed command, real configuration) before and after your work shows the try-it-sk-9ro.5 preview unchanged.
 
 ## Report back

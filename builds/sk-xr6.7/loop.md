@@ -1,0 +1,33 @@
+# Loop: sk-xr6.7
+
+- Build name: xr67-runner-spec
+- Tickets: sk-xr6.7
+- Worktree: ~/dev/utils/xr67-runner-spec
+- Branch: docs/sk-xr6.7-runner-spec
+- Base SHA: 7cd1a9cb26ffa07890d5375e8704c8c207ba8095
+- Harness: pi
+- Model: anthropic/claude-opus-5-5
+- Model policy: complex
+- Stage log: {"at": "2026-12-19T19:07:31Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name xr67-runner-spec --branch docs/sk-xr6.7-runner-spec", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:07:31Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name xr67-runner-spec --branch docs/sk-xr6.7-runner-spec", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T19:47:58Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-opus-5-5", "evidence": "terminal t30j", "foreman": "t2j7"}
+- Coordinator: t2j7
+- Brief: ~/dev/utils/skills/builds/sk-xr6.7/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-xr6.7/report-r2.md
+- Fix rounds: 1
+- Round HEAD: 6593d487879fcb63eff6ed5e4807aae647908d0a
+- Previous terminal: t30j
+- Launch: attempted
+- Terminal: t30j
+- Startup: state=live status=working turn=1
+- Stage log: {"at": "2026-12-19T20:07:58Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review findings sent as a fix round", "evidence": "~/dev/utils/skills/builds/sk-xr6.7/brief-r2.md", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:07:58Z", "kind": "stage", "from": "review", "to": "correct", "graph": "allowed", "reason": "review findings sent as a fix round", "evidence": "~/dev/utils/skills/builds/sk-xr6.7/brief-r2.md", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-xr6.7/report-r2.md at 2026-12-19T20:09:57Z
+- Stage log: {"at": "2026-12-19T20:09:58Z", "kind": "stage", "from": "correct", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head eef944e6d1abde93d75affb6c3ad7f8851b66d62", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:09:58Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head eef944e6d1abde93d75affb6c3ad7f8851b66d62", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:10:03Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/234 at eef944e6d1abde93d75affb6c3ad7f8851b66d62", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:12:35Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/234 at eef944e6d1abde93d75affb6c3ad7f8851b66d62", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:12:55Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/234", "foreman": "t2j7"}

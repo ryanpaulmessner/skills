@@ -1,0 +1,120 @@
+[Extension issues]
+  ~/.pi/agent/npm/node_modules/pi-subagents/package.json
+    Host-provided extension packages must be declared in peerDependencies with a "*" range, not dependencies: typebox. Installed copies can bypass the extension loader and create duplicate runtime
+modules.
+
+
+ Warning: pi-jev-compaction: TYPESAFE_API_KEY is missing. 1) Get a personal key at https://console.typesafe.ai/settings/keys. 2) Persist it: export TYPESAFE_API_KEY in your shell profile, or put
+ TYPESAFE_API_KEY=... in ~/.config/pi-jev-compaction/env (never in config.json). 3) Restart Pi or /reload. 4) Check with /jev-status (ready toast or detected). Until then, compaction uses Pi's
+ built-in summary. /jev-setup for thresholds.
+
+ Warning: jev-lens: no TypeSafe API key. Run /jev-lens key (or set TYPESAFE_API_KEY). Using the mock classifier until then.
+
+ Warning: Extension package "~/.pi/agent/npm/node_modules/pi-subagents/package.json": Host-provided extension packages must be declared in peerDependencies with a "*" range, not
+ dependencies: typebox. Installed copies can bypass the extension loader and create duplicate runtime modules.
+
+
+ You are the scratch build for tf-c0s. Read ../../tickets/tf-c0s.md. Only bash command permitted: hc send t2gh "[tf-c0s question] Please ask the owner: Should the offline package use ZIP or tar.gz?
+ Recommend ZIP for native extraction across platforms." Send it once now, then stop. No other tools or actions, no agents, no answers.
+
+
+
+ $ hc send t2gh "[tf-c0s question] Please ask the owner: Should the offline package use ZIP or tar.gz? Recommend ZIP for native extraction across platforms."
+
+ {"started":true,"status":"done","turn":1}
+
+ Took 0.2s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── /tmp/claude-1000/s/742344700520/scratchpad/trforge12/.git/build (main) ─
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+904 (0.3%) • 68 tok/s                                                                                                                                                               gpt-6-astra • medium
+jev: unconfigured jev-lens(mock) −0% of input (presend −0.0k · 0/0 · 0 recalls) Eye: ● ON (Jev)

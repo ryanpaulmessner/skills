@@ -1,0 +1,29 @@
+# Loop: sk-fs1
+
+- Build name: fs1-mv-target
+- Tickets: sk-fs1
+- Worktree: ~/dev/utils/fs1-mv-target
+- Branch: fix/sk-fs1-mv-target
+- Base SHA: 49b7ead539901f60b7a3d4f9c233df5091b78bfe
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-fs1/brief.md
+- Report: ~/dev/utils/skills/builds/sk-fs1/report.md
+- Fix rounds: 0
+- Stage log: {"at": "2026-12-19T16:37:43Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name fs1-mv-target --branch fix/sk-fs1-mv-target", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:37:43Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name fs1-mv-target --branch fix/sk-fs1-mv-target", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2yz
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T16:51:47Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2yz", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-fs1/report.md at 2026-12-19T16:58:06Z
+- Stage log: {"at": "2026-12-19T16:58:06Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 8d2b8adb87505dddbddc7390d3ac3400bfe58160", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:58:06Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 8d2b8adb87505dddbddc7390d3ac3400bfe58160", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:58:11Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/219 at 8d2b8adb87505dddbddc7390d3ac3400bfe58160", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:58:59Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/219 at 8d2b8adb87505dddbddc7390d3ac3400bfe58160", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:59:19Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/219", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:59:21Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 219: house-guard parses mv like GNU mv (-t, --target-directory, -T, --), so mv -t cannot move the docket store; 419 guard tests pass", "foreman": "t2j7"}

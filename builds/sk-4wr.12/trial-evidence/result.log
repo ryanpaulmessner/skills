@@ -1,0 +1,4 @@
+Thu Dec 17 03:31:53 PM UTC 2026
+[{"id":"tf-q-1f76d574ecbf8641","ticket":"tf-c0s","title":"Offline package format","kind":"choice","options":["ZIP","tar.gz"],"recommendation":"ZIP for native extraction across platforms.","asked_by":{"name":"trforge12","address":"t2gh"},"status":"open","created":"2026-12-17T15:31:39.22694834Z","answered":null,"answer":null,"ask":"Should the offline package use ZIP or tar.gz?","evidence":["tf-c0s"],"history":[],"pull":null}]
+{"valid":true,"errors":[]}
+t2gj finished

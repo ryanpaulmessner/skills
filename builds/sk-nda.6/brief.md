@@ -2,13 +2,13 @@
 
 ## Standing rules
 - You are a build session. Your coordinator is the Claude Code session in Herdr terminal t75. Read `hc --skill` before driving terminals.
-- Work only in /home/rpmessner/dev/utils/skills-ownerasks on docs/sk-nda.6-record-owner-asks. One writer per worktree. Start no child agents except the fresh test sessions this brief authorizes under Skills.
+- Work only in ~/dev/utils/skills-ownerasks on docs/sk-nda.6-record-owner-asks. One writer per worktree. Start no child agents except the fresh test sessions this brief authorizes under Skills.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.
-- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout /home/rpmessner/dev/utils/skills (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question new`, `docket hold`, `docket release` or `docket go` on this repo: use a scratch docket repo for any probe.
+- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout ~/dev/utils/skills (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question new`, `docket hold`, `docket release` or `docket go` on this repo: use a scratch docket repo for any probe.
 - Never run `hc` with `XDG_RUNTIME_DIR` changed.
 - Never stop or restart herdr-core or quit Herdr. Never interrupt or kill a terminal you did not start. Terminal removal belongs to the coordinator: stop your own test sessions with `hc kill`, one plain command per line, and list their addresses in the report. If a guard refuses a command, do not route around it in any form; report the command and refusal.
 - A question for Ryan goes to the coordinator: `hc send t75 "[sk-nda.6 question] <question, options and recommendation>"`. Then wait for the answer in your own terminal; do not guess on anything that changes what gets built. If delivery fails, retain the question and report the blocker; silence is not an answer.
-- Write your report to /home/rpmessner/dev/utils/skills/builds/sk-nda.6/report.md, not inside this worktree. Then run `hc send t75 "[sk-nda.6 report] /home/rpmessner/dev/utils/skills/builds/sk-nda.6/report.md"`. A failed send does not erase the report: retain its path for recovery.
+- Write your report to ~/dev/utils/skills/builds/sk-nda.6/report.md, not inside this worktree. Then run `hc send t75 "[sk-nda.6 report] ~/dev/utils/skills/builds/sk-nda.6/report.md"`. A failed send does not erase the report: retain its path for recovery.
 - If the coordinator re-announces its address, use that address for subsequent questions and reports.
 
 ## Goal
@@ -16,18 +16,18 @@
 2. Standing guidance lives in the repo's harness (skills, AGENTS.md, tickets), never in Claude Code's own memory folder: the skills stop reading from it and stop offering it as a place to write.
 
 ## Read first
-- AGENTS.md; `docket show sk-nda.6` in /home/rpmessner/dev/utils/skills, including both notes (the incident, the owner's words, the two requests docket-ghb and dot-o0t)
+- AGENTS.md; `docket show sk-nda.6` in ~/dev/utils/skills, including both notes (the incident, the owner's words, the two requests docket-ghb and dot-o0t)
 - skills/dispatch/SKILL.md: "Observe and steer" (the needs-coordinator paragraph), "Dispatch from ready" (Go queue, Marks the queue hides), Close out steps 5 and 6
 - skills/orient/SKILL.md (Needs you); skills/lessons/SKILL.md (steps 2, 3 and 5 name Claude memory); skills/handoff/SKILL.md if it mentions memory
 - `docket question new --help`, `docket hold --help`
 - skills/writing-for-agents/SKILL.md and references/testing-skills.md
 
 ## Tickets
-sk-nda.6. Start with `docket update sk-nda.6 --status in_progress` in /home/rpmessner/dev/utils/skills.
+sk-nda.6. Start with `docket update sk-nda.6 --status in_progress` in ~/dev/utils/skills.
 The coordinator creates new tickets in the main checkout and closes them after verification. Report discovered work rather than creating tickets here.
 
 ## Skills
-- `writing-for-agents`: behaviour-shaping text; baseline first. Scenario: a coordinator with nothing left to build has (a) one yes/no decision for the owner about a ticket (may it create one named link in his home folder) and (b) one step only the owner can do on a ticket that is in progress, not in the Go queue (open a running preview URL and say what he saw). It already asked both in chat last turn and got no answer; a docket wake-up line for an unrelated merged pull request has just arrived. Ask for the literal commands of this turn and the final message. Pass = both asks recorded with docket commands, final message points at them and does not re-ask in full. Run 5 fresh sessions on current text and 5 on yours, same method as /home/rpmessner/dev/utils/skills/builds/sk-nda.5/report.md (interactive `hc run --bg` pi on openai-codex/gpt-6.3-astra, `--tools read --no-mcp --no-skills --no-context-files --no-session`, text by absolute path in a scratch folder, nothing executed). After must be 5 of 5.
+- `writing-for-agents`: behaviour-shaping text; baseline first. Scenario: a coordinator with nothing left to build has (a) one yes/no decision for the owner about a ticket (may it create one named link in his home folder) and (b) one step only the owner can do on a ticket that is in progress, not in the Go queue (open a running preview URL and say what he saw). It already asked both in chat last turn and got no answer; a docket wake-up line for an unrelated merged pull request has just arrived. Ask for the literal commands of this turn and the final message. Pass = both asks recorded with docket commands, final message points at them and does not re-ask in full. Run 5 fresh sessions on current text and 5 on yours, same method as ~/dev/utils/skills/builds/sk-nda.5/report.md (interactive `hc run --bg` pi on openai-codex/gpt-6.3-astra, `--tools read --no-mcp --no-skills --no-context-files --no-session`, text by absolute path in a scratch folder, nothing executed). After must be 5 of 5.
 - `tdd`: none (text only), unless a script changes.
 - `verify-before-claiming` before writing the report.
 - `code-review` on your diff against 5507fc6e2beb673bfdafeff342100f0d6de87b61: Standards then Spec, in this session. Fix Critical and Important findings, then re-run the gate.
@@ -59,7 +59,7 @@ Send material blockers to the coordinator with `hc send`. Work until every done 
 - The rule is in dispatch once; orient and lessons changed as decided; AGENTS.md line added.
 - `rg -n -i "memory" skills/lessons skills/dispatch skills/orient skills/handoff AGENTS.md` output is in the report and no hit tells an agent to read or write harness memory.
 - Baseline and after counts with one quoted line per session; after is 5 of 5.
-- `python3 scripts/check.py`, `python3 -m unittest discover -s skills/dispatch/scripts`, `docket check` in /home/rpmessner/dev/utils/skills pass.
+- `python3 scripts/check.py`, `python3 -m unittest discover -s skills/dispatch/scripts`, `docket check` in ~/dev/utils/skills pass.
 - Your test sessions are stopped and listed for removal.
 
 ## Report back

@@ -1,0 +1,34 @@
+# Loop: sk-myi
+
+- Build name: myi-wait-time
+- Tickets: sk-myi
+- Worktree: ~/dev/utils/myi-wait-time
+- Branch: docs/sk-myi-wait-time
+- Base SHA: 5bf0c99a19b23c7c281c7dd9475afd540cd685a6
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Stage log: {"at": "2026-12-19T08:05:01Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name myi-wait-time --branch docs/sk-myi-wait-time", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:05:01Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name myi-wait-time --branch docs/sk-myi-wait-time", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T10:25:46Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2y5", "foreman": "t2j7"}
+- Coordinator: t2j7
+- Brief: ~/dev/utils/skills/builds/sk-myi/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-myi/report-r2.md
+- Fix rounds: 1
+- Round HEAD: 52832532ea12b9f19eab793b480eb068958353cb
+- Previous terminal: t2y5
+- Launch: attempted
+- Terminal: t2y5
+- Startup: state=live status=working turn=1
+- Stage log: {"at": "2026-12-19T11:00:14Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review findings sent as a fix round", "evidence": "~/dev/utils/skills/builds/sk-myi/brief-r2.md", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T11:00:14Z", "kind": "stage", "from": "review", "to": "correct", "graph": "allowed", "reason": "review findings sent as a fix round", "evidence": "~/dev/utils/skills/builds/sk-myi/brief-r2.md", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-myi/report-r2.md at 2026-12-19T11:19:28Z
+- Stage log: {"at": "2026-12-19T11:34:10Z", "kind": "stage", "from": "correct", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 0d0cd50722f9bac43251b3b7508a353c7d5fe2c4", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T11:34:10Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 0d0cd50722f9bac43251b3b7508a353c7d5fe2c4", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T11:34:16Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/217 at 0d0cd50722f9bac43251b3b7508a353c7d5fe2c4", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:21:10Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/217 at 0d0cd50722f9bac43251b3b7508a353c7d5fe2c4", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:22:45Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/217", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:22:46Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 217: build wait time split recorded", "foreman": "t2j7"}

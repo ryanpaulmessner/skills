@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 # Skills sync
 
-Run from `~/dev/utils/skills`. Upstream sources are read-only: never edit them; `git fetch` is the only write.
+Run from `~/dev/skills`. Upstream sources are read-only: never edit them; `git fetch` is the only write.
 
 **Weekly upkeep only.** Before step 1, ask once: “Run the weekly intervention report on your session transcripts? If yes, where should I save it?” Only on an explicit yes with a destination, run the [weekly intervention report](../analyze-sessions/SKILL.md#weekly-intervention-report) with that destination. Otherwise skip it without reading transcripts or the cache. Continue with step 1 either way.
 

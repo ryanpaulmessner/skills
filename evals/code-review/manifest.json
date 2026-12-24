@@ -1,0 +1,113 @@
+{
+  "fixtures": {
+    "sel-clean-slug-unique": {
+      "base_sha": "9d94d51e89be17bdea0dea8718bee8e692c52dee",
+      "bug_family": "clean-slug-unique",
+      "clean_control": true,
+      "head_sha": "49a59fdf9ccd4da1ceae64754b46c1e47257db6d",
+      "labels_sha256": "e15bf88535a20dfe3963c99fe05eace17049f9e03cb36d262dc93ff28f4fdeb2",
+      "source_sha256": "d0d2fe139e39acd7d67a960c874cebec83cae6fcb948ea9b865a5352fc1b47db",
+      "split": "selection"
+    },
+    "sel-risk-rules-api": {
+      "base_sha": "2f95998dcb8235f26c3c00203809a129e93bdbb7",
+      "bug_family": "rules-dict-api",
+      "clean_control": false,
+      "head_sha": "372e79a01f3223750dd3e394b4a95b1419d9efcd",
+      "labels_sha256": "8c13101d850cb204e7ebc6d725be77a632ad7947f3cf12be3bec7cecefd5a474",
+      "source_sha256": "33718a881d1460a104e6f98b821c6d32d42f2d194ca50105b23f9dfc1546d2df",
+      "split": "selection"
+    },
+    "sel-spec-coupon-scope": {
+      "base_sha": "4c09a2e032a7d8d63d3a4e224f749ef5b0ec564f",
+      "bug_family": "coupon-scope",
+      "clean_control": false,
+      "head_sha": "2427648c216ccce89c2b197861026dc14dae3598",
+      "labels_sha256": "a5a5a56e8dba5190b95c831ec1de72c85e8ea7aa9e055983ef6c021ab376c244",
+      "source_sha256": "ca6ac1686802796c69db82e31008103f9f060cdaa7e630b716d95579ca99d258",
+      "split": "selection"
+    },
+    "sel-standards-print": {
+      "base_sha": "6b9efeec47e4aca73a443540fbc40a7edd6603b2",
+      "bug_family": "print-notify",
+      "clean_control": false,
+      "head_sha": "0ac9d53170497be9a40b9c275ed7bdc19e4f901a",
+      "labels_sha256": "3c7945cabd8a2de12e5b1835223e2e29f44019802cee206d251e47e27547f2a3",
+      "source_sha256": "8313b4dbcbd01a2f379c0edbaec65e751f74627486c076deb95f45398dfdefd7",
+      "split": "selection"
+    },
+    "test-clean-phone-valid": {
+      "base_sha": "68bd853bcd9c46b835db9d863ac6484c9e931e80",
+      "bug_family": "clean-phone-valid",
+      "clean_control": true,
+      "head_sha": "306ba272371d151fd1dae941d1ddfcfdde5bf754",
+      "labels_sha256": "bf17ba12c9d80bf0eae8e6fa5cb52fb196b9c93557b75811607b649eea28c9ed",
+      "source_sha256": "254bea0894a932f6a0458b06e186a51fe3843cc3e915ed7d222f1921fcb84a0e",
+      "split": "test"
+    },
+    "test-risk-state-atomic": {
+      "base_sha": "9c7b8f7787e91573f0d712b1d4c55c10f0c025c2",
+      "bug_family": "state-atomic",
+      "clean_control": false,
+      "head_sha": "f285f9b9277684e5f6626a543c904578fc9293f8",
+      "labels_sha256": "a43a183b29d394a6a96ff3659a0399dde2390f4ca90cb56e676ab7db3c81105d",
+      "source_sha256": "8bff7f7cba2c09a79a6fefe5490a445bcb5ba6dfc397cc4aed8abd2352ed2582",
+      "split": "test"
+    },
+    "test-spec-half-up": {
+      "base_sha": "03fec550bdfd8d42de17929b58bc08e72fa4032c",
+      "bug_family": "half-up-rounding",
+      "clean_control": false,
+      "head_sha": "6bcd7e3a0078c7249aed887d82ca8a5ec712979a",
+      "labels_sha256": "ff91a97df43072df99d0a07cd44f4fb7340415f0fe0093ae5996ea966f0b7eea",
+      "source_sha256": "afe5a57a3ec98d001baa9da4ea7a833b6f48ebda6eabf18e380f6009975f3ddc",
+      "split": "test"
+    },
+    "test-standards-hints": {
+      "base_sha": "d2b4836f80dfc8cc77117bf6c5d0f8f42adb8182",
+      "bug_family": "hints-geo",
+      "clean_control": false,
+      "head_sha": "02cb29c5955dd1cb3f0592b85d570df096d9225d",
+      "labels_sha256": "91f560976020a0d0638a8d17024de9d0d93ec89fa0746f601c4e8297021ff382",
+      "source_sha256": "cd427739c1fe43d81ca4d2710ed0165319859179e1bf7302b957d8eedf3b3fe2",
+      "split": "test"
+    },
+    "train-clean-cart-tax": {
+      "base_sha": "6f0bee5dc34f35a1b425c28b87040c240e70f554",
+      "bug_family": "clean-cart-tax",
+      "clean_control": true,
+      "head_sha": "06cff4c01243ca3ddf71ed30cd4059bb6cd93b7d",
+      "labels_sha256": "9ac85decc30223f2a570b8d67ee8eff4f8c21ae2ec99344ded20967751ef3ba8",
+      "source_sha256": "a81255a9b533b33eb244c0ba84e7d5b0e5403c61e072fc6d3f9fb2f3eee9e183",
+      "split": "train"
+    },
+    "train-risk-wire-key": {
+      "base_sha": "141948ed57bd950e82a63f39478eef2afe69bbb0",
+      "bug_family": "wire-key-qty",
+      "clean_control": false,
+      "head_sha": "06499893a0147f79409a0386eff2642d291c48da",
+      "labels_sha256": "e76aaefa20850d99498bc03532b187811abb3053de493b8055acacc1986eeeb1",
+      "source_sha256": "545e5e0bfa19020f25328d2846ad67181801c587e8b5048c3d6de1cdf8fba8f2",
+      "split": "train"
+    },
+    "train-spec-discount-clamp": {
+      "base_sha": "f9102d0f0cced582d9e3e56751d76df0a7992712",
+      "bug_family": "discount-clamp",
+      "clean_control": false,
+      "head_sha": "370aca01b3b70e8def248d32b0ecd611ae412dd0",
+      "labels_sha256": "e9f08bbbc7a0b5aace76137afdd48c72c6c5249b8c6c950cebb198537523db36",
+      "source_sha256": "0ab9c4f6010e0f6215086b3d01e8281145834d25dd2053ffc23d399cb006d962",
+      "split": "train"
+    },
+    "train-standards-bare-except": {
+      "base_sha": "496fff7601308c0656077582c4a0724315763fe2",
+      "bug_family": "bare-except-ingest",
+      "clean_control": false,
+      "head_sha": "2a409e1c3b6e3e72efe468a296ba0f1201bea458",
+      "labels_sha256": "6c9bf34e0f2eccbc6c20e84cd8e0da102574712d3cf7adf21f0ed874e99a9e7f",
+      "source_sha256": "df405b82fb652919161c59ac2bbbdff9e45b600e0f4644dad6ffc03b461a861d",
+      "split": "train"
+    }
+  },
+  "version": 1
+}

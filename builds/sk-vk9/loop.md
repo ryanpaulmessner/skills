@@ -1,0 +1,27 @@
+# Loop: sk-vk9
+
+- Build name: vk9-granted-pickup
+- Tickets: sk-vk9
+- Worktree: ~/dev/utils/vk9-granted-pickup
+- Branch: fix/sk-vk9-granted-pickup
+- Base SHA: 6aa9fc65d63135f85d0a8c048c03dc34b5738356
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-vk9/brief.md
+- Report: ~/dev/utils/skills/builds/sk-vk9/report.md
+- Fix rounds: 0
+- Model policy: default
+- Stage log: {"at": "2026-12-19T18:47:42Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name vk9-granted-pickup --branch fix/sk-vk9-granted-pickup", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:47:42Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name vk9-granted-pickup --branch fix/sk-vk9-granted-pickup", "foreman": "t2j7"}
+- Switch model: anthropic/claude-opus-5-5
+- Switch model: anthropic/claude-opus-5-5
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t30f
+- Startup: state=live status=None turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T19:04:25Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t30f", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-vk9/report.md at 2026-12-19T20:05:29Z
+- Stage log: {"at": "2026-12-19T20:24:51Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head a82c11306c1b74e088b7269a7835f25de4d9b991", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:24:51Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head a82c11306c1b74e088b7269a7835f25de4d9b991", "foreman": "t2j7"}

@@ -2,12 +2,12 @@
 
 - Build name: skills-selfclose
 - Tickets: sk-nda.8 sk-nda.9
-- Worktree: /home/rpmessner/dev/utils/skills-selfclose
+- Worktree: ~/dev/utils/skills-selfclose
 - Branch: feat/sk-nda.8-self-closeout
 - Base SHA: 191fbb68837ee6b6196ce58869cd36c1ee470985
 - Model: openai-codex/gpt-6.3-astra
-- Brief: /home/rpmessner/dev/utils/skills/builds/sk-nda.8/brief.md
-- Report: /home/rpmessner/dev/utils/skills/builds/sk-nda.8/report.md
+- Brief: ~/dev/utils/skills/builds/sk-nda.8/brief.md
+- Report: ~/dev/utils/skills/builds/sk-nda.8/report.md
 - Coordinator: t75
 - Fix rounds: 0
 - Launch: attempted

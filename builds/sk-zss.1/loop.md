@@ -1,0 +1,21 @@
+# Loop: sk-zss.1
+
+- Build name: zss1-merge-types
+- Tickets: sk-zss.1
+- Worktree: ~/dev/utils/zss1-merge-types
+- Branch: feat/sk-zss.1-merge-types
+- Base SHA: 7a2d11475e43766dfa286211aa8cd77c36aedb2e
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-sonnet-5-5
+- Brief: ~/dev/utils/skills/builds/sk-zss.1/brief.md
+- Report: ~/dev/utils/skills/builds/sk-zss.1/report.md
+- Fix rounds: 0
+- Stage log: {"at": "2026-12-19T20:05:09Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name zss1-merge-types --branch feat/sk-zss.1-merge-types", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:05:09Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name zss1-merge-types --branch feat/sk-zss.1-merge-types", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t30m
+- Startup: state=live status=None turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T20:05:12Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-sonnet-5-5", "evidence": "terminal t30m", "foreman": "t2j7"}

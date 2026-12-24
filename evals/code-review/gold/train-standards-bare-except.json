@@ -1,0 +1,3 @@
+{"id": "train-standards-bare-except", "findings": [
+  {"axis": "standards", "rule": "STD-02", "file": "src/ingest.py", "lines": "13", "note": "bare except swallows KeyboardInterrupt and every other exception"}
+]}

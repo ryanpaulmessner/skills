@@ -2,7 +2,7 @@
 
 [budget]
 # Approximate always-on tokens (name + description, chars/4) across model-invocable skills.
-always_on_tokens = 2500
+always_on_tokens = 4200
 
 [sources.cloudflare]
 repo = "https://github.com/cloudflare/security-audit-skill"

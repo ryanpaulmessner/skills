@@ -1,0 +1,3 @@
+# Open rule breaks in the code, reported and not yet fixed.
+# check.py marks these KNOWN. Delete a line only when a code fix makes it GONE;
+# never add a line to quiet a NEW finding without reporting it.

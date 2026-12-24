@@ -1,0 +1,5 @@
+# Order notifications
+
+Add `send(order_id, status)` to `src/notify.py`.
+
+- REQ-1: Build the text with `format_message` and log an info line that names the order.

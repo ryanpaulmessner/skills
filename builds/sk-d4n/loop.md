@@ -1,0 +1,29 @@
+# Loop: sk-d4n
+
+- Build name: d4n-ancestor-delete
+- Tickets: sk-d4n
+- Worktree: ~/dev/utils/d4n-ancestor-delete
+- Branch: fix/sk-d4n-ancestor-delete
+- Base SHA: b583e3134e80bdfcbf82d5ea70629fb37c7e1bf1
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-d4n/brief.md
+- Report: ~/dev/utils/skills/builds/sk-d4n/report.md
+- Fix rounds: 0
+- Stage log: {"at": "2026-12-19T05:30:56Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name d4n-ancestor-delete --branch fix/sk-d4n-ancestor-delete", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:30:56Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name d4n-ancestor-delete --branch fix/sk-d4n-ancestor-delete", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2x1
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T05:31:23Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2x1", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-d4n/report.md at 2026-12-19T06:32:54Z
+- Stage log: {"at": "2026-12-19T06:52:35Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 668dcbd243914042f37a3eb5d6db0c6bfc7a42d0", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T06:52:35Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 668dcbd243914042f37a3eb5d6db0c6bfc7a42d0", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T06:52:40Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/203 at 668dcbd243914042f37a3eb5d6db0c6bfc7a42d0", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T06:57:30Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/203 at 668dcbd243914042f37a3eb5d6db0c6bfc7a42d0", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T06:57:50Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/203", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T06:57:52Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 203: pi house-guard refuses rm/rmdir/unlink/shred/trash, mv sources and find -delete on any folder holding <data>/docket/records or <data>/docket/approvals; reads and non-record files stay allowed.", "foreman": "t2j7"}

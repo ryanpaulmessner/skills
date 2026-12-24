@@ -1,0 +1,26 @@
+# Loop: sk-xr6.1
+
+- Build name: ofs-factory
+- Tickets: sk-xr6.1
+- Worktree: ~/dev/utils/ofs-factory
+- Branch: feat/sk-xr6.1-ofs-factory
+- Base SHA: 17f5e3aca143daceed05d448424c384cde80fe4f
+- Harness: agy
+- Model: gemini-4-neon-high
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Coordinator: t2j7
+- Brief: ~/dev/utils/skills/builds/sk-xr6.1/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-xr6.1/report-r2.md
+- Fix rounds: 1
+- Round HEAD: 89b1b0a12d03e3429a006580602d6632faccf0fc
+- Previous terminal: t2t5
+- Launch: attempted
+- Terminal: t2t5
+- Startup: state=live status=working turn=2
+- Switch harness: agy
+- Switch model: gemini-4-neon-high
+- Recovery: hc native error t2t5 after round 2 gates recorded at 458a7a4: Individual quota reached, resets 3:32 PM. Terminal stopped; coordinator committed 83092f8 (builder default Pi Sonnet, per owner's switch) and publishes from here.
+- Reviewed: ~/dev/utils/skills/builds/sk-xr6.1/report-r2.md at 2026-12-18T18:45:59Z

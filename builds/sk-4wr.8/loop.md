@@ -1,0 +1,22 @@
+# Loop: sk-4wr.8
+
+- Build name: pairtrial
+- Tickets: sk-4wr.8
+- Worktree: ~/dev/utils/pairtrial
+- Branch: chore/sk-4wr.8-pair-trial
+- Base SHA: 0599ebe9bdf8fc727a8135bc35c2a176893e81e9
+- Model: openai-codex/gpt-6.3-astra
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Coordinator: t75
+- Brief: ~/dev/utils/skills/builds/sk-4wr.8/brief-r3.md
+- Report: ~/dev/utils/skills/builds/sk-4wr.8/report-r3.md
+- Fix rounds: 1
+- Round HEAD: 0599ebe9bdf8fc727a8135bc35c2a176893e81e9
+- Previous terminal: t2g2
+- Launch: attempted
+- Terminal: t2g2
+- Startup: state=live status=working turn=1
+- Reviewed: ~/dev/utils/skills/builds/sk-4wr.8/report-r3.md at 2026-12-17T15:34:00Z

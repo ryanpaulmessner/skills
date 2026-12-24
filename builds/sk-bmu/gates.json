@@ -1,0 +1,16 @@
+{
+  "base": "6ec822770a7188b6fbe7090d2bfd5e1f25ed2fcd",
+  "tip": "ff1b1ef05f815ab51b93434e8adcd8bca30e860b",
+  "gates": [
+    {
+      "command": "python3 scripts/check.py",
+      "exit": 0,
+      "time": "2026-12-17T19:28:41.746111+00:00"
+    },
+    {
+      "command": "nice -n 19 python3 -m unittest discover -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-17T19:33:41.670779+00:00"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+# Loop: sk-i4k.4
+
+- Build name: i4k4-runner
+- Tickets: sk-i4k.4
+- Worktree: ~/dev/utils/i4k4-runner
+- Branch: feat/sk-i4k.4-runner
+- Base SHA: 2369424188e0647cc41ed653fc5a650a1ddf5772
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-i4k.4/brief.md
+- Report: ~/dev/utils/skills/builds/sk-i4k.4/report.md
+- Fix rounds: 0
+- Stage log: {"at": "2026-12-19T08:16:23Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k4-runner --branch feat/sk-i4k.4-runner", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:16:23Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k4-runner --branch feat/sk-i4k.4-runner", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2y1
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T09:34:51Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2y1", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-i4k.4/report.md at 2026-12-19T10:19:38Z
+- Stage log: {"at": "2026-12-19T10:19:38Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 036c7362033f8ee1c27162089aa66ee3e46cb129", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T10:19:38Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 036c7362033f8ee1c27162089aa66ee3e46cb129", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T10:19:44Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/212 at 036c7362033f8ee1c27162089aa66ee3e46cb129", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:21:05Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/212 at 036c7362033f8ee1c27162089aa66ee3e46cb129", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:22:40Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/212", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:22:42Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 212: hook proof plants an edit at the approvals store; spec check 2 wording flagged for the owner", "foreman": "t2j7"}

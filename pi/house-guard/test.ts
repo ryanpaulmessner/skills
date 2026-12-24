@@ -329,6 +329,75 @@ symlinkSync(join(metadata, "docket/approvals/sub"), join(repo, "deep"));
 await verdict("block", "write", { path: "deep/../record", content: "{}" }, approval);
 expect("block", "touch metadata/docket/approvals/pr", repo, approval);
 
+// New home for owner records: <data>/docket/records/<repo>-<hash>/ (docket-sh3.7). Approvals keep their
+// refusal text; every other record gets the owner-record refusal. Legacy paths above stay refused.
+const ownerRefusal = "are written only by docket";
+const ownerRoot = join(process.env.XDG_DATA_HOME!, "docket/records");
+const store = join(ownerRoot, "repo-1234abcd");
+const goMark = join(store, "go/demo-1");
+const approvalRecord = join(store, "approvals/demo/42/head.json");
+expect("block", `touch "${approvalRecord}"`, linked, approval);
+expect("block", `echo x > "${goMark}"`, linked, ownerRefusal);
+expect("block", `cp x "${goMark}"`, linked, ownerRefusal);
+expect("block", `/usr/bin/rm -f "${goMark}"`, linked, ownerRefusal);
+expect("block", `mkdir -p "${store}/approvals"`, linked, approval);
+expect("block", `cd "${store}" && touch approvals/pr`, linked, approval);
+expect("block", `cd "${store}/go" && echo x > demo-1`, linked, ownerRefusal);
+expect("block", `bash -c "touch '${goMark}'"`, linked, ownerRefusal);
+expect("block", `bash -c "touch '${approvalRecord}'"`, linked, approval);
+expect("block", `touch "$XDG_DATA_HOME/docket/records/repo-1234abcd/go/demo-1"`, linked, ownerRefusal);
+expect("block", `touch "$NOT_SET_HERE/docket/records/repo-1234abcd/go/demo-1"`, linked, ownerRefusal);
+expect("block", `touch "$NOT_SET_HERE/docket/records/repo-1234abcd/approvals/pr"`, linked, approval);
+expect("block", `touch "$(git rev-parse --git-common-dir)/../../../docket/records/x/go/y"`, linked, ownerRefusal);
+expect("block", `/usr/bin/rm -rf "${ownerRoot}"`, linked, ownerRefusal);
+// Deleting or moving a folder that holds a store deletes the store: ancestors of records and of the legacy approvals store.
+const dataHome = process.env.XDG_DATA_HOME!;
+const docketHome = join(dataHome, "docket");
+expect("block", `/usr/bin/rm -rf "${docketHome}"`, linked, ownerRefusal);
+expect("block", `/usr/bin/rm -rf "${docketHome}/"`, linked, ownerRefusal);
+expect("block", `/usr/bin/rm -r "${dataHome}"`, linked, ownerRefusal);
+expect("block", `/usr/bin/rmdir "${docketHome}"`, linked, ownerRefusal);
+expect("block", `trash "${docketHome}"`, linked, ownerRefusal);
+expect("block", `mv "${docketHome}" /tmp/x`, linked, ownerRefusal);
+// With -t / --target-directory the destination comes first; every other operand is a source.
+expect("block", `mv -t /tmp/x "${docketHome}"`, linked, ownerRefusal);
+expect("block", `mv --target-directory=/tmp/x "${docketHome}"`, linked, ownerRefusal);
+expect("block", `mv -t/tmp/x "${docketHome}"`, linked, ownerRefusal);
+expect("block", `mv --target-directory /tmp/x "${docketHome}"`, linked, ownerRefusal);
+expect("block", `mv -vt /tmp/x "${docketHome}"`, linked, ownerRefusal);
+expect("block", `mv -t /tmp/x -- "${docketHome}"`, linked, ownerRefusal);
+expect("block", `mv "${docketHome}" -t /tmp/x`, linked, ownerRefusal);
+expect("block", `mv -T "${docketHome}" /tmp/x`, linked, ownerRefusal);
+expect("block", `mv -- "${docketHome}" /tmp/x`, linked, ownerRefusal);
+expect("allow", `mv -T /tmp/x "${docketHome}"`, linked);
+expect("block", `find "${docketHome}" -delete`, linked, ownerRefusal);
+expect("block", `find "${docketHome}" -name x -delete`, linked, ownerRefusal);
+expect("block", `bash -c "rm -rf '${docketHome}'"`, linked, ownerRefusal);
+expect("block", `cd "${dataHome}" && /usr/bin/rm -rf docket`, linked, ownerRefusal);
+expect("block", `/usr/bin/rm -rf "${join(docketHome, "approvals")}"`, linked, approval);
+expect("block", `/usr/bin/rm -rf "${join(docketHome, "records/repo-1234abcd")}"`, linked, ownerRefusal);
+expect("allow", `ls "${docketHome}"`, linked);
+expect("allow", `cat "${docketHome}/requests.json"`, linked);
+expect("allow", `cd "${dataHome}"`, linked);
+expect("allow", `find "${docketHome}" -name x`, linked);
+expect("allow", "ls ~ ~/.local /", linked);
+expect("block", `python3 -c 'open("${goMark}", "w")'`, linked, ownerRefusal);
+expect("block", `python <<'PY'\nopen("${goMark}", "w")\nPY`, linked, ownerRefusal);
+expect("block", `cp -t"${store}/go" x`, linked, ownerRefusal);
+expect("allow", `cat ${goMark}`, linked);
+expect("allow", `ls "${store}"`, linked);
+expect("allow", `echo x > "${ownerRoot}-old"`, linked);
+expect("allow", `echo x > "${join(process.env.XDG_DATA_HOME!, "docket/cache.json")}"`, linked);
+expect("allow", `echo x > "${join(process.env.XDG_DATA_HOME!, "docket/notes/n.md")}"`, linked);
+expect("allow", "echo ok > notes.md", linked);
+for (const tool of ["write", "edit"] as const) {
+	const body = tool === "write" ? { path: goMark, content: "{}" } : { path: goMark, edits: [] };
+	await verdict("block", tool, body, ownerRefusal, { cwd: linked });
+	await verdict("block", tool, { ...body, path: approvalRecord }, approval, { cwd: linked });
+	await verdict("block", tool, { ...body, path: ownerRoot }, ownerRefusal, { cwd: linked });
+}
+await verdict("allow", "write", { path: join(process.env.XDG_DATA_HOME!, "docket/cache.json"), content: "{}" }, "", { cwd: linked });
+
 // Hide the API on a copy: deleting it from posixpath breaks 3.14's own realpath.
 const olderPython = `import os, runpy, sys, types
 os.path = types.SimpleNamespace(**vars(os.path))
@@ -349,10 +418,23 @@ const cli = (request: Input, expected: string, hook = join(hooksDir, "docket-own
 for (const [request, expected] of compatibilityCases) cli(request, expected);
 cli({ path: "../deep/../record" }, approval);
 cli({ command: "echo ok > notes.md" }, "allow");
+// Moving a file out of the store's folder stays allowed with either destination form. docket-owner.py,
+// which runs in the shell hook chain, still refuses these (dotfiles' hook, out of scope); check-file alone allows them.
+cli({ command: `mv -t "${dataHome}" "${docketHome}/requests.json"` }, "allow");
+cli({ command: `mv -t /tmp/x -- "${docketHome}/requests.json"` }, "allow");
+cli({ command: `mv -T "${docketHome}/requests.json" /tmp/x` }, "allow");
+// Destination-only verdicts for the docket delete rule. Requests stay writable; the Claude hook is judged separately.
+for (const command of [`echo x > "${docketHome}/requests.json"`, `rm "${docketHome}/requests.json"`,
+	`/usr/bin/rm -rf "${join(dataHome, "other")}"`, "rm -rf notes", `mv "${docketHome}/requests.json" "${dataHome}"`]) cli({ command }, "allow");
 // Isolate Pi's path check from the installed dotfiles hook's own Python requirements.
 const compatibleHook = join(repo, "compatible.py");
-writeFileSync(compatibleHook, `def file_write(path, cwd):\n    assert path == cwd / 'notes.md'\n`);
+writeFileSync(compatibleHook, `def file_write(path, cwd):
+    if path.name == 'owner-refusal.md':
+        raise ValueError('ordinary owner refusal')
+    assert path == cwd / 'notes.md'
+`);
 cli({ path: "notes.md" }, "allow", compatibleHook);
+cli({ path: "owner-refusal.md" }, "Docket: ask the owner through a docket question.", compatibleHook);
 const brokenHook = join(repo, "broken.py");
 writeFileSync(brokenHook, `raise AttributeError("missing fixture API")\n`);
 cli({ path: "notes.md" }, "AttributeError: missing fixture API", brokenHook);
@@ -501,6 +583,16 @@ for (const path of ["clippy.toml", ".clippy.toml", "rustfmt.toml", ".rustfmt.tom
 	await lint("block", `delete ${path}`);
 	commit();
 }
+// Only the four gate scripts above are lint approval paths (dot-78e). Other scripts stay ordinary.
+add("scripts/sub/check", "x=true");
+await lint("allow", "add scripts/sub/check");
+commit();
+add("scripts/sub/check", "x=false");
+await lint("allow", "edit scripts/sub/check");
+commit();
+run("rm", "-q", "--", "scripts/sub/check");
+await lint("allow", "delete scripts/sub/check");
+commit();
 add("clippy.toml", "x=true");
 commit();
 run("mv", "clippy.toml", "ordinary");
@@ -579,6 +671,20 @@ record(noApproval);
 for (const cmd of spellings) expect("block", cmd, repo, absent);
 record(approved);
 for (const cmd of spellings) expect("allow", cmd, repo);
+// Docket also allows records-only, project-type and carried-approval merges. The installed guard refuses
+// them on purpose: only the owner's approval of this exact head counts.
+for (const reason of ["records_only", "type_personal", "type_prototyping"]) {
+	const verdict = { ...approved, approved_at: null, reason };
+	const { approved_at: _, ...noTime } = verdict;
+	for (const value of [verdict, noTime]) {
+		record(value);
+		for (const cmd of spellings) expect("block", cmd, repo, absent);
+		expect("block", `${merge} --auto`, repo, "Remove --auto");
+	}
+}
+record({ ...approved, reason: "approval_carried", approved_head: moved });
+expect("block", merge, repo, absent);
+record(approved);
 expect("allow", `cd ${repo} && gh pr merge 42 ${pin}`);
 expect("block", "gh pr merge", repo);
 expect("block", "gh pr merge 42 --merge", repo, "Require --match-head-commit");
@@ -591,11 +697,38 @@ for (const cmd of ["gh pr merge --merge", "gh pr merge $PR", "gh pr merge 42 43"
 	`${merge}; gh pr merge 43`, `${merge}\ngh pr merge 43`, `GH_REPO=other/project ${merge}`,
 	`bash -c '${merge}'`, "echo `gh pr merge 43`", `${merge} && rm notes.md`]) expect("block", cmd, repo);
 
+const timeoutMessage = "git did not answer within 2 seconds, so the guard could not tell whether this path is a docket record. Try again once git responds.";
+const queryMessage = "Check docket guard paths --json and run task docket:install if outdated.";
+writeFileSync(join(bin, "docket-owner.py"), `class QueryFailure(ValueError):
+    pass
+
+class GitTimeout(QueryFailure):
+    pass
+
+def file_write(path, cwd):
+    if path.name == 'git-timeout.md':
+        raise GitTimeout(${JSON.stringify(timeoutMessage)})
+    if path.name == 'query-failure.md':
+        raise QueryFailure(${JSON.stringify(queryMessage)})
+    raise ValueError('ordinary owner refusal')
+`);
 // Exercise silent exit 2 independently of the installed dotfiles hook version.
 process.env.HOUSE_GUARD_HOOKS_DIR = bin;
 const scratch = await import(new URL("./index.ts?scratch", import.meta.url).href);
 if (previous === undefined) delete process.env.HOUSE_GUARD_HOOKS_DIR;
 else process.env.HOUSE_GUARD_HOOKS_DIR = previous;
+const scratchCall = register(scratch.default);
+for (const [path, reason] of [
+	["git-timeout.md", timeoutMessage],
+	["query-failure.md", queryMessage],
+	["owner-refusal.md", "Docket: ask the owner through a docket question."],
+]) {
+	assert.deepEqual(await scratchCall({ type: "tool_call", toolName: "write",
+		input: { path, content: "change" } }, { cwd: repo }),
+		{ block: true, reason: `BLOCKED: docket-owner.py: ${reason}` }, path);
+	console.log(`ok   scratch write refusal: ${path}`);
+}
+
 writeFileSync(join(bin, "block-sensitive-commit.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 const shellHook = join(bin, "block-dangerous-shell.sh");
 for (const status of [0, 2]) {

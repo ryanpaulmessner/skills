@@ -33,7 +33,7 @@ Ready, 0 findings. Verified both original failures and unchanged UI semantics. T
 Running `devserve-we_go_next-we_go_next-e0a5cbd7d0d7.service`, owner `try-it-sk-9ro.3`, http://127.0.0.1:4120, DB `we_go_next_preview_we_go_next_e0a5cbd7d0d7`. Verified with `devserve ls --json`. Already seeded; these are the reproduction commands for a fresh preview at this worktree, not needed now:
 
 ```bash
-cd /home/rpmessner/dev/games/wow-addons/wgn-devserve/we_go_next
+cd ~/dev/games/wow-addons/wgn-devserve/we_go_next
 DEVSERVE_OWNER=try-it-sk-9ro.3 devserve up
 unit=devserve-we_go_next-we_go_next-e0a5cbd7d0d7.service
 pid=$(pgrep -P "$(systemctl --user show "$unit" -p MainPID --value)" -x beam.smp)

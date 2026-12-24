@@ -1,0 +1,26 @@
+# Loop: sk-8uy
+
+- Build name: spec-ticket
+- Tickets: sk-8uy
+- Worktree: ~/dev/utils/spec-ticket
+- Branch: fix/sk-8uy-spec-ticket
+- Base SHA: bd8ac7de06cb5e7fa96454b8dd5827bc1f189f74
+- Harness: agy
+- Model: gemini-4-neon-medium
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Coordinator: t2j7
+- Brief: ~/dev/utils/skills/builds/sk-8uy/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-8uy/report-r2.md
+- Fix rounds: 1
+- Round HEAD: fc4d8920978429f285e3909f5242f199c703c71f
+- Previous terminal: t2sq
+- Launch: attempted
+- Terminal: t2sq
+- Startup: state=live status=working turn=1
+- Switch harness: agy
+- Switch model: gemini-4-neon-medium
+- Recovery: hc native error t2sq after round 2 gates recorded at 235b4e1: Individual quota reached, resets 3:32 PM. Terminal stopped; coordinator wrote report-r2.md and publishes.
+- Reviewed: ~/dev/utils/skills/builds/sk-8uy/report-r2.md at 2026-12-18T18:53:13Z

@@ -35,6 +35,8 @@ Run this skill only when one of these is true:
 Otherwise, with an approved spec in hand, ask in chat "Break <spec name> into tickets?" and wait. Do
 not start on your own judgement.
 
+If `tight-spec` opened a `Spec:` decision ticket for this project, keep its ID as the epic: on approval, convert it with `$TICKETS update <spec-id> --type epic` (adding `--title "<epic title>"` to drop the `Spec:` prefix if the epic title differs) and file every build ticket as its child (`--parent <spec-id>`). Do not close the spec ticket at approval or create a separate epic.
+
 ## 1. Gather context
 
 Select `$TICKETS` per the `tickets` skill. Without `tickets/`, stop and ask about onboarding in the main checkout. Never initialize or migrate a repo as part of publishing.
@@ -117,12 +119,13 @@ Iterate until the user approves in chat ("publish"). Do not publish before appro
 Publish from the main checkout in dependency order (blockers first), so each blocker names a real id.
 Build sessions hand ticket proposals to the coordinator rather than allocating ids in worktrees.
 
-On docket, follow `tickets` → Docket approval parts for each new epic and child. In the `references/files.md` commands pass the full proposal to `--body`, with the spec or child content below under `## Details`, not the raw spec or slice.
+On docket, follow `tickets` → Epic-first filing and Docket approval parts. In the `references/files.md` commands pass the full proposal to `--body`, with the spec or child content below under `## Details`, not the raw spec or slice.
+For visual bugs, follow the picture attachment rule in [`tickets` → Docket approval parts](../tickets/SKILL.md#docket-approval-parts).
 
 - **Epic.** If the source is an existing ticket, it is the parent: don't close it or rewrite its body,
   but set its type to `epic` if it is not one already (`$TICKETS update <id> --type epic`). Otherwise
-  create an epic whose body contains the approved spec (Goal, Non-goals, Acceptance checks, Ask-first
-  boundaries) so every ticket inherits it from one place.
+  use a fitting open epic. If none fits, create one first with the approved spec (Goal, Non-goals,
+  Acceptance checks, Ask-first boundaries) so every ticket inherits it from one place.
 - **Files (`tickets/`).** Follow `references/files.md`: one `$TICKETS new` per ticket with `--parent`
   and `--blocked-by`, and a body with What to build, Interfaces if any, and Acceptance checkboxes.
   Run `$TICKETS check`; verify the created ids and edges before handing the files to the coordinator
@@ -135,6 +138,10 @@ transitions it adds, the flow it makes work. Copy the Mermaid block (trimmed to 
 the pack; the builder builds to that shape.
 
 ## 6. Hand back
+
+On docket, when a published ticket's next action is something only the owner can do (for example, running `/tight-spec` on a spec ticket), file a step on that ticket from the main checkout with `python3 ~/.agents/skills/dispatch/scripts/ask.py step <id> '<instruction>' --then '<next action>'` (per `tickets` → Owner asks) so it appears in docket's Your steps — never leave it as chat text only.
+
+If `tight-spec` opened a `Spec:` decision ticket for this project, confirm it is now the open epic (`--type epic`) with all published build tickets as its children (`--parent <spec-id>`), and leave it open — nothing is closed at approval.
 
 Report the epic and ticket ids with titles and the frontier: files use
 `$TICKETS ready --json | jq --arg epic "$EPIC" '[.[] | select(.parent == $epic)]'`;

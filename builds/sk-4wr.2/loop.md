@@ -1,0 +1,21 @@
+# Loop: sk-4wr.2
+
+- Build name: pairstart
+- Tickets: sk-4wr.2
+- Worktree: ~/dev/utils/pairstart
+- Branch: feat/sk-4wr.2-pair-start
+- Base SHA: 3cf1a5554677fbb079008be4f261988574206150
+- Model: openai-codex/gpt-6.3-astra
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Coordinator: t75
+- Brief: ~/dev/utils/skills/builds/sk-4wr.2/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-4wr.2/report-r2.md
+- Fix rounds: 1
+- Round HEAD: f80264823e98a5073ef15bcb8b7457c07848c6af
+- Previous terminal: t26f
+- Launch: attempted
+- Terminal: t26f
+- Startup: state=live status=working turn=1

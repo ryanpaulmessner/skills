@@ -1,0 +1,23 @@
+# Loop: sk-p8u
+
+- Build name: launch-only
+- Tickets: sk-p8u
+- Worktree: ~/dev/utils/launch-only
+- Branch: fix/sk-p8u-launch-only
+- Base SHA: 80906cdb2ddfadc767c9d33bc2a0f21a68ee7d59
+- Harness: agy
+- Model: gemini-4-neon-medium
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Coordinator: t2j7
+- Brief: ~/dev/utils/skills/builds/sk-p8u/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-p8u/report-r2.md
+- Fix rounds: 1
+- Round HEAD: 75e635dcc1af204bf70e0314e10eb92fa487e0e0
+- Previous terminal: t2p6
+- Launch: attempted
+- Terminal: t2p6
+- Startup: state=live status=working turn=3
+- Reviewed: ~/dev/utils/skills/builds/sk-p8u/report-r2.md at 2026-12-18T16:02:51Z

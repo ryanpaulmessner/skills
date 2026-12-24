@@ -1,0 +1,3 @@
+{"id": "test-spec-half-up", "findings": [
+  {"axis": "spec", "rule": "REQ-2", "file": "src/rounding.py", "lines": "4-5", "note": "Python round() uses banker's rounding so 250 cents gives 2, not 3"}
+]}

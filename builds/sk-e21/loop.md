@@ -1,0 +1,27 @@
+# Loop: sk-e21
+
+- Build name: scopedcoord
+- Tickets: sk-e21
+- Worktree: ~/dev/utils/scopedcoord
+- Branch: feat/sk-e21-scoped-coordinators
+- Base SHA: 1d7e40d8faa7ea9680163ce7c00b5f555e2f613b
+- Model: openai-codex/gpt-6.3-astra
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Check launch: startup unconfirmed for t2cb: state=live status=idle turn=0
+- Check launch: t2cb failed at startup (pi: No API key found for anthropic; /model switch not accepted); removed with no work done; relaunching on openai-codex/gpt-6.3-astra
+- Restart: 2026-12-17T03:14:15Z previous terminal t2cb, reason startup failed
+- Restart terminal: t2cg
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Coordinator: t75
+- Brief: ~/dev/utils/skills/builds/sk-e21/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-e21/report-r2.md
+- Fix rounds: 1
+- Round HEAD: d01468439b9711d6b74a080f98f5c709751ef54c
+- Previous terminal: t2cg
+- Launch: attempted
+- Terminal: t2cg
+- Startup: state=live status=working turn=1

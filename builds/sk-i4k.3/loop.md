@@ -1,0 +1,29 @@
+# Loop: sk-i4k.3
+
+- Build name: i4k3-fixtures
+- Tickets: sk-i4k.3
+- Worktree: ~/dev/utils/i4k3-fixtures
+- Branch: feat/sk-i4k.3-fixtures-scorer
+- Base SHA: 6ca64ede2e610894e2cc1b27917a33da7d38e6e6
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-i4k.3/brief.md
+- Report: ~/dev/utils/skills/builds/sk-i4k.3/report.md
+- Fix rounds: 0
+- Stage log: {"at": "2026-12-19T07:14:00Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k3-fixtures --branch feat/sk-i4k.3-fixtures-scorer", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:14:00Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k3-fixtures --branch feat/sk-i4k.3-fixtures-scorer", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2xs
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T07:30:08Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2xs", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-i4k.3/report.md at 2026-12-19T08:09:18Z
+- Stage log: {"at": "2026-12-19T08:09:18Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head e344c202882b746f1b9b8b8d72921076b9c4428d", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:09:18Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head e344c202882b746f1b9b8b8d72921076b9c4428d", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:09:23Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/210 at e344c202882b746f1b9b8b8d72921076b9c4428d", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:12:02Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/210 at e344c202882b746f1b9b8b8d72921076b9c4428d", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:12:21Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/210", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:12:23Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 210: evals/code-review fixtures (12, three splits), frozen gold labels and manifest, scorer; spec checks 1, 3 and 4 covered by 36 tests.", "foreman": "t2j7"}

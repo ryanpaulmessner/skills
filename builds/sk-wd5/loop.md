@@ -1,0 +1,30 @@
+# Loop: sk-wd5
+
+- Build name: wd5-budget
+- Tickets: sk-wd5
+- Worktree: ~/dev/utils/wd5-budget
+- Branch: fix/sk-wd5-budget
+- Base SHA: e6353dda7bd8b56022fedb915a328ed4284c3179
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-wd5/brief.md
+- Report: ~/dev/utils/skills/builds/sk-wd5/report.md
+- Fix rounds: 0
+- Model policy: default
+- Stage log: {"at": "2026-12-19T18:05:13Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name wd5-budget --branch fix/sk-wd5-budget", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:05:14Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name wd5-budget --branch fix/sk-wd5-budget", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2zr
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T18:05:17Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2zr", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-wd5/report.md at 2026-12-19T18:08:24Z
+- Stage log: {"at": "2026-12-19T18:08:24Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 08186a24f9c0a292fcf75340eb91bfdf28658670", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:08:25Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 08186a24f9c0a292fcf75340eb91bfdf28658670", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:08:31Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/225 at 08186a24f9c0a292fcf75340eb91bfdf28658670", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:13:02Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/225 at 08186a24f9c0a292fcf75340eb91bfdf28658670", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:13:23Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/225", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:13:25Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 225: always-on budget measures Pi's rendered skill blocks (16,438 chars, ~4,109/4,200 tokens); limit converted at the same ratio; outside skills listed for information.", "foreman": "t2j7"}

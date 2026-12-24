@@ -1,0 +1,655 @@
+schemaVersion: "0.2.0"
+name: house
+description: Shared Open Factory Spec 0.2.0 factory driving builds from Go to close-out.
+
+codeForges:
+  - github
+
+repositories:
+  - owner: rpmessner
+    name: skills
+
+workerDefaults: {}
+
+blueprint:
+  worker: coordinator
+  start:
+    to: select
+  stages:
+    select:
+      worker: coordinator
+      description: Select a Go-marked, unclaimed ticket within build capacity.
+      inputs: Ready Go queue from go-state.py and docket ready --go --json.
+      outputs: Selected ticket ID(s), base branch, and confirmed Go gate.
+      prompt: Select an eligible ticket from the Go queue per dispatch/go-queue.md after confirming Ryan's Go mark.
+      gates:
+        go:
+          prompt: Confirm the ticket (or its epic) carries Ryan's Go mark in docket before selection.
+          outputs: "'go' when Go is granted; otherwise wait in the backlog."
+          x-approval: go
+      to: prepare
+
+    prepare:
+      worker: coordinator
+      description: Claim the ticket, create a worktree and feature branch from base, and write the build brief.
+      inputs: Selected ticket ID(s) and base branch.
+      outputs: Claimed ticket, worktree, branch, loop record, brief, and visual-change classification.
+      prompt: Prepare the build worktree, branch, brief, and loop record via launch.py per dispatch/launch.md.
+      to:
+        - stage: design
+          when: Ticket carries a visible change needing a design round before build.
+        - stage: build
+          when: No visible change, or visual change is already approved or specified.
+
+    design:
+      worker: builder
+      description: Produce design-pack mockups and separate PNG captures per option on a throwaway branch.
+      inputs: Design-round brief, spec, and base commit.
+      outputs: Design-pack views, separate PNG captures per option, and pinned pr-assets URLs.
+      prompt: Produce design-pack views and option PNGs on a throwaway branch without building the product change, per dispatch/launch.md.
+      gates:
+        design-question:
+          prompt: File the pictured --kind design question in docket so Ryan can pick an option or ask for another round.
+          outputs: "'picked' with approved option and proposal hash, or 'revise' for another mockup round."
+          x-approval: design
+      to:
+        - stage: build
+          when: Ryan picks a pictured option at the design-question gate.
+        - stage: design
+          when: Ryan asks for another mockup round.
+
+    build:
+      worker: builder
+      description: Implement the scoped change with TDD, self-review, and required gates, then report.
+      inputs: Build brief, approved design pick if any, and isolated worktree at base.
+      outputs: Verified commits on the feature branch, recorded gate receipt, and build report.
+      prompt: Implement the briefed slice using tdd, verify-before-claiming, and code-review, record the required gates, and send the report to the coordinator.
+      to:
+        - stage: publish
+          when: Docket review routing returns needs_review false for a non-visible build and the publish gates pass.
+        - stage: review
+          when: Review is required, routing is unknown, the change is visible, or findings send the build back.
+
+    review:
+      worker: coordinator
+      description: Verify the report, review the diff across Standards/Spec/Risk axes, and check visible changes.
+      inputs: Builder report, feature branch diff against base, and recorded gates.
+      outputs: Review verdict (pass, findings, or sent-back) and findings file if any.
+      prompt: Verify the report and run code-review (plus ux-critique for visible changes) per dispatch/closeout.md.
+      to:
+        - stage: correct
+          when: Review returns Critical or Important findings to fix.
+        - stage: build
+          when: Sent back due to failed checks or conflicts with base.
+        - stage: try-it
+          when: Review passes and the ticket has a user-visible change.
+        - stage: publish
+          when: Review passes and the ticket has no user-visible change.
+        - stage: prepare
+          when: The owner sends back the research results after the earlier build's resources were retired.
+          x-house:
+            ticketLabel: wayfinder:research
+        - stage: close-out
+          when: The owner accepts the research results.
+          x-house:
+            ticketLabel: wayfinder:research
+
+    correct:
+      worker: builder
+      description: Address review findings in a fix round on the existing worktree and branch.
+      inputs: Findings brief from review via launch.py round and existing worktree.
+      outputs: Fix commits, fresh recorded gates, and next-round report.
+      prompt: Fix all Critical and Important findings from review on the existing branch, rerun verification and gates, and report the new round.
+      to: review
+
+    try-it:
+      worker: coordinator
+      description: Run preview, seed, and walkthrough recording for Ryan to inspect a user-visible change.
+      inputs: Clean committed feature branch head and preview environment.
+      outputs: Running preview, walkthrough recording, screenshots, and Ryan's acceptance or problem report.
+      prompt: Confirm a clean preview, seed, and walkthrough record for the current head per dispatch/closeout.md Try it rules.
+      to:
+        - stage: build
+          when: Recording fails or Ryan finds a problem with the head.
+        - stage: publish
+          when: Ryan accepts the head or the trial rides on the pull request.
+
+    publish:
+      worker: coordinator
+      description: Write the pull request body, run final gates through base merge, and open or update the PR.
+      inputs: Reviewed branch head, recorded gates, and PR body per the pr skill.
+      outputs: Open pull request URL at the published head SHA.
+      prompt: Write pr.md and run closeout.py publish with every required gate in brief order per dispatch/closeout.md.
+      to:
+        - stage: merge-approval
+          when: Gates pass and the pull request is posted at the published head.
+        - stage: review
+          when: Review findings arrive before the pull request is posted.
+
+    merge-approval:
+      worker: coordinator
+      description: Wait for Ryan's Approve on docket's Pull requests screen for the exact published head.
+      inputs: Open pull request URL and published head SHA.
+      outputs: Verified docket Approve for the current head, or invalidation on head change.
+      prompt: Wait for Ryan's approval on docket's Pull requests screen and verify it with closeout.py approved. Never file a question to approve or merge.
+      gates:
+        approve:
+          prompt: Present the pull request link so Ryan can press Approve on docket's Pull requests screen for the current head SHA.
+          outputs: "'approved' for the current head SHA, or 'changed' if the PR head moved."
+          x-approval: pull-approve
+      to:
+        - stage: integrate
+          when: Ryan approves this exact head SHA at the approve gate.
+        - stage: review
+          when: The PR head changed, voiding prior approval.
+
+    integrate:
+      worker: coordinator
+      description: Merge the approved pull request at its matched head commit and verify the merge.
+      inputs: Pinned merge command from closeout.py approved or merge queue.
+      outputs: Verified merge commit on the base branch and synced main checkout.
+      prompt: Run the pinned gh pr merge --match-head-commit command printed by closeout.py approved, verify the merge, sync main, and run any repo install hook.
+      to:
+        - stage: review
+          when: The merge fails or the pull request is sent back after approval; a new head needs review and a fresh Approve.
+        - stage: close-out
+          when: The merge is verified on the base branch.
+
+    close-out:
+      worker: coordinator
+      description: Retire build resources, close tickets, and publish the records pull request carrying the stage log.
+      inputs: Verified merge on base branch, loop record, and stage log.
+      outputs: Retired worktree and terminals, closed ticket(s), and published records pull request with the stage log.
+      prompt: Retire the build with closeout.py retire, close completed tickets or epics, and publish the records PR carrying the loop record and stage log.
+      to: end
+
+# Per-build machine: docs/specs/factory-runner.md, decision 20. Rows are in spec order.
+x-runner:
+  initial: waiting
+  stages:
+    select: [] # launch_prepare logs select and prepare together; select holds no state.
+    prepare:
+      - briefing
+      - launching
+    design:
+      - designing
+      - design_review
+      - writing_design_question
+      - filing_design_question
+      - design_pick
+      - rebriefing
+      - relaunching
+    build:
+      - building
+    review:
+      - reviewing
+    correct:
+      - correcting
+    try-it:
+      - trying
+    publish:
+      - writing_pr
+      - publishing
+    merge-approval:
+      - awaiting_approve
+    integrate:
+      - merging
+    close-out:
+      - closing
+  end_states:
+    - done
+    - abandoned
+  # On entry save the interrupted state; when already interrupted, keep its return_to.
+  interrupts:
+    asked: return_to
+    held: return_to
+  # Lists in from/event mean alternatives; a list in guard means all must pass.
+  rows:
+    # 1: launch_prepare traverses both start -> select and select -> prepare.
+    - from: waiting
+      event: go_ready
+      source: world
+      guard: go_unclaimed_slot_free_and_digest_matches
+      via: select
+      to: briefing
+      effects:
+        - launch_prepare
+        - start_briefer
+    - from: briefing
+      event: brief_written
+      source: agent
+      to: launching
+      effects:
+        - launch_fill
+        - launch_start
+    - from: launching
+      event: started
+      source: runner
+      guard:
+        - clear
+        - not_visible_or_picked_or_specified
+      to: building
+      effects: []
+    - from: launching
+      event: started
+      source: runner
+      guard:
+        - clear
+        - visible_and_not_picked
+      to: designing
+      effects: []
+    - from: designing
+      event: images # build message
+      source: world
+      to: designing
+      effects:
+        - start_presenter_for_images
+    - from: designing
+      event: reported
+      source: world
+      to: design_review
+      effects:
+        - start_mockup_reviewer
+    - from: design_review
+      event: verdict_pass
+      source: agent
+      to: writing_design_question
+      effects:
+        - start_design_question_writer
+    - from: writing_design_question
+      event: design_question_written
+      source: agent
+      to: filing_design_question
+      effects:
+        - file_design_question
+    - from: filing_design_question
+      event: design_question_open
+      source: runner
+      guard: clear
+      to: design_pick
+      effects:
+        - retire_design_round
+    - from: design_review
+      event: verdict_findings
+      source: agent
+      to: designing
+      effects:
+        - launch_round
+    - from: design_pick
+      event: picked
+      source: owner
+      to: rebriefing
+      effects:
+        - start_build_briefer
+    - from: design_pick
+      event: revise
+      source: owner
+      reenter: true # Takes the explicit design -> design edge, not just an internal move.
+      to: designing
+      effects:
+        - launch_design_round
+    - from: rebriefing
+      event: brief_written
+      source: agent
+      to: relaunching
+      effects:
+        - launch_prepare
+        - launch_fill
+        - launch_start
+    - from: relaunching
+      event: started
+      source: runner
+      guard: clear
+      to: building
+      effects: []
+    - from: building
+      event: reported # build message and report file
+      source: world
+      guard: review_required_or_visible
+      to: reviewing
+      effects:
+        - log_review
+        - start_reviewer
+    - from: building
+      event: reported
+      source: world
+      guard: review_not_required_and_non_visible
+      to: writing_pr
+      effects:
+        - start_pr_writer # publish logs the stage only after gates pass.
+    # A question and its answers stay in the interrupted stage.
+    - from:
+        - designing
+        - building
+        - correcting
+      event: question # build message
+      source: world
+      to: asked
+      effects:
+        - start_answerer
+    - from: asked
+      event: answered # with a citation
+      source: agent
+      to: return_to
+      effects:
+        - relay_answer
+    - from: asked
+      event: owner_answered
+      source: owner
+      to: return_to
+      effects:
+        - relay_answer
+    - from: reviewing
+      event: verdict_pass
+      source: agent
+      guard: visible
+      to: trying
+      effects:
+        - log_try_it
+        - start_presenter
+    - from: reviewing
+      event: verdict_pass
+      source: agent
+      guard: not_visible
+      to: writing_pr
+      effects:
+        - log_publish
+        - start_pr_writer
+    - from: reviewing
+      event: research_sent_back
+      source: owner
+      guard:
+        - research_ticket
+        - research_resources_retired
+      to: briefing
+      effects:
+        - launch_prepare
+        - start_briefer
+    - from: reviewing
+      event: research_accepted
+      source: owner
+      guard: research_ticket
+      to: closing
+      effects:
+        - retire_research
+    - from: reviewing
+      event: verdict_findings
+      source: agent
+      to: correcting
+      effects:
+        - launch_fix_round_with_stuck_review_model_policy
+    - from: reviewing
+      event: verdict_sent_back
+      source: agent
+      to: building
+      effects:
+        - launch_sent_back_round
+    - from: correcting
+      event: reported
+      source: world
+      to: reviewing
+      effects:
+        - log_review
+        - start_reviewer
+    - from: trying
+      event: presented
+      source: agent
+      to: writing_pr
+      effects:
+        - log_publish
+        - start_pr_writer
+    - from: trying
+      event: try_failed
+      source: agent
+      to: building
+      effects:
+        - launch_round
+    - from: writing_pr
+      event: pr_written
+      source: agent
+      to: publishing
+      effects:
+        - publish_with_brief_gates
+    - from: writing_pr
+      event: routing_requires_review # The skip is unavailable on recheck, or publish refused for missing review.
+      source: runner
+      guard: clear
+      to: reviewing
+      effects:
+        - log_review
+        - start_reviewer
+    - from: publishing
+      event: published # exit 0 and PR at head
+      source: runner
+      guard: clear
+      to: awaiting_approve
+      effects:
+        - print_pr_line
+    - from: publishing
+      event:
+        - gate_failed
+        - conflict
+      source: runner
+      guard: clear
+      to: reviewing
+      effects:
+        - log_review
+        - start_reviewer_with_log
+    # 27: an unresolved loop.md approval attempt is result_unknown (row 35), not a merge command.
+    - from: awaiting_approve
+      event: approved
+      source: owner
+      guard: approve_names_current_head
+      to: merging
+      effects:
+        - approved
+        - run_guarded_merge
+    - from: awaiting_approve
+      event:
+        - head_changed
+        - sent_back
+      source: world
+      to: reviewing
+      effects:
+        - log_review
+        - start_reviewer
+    # 29-30: run closeout.py regate once per merge_failed event, before choosing a row.
+    # On an interrupted approval retry in row 29, use result_unknown (row 35).
+    - from: merging
+      event: merge_failed
+      source: runner
+      guard:
+        - clear
+        - regate_passes # uses the shared closeout.py regate result
+      to: merging
+      effects:
+        - approved
+    - from: merging
+      event: merge_failed
+      source: runner
+      guard:
+        - clear
+        - regate_fails # uses the shared closeout.py regate result
+      to: reviewing
+      effects:
+        - log_review
+        - start_reviewer
+    - from: merging
+      event: merge_verified
+      source: runner
+      guard: clear
+      to: closing
+      effects:
+        - sync_main
+        - install # The runner starts the close-out evidence writer after closeout.py install succeeds.
+    - from: closing
+      event: evidence_written
+      source: agent
+      to: closing
+      effects:
+        - retire_close
+        - start_follow_up
+        - publish_records_pr
+    - from: closing
+      event: retired
+      source: runner
+      guard: clear
+      to: done
+      effects: []
+    # '*' includes interrupts but excludes the initial and end states.
+    - from: "*"
+      event: abandoned
+      source: owner # Accepted typed record from `docket instruction list --json`.
+      guard: pending_abandon_for_current_build # Same ticket and current brief/terminal; not already handled.
+      to: abandoned
+      effects:
+        - log_end
+        - retire_keep # closeout.py retire T --keep REASON --abandon; REASON is the owner abandonment reason.
+    - from: "*"
+      # Fault observations can hold the build even when runner effects are not clear to run.
+      event:
+        - no_row
+        - timeout
+        - result_unknown
+        - agent_failed
+        - launch_failed
+        - install_failed
+        - usage_limit
+      source: world
+      to: held
+      effects:
+        - log_hold
+        - docket_hold
+        - start_recovery
+    - from: "*"
+      event: owner_hold
+      source: owner
+      to: held
+      effects:
+        - log_hold
+        - instruct_stop # Only for a stop instruction; it writes the instruction-linked Docket hold.
+    - from: held
+      event: recovery_resume
+      source: agent
+      guard: return_to_only # resume_at must match the interrupted state; normal rows use the records at the next read.
+      to: return_to
+      effects:
+        - docket_release
+        - log_recovery
+    - from: held
+      event: recovery_owner # The validated result's waits_on names the Docket question or step on this ticket.
+      source: agent
+      to: held
+      effects:
+        - wait
+    - from: held
+      event:
+        - owner_released # Observe an explicit owner release, not a request to release.
+        - owner_answered # Use the recovery result's waits_on, or the hold's linked ask if no recovery owner result.
+      source: owner
+      to: return_to
+      effects:
+        - log_recovery # Verify no active hold remains; for owner_answered the exact question is answered or step done.
+    - from: held
+      event: owner_resume # A pending instruction of kind resume, not an observed release.
+      source: owner
+      guard: matching_owner_stop # The current hold is linked to this build's completed stop; the resume follows it.
+      to: return_to
+      effects:
+        - instruct_resume # Record the outcome with instruct.py and verify the hold cleared before advancing.
+        - log_recovery
+
+x-house:
+  runnerWorkers:
+    - reviewer
+    - briefer
+    - writer
+    - answerer
+    - recovery
+    - follow-up
+    - presenter
+  # OFS scorer files describe judge classifications and benchmark suites replay tasks.
+  # These house declarations use deterministic measurements of recorded builds instead.
+  scorers:
+    first_pass_clean:
+      description: Reached the first publish stage without a fix round.
+      source: first_publish_no_fix
+    fix_rounds:
+      description: Total Fix rounds recorded at retirement.
+      source: recorded_fix_rounds
+    minutes_to_publish:
+      description: Elapsed wall-clock minutes from first build to first publish stage.
+      source: build_to_publish_minutes
+    model_switches:
+      description: Number of Switch model and Fallback model lines.
+      source: model_change_lines
+  benchmark:
+    name: Recent build outcomes
+    worker: builder
+    last: 20
+    scorers:
+      - first_pass_clean
+      - fix_rounds
+      - minutes_to_publish
+      - model_switches
+  # The owner's rule (2026-12-24): start on Sonnet 5.6 in Claude Code, however complex the slice. Opus only
+  # after two failed rounds. No paid model, and no switch at a usage limit, without the owner's answer.
+  models:
+    fallback:
+      - harness: claude
+        model: claude-sonnet-5-6
+    complexSlice:
+      harness: claude
+      model: claude-sonnet-5-6
+      fallback:
+        harness: claude
+        model: claude-sonnet-5-6
+      when: Open design, state machine design, migrations on shared data, unknown-cause bugs across layers, permissions or brand scope, or money or metric logic.
+    stepUp:
+      from:
+        harness: claude
+        model: claude-sonnet-5-6
+      to:
+        harness: claude
+        model: claude-opus-5-6
+      atFixRound: 2
+      note: Two rounds on Sonnet have failed by the second fix round.
+    stuckReview:
+      afterFixRounds: 3
+      askFirst: true
+      harness: pi
+      selector: newest fable from pi --list-models fable
+    explicitOverride: An explicit --model flag overrides one launch.
+  stageEvents:
+    - fallback
+    - recovery
+    - hold
+    - needs-coordinator
+    - hold-recovery
+  abandon:
+    from: "*"
+    to: end
+    note: Explicit owner abandon transitions any stage directly to end.
+  merge-types:
+    protectedPaths:
+      - agents/claude-hooks/
+      - pi/house-guard/
+      - factory/
+      - .factory/
+    types:
+      production:
+        owner_approve: true
+        review: true
+        gate: full
+      personal:
+        owner_approve: false
+        review: true
+        gate: full
+      prototyping:
+        owner_approve: false
+        review: false
+        gate: builds-and-tests
+  gates:
+    go: Docket Go mark on the ticket or its epic.
+    design-question: Docket --kind design question pick.
+    approve: Docket Pull requests screen Approve on the current PR head SHA.

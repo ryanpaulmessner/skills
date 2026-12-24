@@ -1,0 +1,29 @@
+# Loop: sk-i4k.5
+
+- Build name: i4k5-audit
+- Tickets: sk-i4k.5
+- Worktree: ~/dev/utils/i4k5-audit
+- Branch: docs/sk-i4k.5-skillopt-audit
+- Base SHA: 2369424188e0647cc41ed653fc5a650a1ddf5772
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-i4k.5/brief.md
+- Report: ~/dev/utils/skills/builds/sk-i4k.5/report.md
+- Fix rounds: 0
+- Stage log: {"at": "2026-12-19T08:16:25Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k5-audit --branch docs/sk-i4k.5-skillopt-audit", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:16:25Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k5-audit --branch docs/sk-i4k.5-skillopt-audit", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2y3
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T09:39:59Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2y3", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-i4k.5/report.md at 2026-12-19T10:35:27Z
+- Stage log: {"at": "2026-12-19T10:35:28Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head e2d9cc47d7477e84ddc83c2c39008a7bc4aee776", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T10:35:28Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head e2d9cc47d7477e84ddc83c2c39008a7bc4aee776", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T10:35:34Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/214 at e2d9cc47d7477e84ddc83c2c39008a7bc4aee776", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:20:25Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/214 at e2d9cc47d7477e84ddc83c2c39008a7bc4aee776", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:22:31Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/214", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:22:33Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 214: SkillOpt research results", "foreman": "t2j7"}

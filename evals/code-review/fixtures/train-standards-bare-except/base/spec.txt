@@ -1,0 +1,5 @@
+# Order quantities
+
+Add `parse_quantity(raw)` to `src/ingest.py`.
+
+- REQ-1: Return the quantity as an integer when the text is a whole number. Raise `ValueError` otherwise.

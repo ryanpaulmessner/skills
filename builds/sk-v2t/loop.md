@@ -1,0 +1,29 @@
+# Loop: sk-v2t
+
+- Build name: v2t-credit-fallback
+- Tickets: sk-v2t
+- Worktree: ~/dev/utils/v2t-credit-fallback
+- Branch: feat/sk-v2t-credit-fallback
+- Base SHA: 6aa9fc65d63135f85d0a8c048c03dc34b5738356
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-opus-5-5
+- Brief: ~/dev/utils/skills/builds/sk-v2t/brief.md
+- Report: ~/dev/utils/skills/builds/sk-v2t/report.md
+- Fix rounds: 0
+- Model policy: complex
+- Stage log: {"at": "2026-12-19T18:46:18Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name v2t-credit-fallback --branch feat/sk-v2t-credit-fallback", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:46:18Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name v2t-credit-fallback --branch feat/sk-v2t-credit-fallback", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t30c
+- Startup: state=live status=None turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T19:01:40Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-opus-5-5", "evidence": "terminal t30c", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-v2t/report.md at 2026-12-19T20:08:31Z
+- Stage log: {"at": "2026-12-19T20:08:32Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 88831b45047e3a69f7d1796a796d9f293063aa35", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:08:32Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 88831b45047e3a69f7d1796a796d9f293063aa35", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:08:37Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/233 at 88831b45047e3a69f7d1796a796d9f293063aa35", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:12:22Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/233 at 88831b45047e3a69f7d1796a796d9f293063aa35", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:12:50Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/233", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:12:52Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 233: credit errors limit every anthropic/* model; fallback haiku \u2192 sonnet \u2192 opus \u2192 gpt-6.2-sol; complex slices fall back to gpt-6.3-astra; a Sol build's second fix round steps up to Astra.", "foreman": "t2j7"}

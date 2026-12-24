@@ -1,0 +1,22 @@
+{
+  "base": "02993eb88a407291af433534ac4a133152317138",
+  "tip": "6d22508f3ef1abed7c48a6676e7a103d7e145aeb",
+  "gates": [
+    {
+      "command": "python3 scripts/check.py",
+      "exit": 0,
+      "time": "2026-12-18T20:01:13.436160+00:00"
+    },
+    {
+      "command": "nice -n 19 python3 -m unittest discover -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-18T20:08:08.909370+00:00"
+    },
+    {
+      "command": "uv run --python 3.9 --no-project python -m unittest discover -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-18T20:14:20.890902+00:00"
+    }
+  ],
+  "tested": "0bf919e37965dabfc738d5406f48d7fb81c4efdc"
+}

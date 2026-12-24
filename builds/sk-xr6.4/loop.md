@@ -1,0 +1,21 @@
+# Loop: sk-xr6.4
+
+- Build name: factory-dispatch
+- Tickets: sk-xr6.4
+- Worktree: ~/dev/utils/factory-dispatch
+- Branch: feat/sk-xr6.4-factory-dispatch
+- Base SHA: fd3b5d124f03e5d41d7aadaa8d361de4ef61bdb5
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-opus-5-5
+- Brief: ~/dev/utils/skills/builds/sk-xr6.4/brief.md
+- Report: ~/dev/utils/skills/builds/sk-xr6.4/report.md
+- Fix rounds: 0
+- Model policy: complex
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2w3
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Reviewed: ~/dev/utils/skills/builds/sk-xr6.4/report.md at 2026-12-18T21:51:19Z

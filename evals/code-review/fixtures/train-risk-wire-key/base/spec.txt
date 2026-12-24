@@ -1,0 +1,3 @@
+# Warehouse export
+
+- REQ-1: `encode_line(sku, qty)` in `src/export.py` returns one JSON object per order line, holding the sku and the quantity.
