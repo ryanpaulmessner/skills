@@ -23,7 +23,7 @@ For your own change, replace `--from <fills file>` with `--self` with repeated `
 
 Write a `## <blank name>` heading for every `<<FILL: …>>` line in [brief-template.md](brief-template.md). Copy names exactly (e.g. `## TDD seams and other skills`). Each body replaces its marker verbatim. Review before launch. Narrow commit permission if needed.
 
-- Goal: outcome, not steps. Read first: local AGENTS.md, tickets/spec, verified file paths and prior reports.
+- Goal: outcome, not steps. Read first: local AGENTS.md, tickets/spec, verified file paths with the line ranges to start from, and prior reports.
 - Skills: agreed `tdd` seams or why none, plus task-specific skills. Fresh test sessions a brief requires are already authorized by its Standing rules; authorize any other child session here in words. Decisions: settled choices the build must not re-ask.
 - Scope: allowed paths, off-limits work, sibling builds and deploy constraints.
 - Browser checks: inspect `devserve` registration as well as running units. Keep only applicable instructions, or write “None”.
