@@ -404,7 +404,8 @@ def trust_claude_worktree(tree):
 def claude_command(model, *args):
     # Auto mode (the owner's choice): Claude Code's classifier reviews each action, and the house hooks
     # in the user's settings still run. A blocked action stops the build like any other question.
-    return ['claude', '--model', model, '--permission-mode', 'auto', *args]
+    # The history is compacted at 150,000 tokens, so later steps re-read less (models.md, Context).
+    return ['claude', '--model', model, '--permission-mode', 'auto', '--autocompact', '150000', *args]
 
 
 def codex():

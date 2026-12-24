@@ -842,16 +842,16 @@ else:
         self.assertIn('ticket=demo-1', run)
         self.assertIn('herdr.space=demo-build', run)
         command = run[run.index('--') + 3:]
-        self.assertEqual(command[:6], ['claude', '--model', 'claude-sonnet-5-6', '--permission-mode', 'auto',
-                                       '--session-id'])
-        self.assertRegex(command[6], r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
-        self.assertEqual(len(command), 8)
+        self.assertEqual(command[:8], ['claude', '--model', 'claude-sonnet-5-6', '--permission-mode', 'auto',
+                                       '--autocompact', '150000', '--session-id'])
+        self.assertRegex(command[8], r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+        self.assertEqual(len(command), 10)
         # No Pi screen checks, pin or second prompt.
         self.assertFalse(any(c[:2] in (['hc', 'read'], ['hc', 'keys'], ['hc', 'send']) or c[0] == 'pi'
                              for c in self.calls))
         config = json.loads((self.root/'.claude.json').read_text())
         self.assertEqual(config['projects'], {str(self.tree): {'hasTrustDialogAccepted': True}})
-        return command[7]
+        return command[9]
 
     def test_claude_go(self):
         self.env.pop('CLAUDE_CONFIG_DIR', None)

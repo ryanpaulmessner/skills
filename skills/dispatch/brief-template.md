@@ -4,7 +4,12 @@ Default model: openai-codex/gpt-6.3-astra
 
 ## Standing rules
 - You are a build session. Your coordinator is the session in Herdr terminal {coordinator}. Read `hc --skill` before driving terminals.
-- Work only in {worktree} on {branch}. One writer per worktree. Start no child agents unless this brief explicitly authorizes them. Authorized without asking: the fresh test sessions this brief requires, as read-only interactive pi (`hc run --bg`, `--tools read --no-mcp --no-skills --no-context-files --no-session`) labelled `scratch=1` and `ticket={ticket}`, at most five at a time. No other child sessions.
+- Work only in {worktree} on {branch}. One writer per worktree. Start no child agents unless this brief explicitly authorizes them. Authorized without asking: the fresh test sessions this brief requires, as read-only interactive pi (`hc run --bg`, `--tools read --no-mcp --no-skills --no-context-files --no-session`) labelled `scratch=1` and `ticket={ticket}`, at most five at a time; and the search helper in the second savings rule below. No other child sessions.
+- Savings, in order of effect. Every step re-reads the whole history.
+  1. Batch steps: send independent reads, searches and checks together in one step, and combine related shell commands. `git commit` and other guarded commands stay on their own.
+  2. Start from the files and line ranges under Read first. Hand a wide search to a read-only helper that cannot start others and returns only the answer: in Claude Code the built-in `Explore` agent on a cheaper model (`model: haiku`). A harness without one does the search itself.
+  3. Compact at about 150,000 tokens. Claude Code does it itself; then read the brief, ticket and report again as needed. In Pi, at that size stop at the next clean, green point and send a partial report listing what remains; the coordinator compacts or restarts you.
+  4. Send long command output to a file outside the worktree and read only the end, plus a search for failures. Check the exit code itself: the end of a log can hide a failed test.
 - Run one heavy command at a time (full suites, compiles, bundlers) under `nice -n 19`. Cap parallel jobs at about a quarter of the machine’s cores using the stack’s settings (e.g. `CARGO_BUILD_JOBS`, `RUST_TEST_THREADS`, `mix test --max-cases`, `-j`). Run focused tests while working, then only the gates named under Done when for paths you touched. Builds never run the Python 3.9 check. Publish runs every gate.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.
 - Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout {repo} (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question`, `docket hold`, `docket release` or `docket go` on the real repo from a build. Use a scratch repo for probes.
@@ -49,7 +54,7 @@ For a registered app, use `devserve`. It finds the app folder from anywhere in t
 For an unregistered app, use separate ports and a database unique to this worktree. Registration needs operator approval.
 
 ## Build loop
-Send material blockers to the coordinator with `hc send`. Work until every done criterion holds. Hand off early only near the context limit (above about 85%), at a clean, green point, with a precise list of what remains; a table without its executor is not a stopping point. A partial report must say partial.
+Send material blockers to the coordinator with `hc send`. Work until every done criterion holds. Hand off early only for context (third savings rule), at a clean, green point, with a precise list of what remains; a table without its executor is not a stopping point. A partial report must say partial.
 
 ## Design
 <<FILL: Design>>
