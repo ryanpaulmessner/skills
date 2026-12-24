@@ -71,8 +71,12 @@ elif args[:2] == ['run', '--bg']:
     assert launch_labels['ticket'] == 'sk-d0k-check' and launch_labels['scratch'] == '1'
     argv = args[args.index('--')+1:]
     name = option('--name', '')
+    # macOS runs /bin/sh as bash, so hc reports that name there.
+    foreground = dict(name=os.getenv('FOREGROUND_NAME', 'sh'), argv=argv)
+    if not foreground['name']:
+        del foreground['name']
     row = dict(address=address, name=name, cwd=option('--cwd', os.getcwd()), state='live',
-               labels=launch_labels, argv=argv, foreground=dict(name='sh', argv=argv),
+               labels=launch_labels, argv=argv, foreground=foreground,
                die_with_parent='--outlive-parent' not in args, parent=parent, status=None, turn=0)
     rows[address] = row
     save()
@@ -194,6 +198,20 @@ class HcContractTest(unittest.TestCase):
 
     def test_noop_interrupt_is_rejected(self):
         self.assert_rejected('interrupt', 'hc interrupt: expected the child to handle SIGINT and exit 42')
+
+    def test_shell_that_reports_as_bash_passes(self):
+        result = self.run_contract(FOREGROUND_NAME='bash')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_other_foreground_name_is_rejected(self):
+        result = self.run_contract(FOREGROUND_NAME='zsh')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('hc get: expected turn, reported status and foreground command', result.stderr)
+
+    def test_missing_foreground_name_is_rejected(self):
+        result = self.run_contract(FOREGROUND_NAME='')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('hc get: expected turn, reported status and foreground command', result.stderr)
 
     def test_tty_echo_alone_does_not_prove_delivery(self):
         self.assert_rejected('send', 'missing the shell reply to hc send')

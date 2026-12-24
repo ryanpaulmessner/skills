@@ -209,9 +209,12 @@ def check_terminal(probe, name, cwd, labels, selectors):
     probe.hc('keys', address, '--', 'k', 'esc', 'enter')
     probe.screen_contains(address, 'keys received', 'hc keys: missing the key sequence acknowledgement')
     row = probe.object_reply('get', address, '--json')
+    foreground = row.get('foreground')
     require(fields_match(row.get('status'), state='working', app='hc-contract', msg='probe')
             and type(row.get('turn')) is int and row['turn'] >= 0
-            and fields_match(row.get('foreground'), argv=command, name='sh'),
+            and fields_match(foreground, argv=command)
+            # macOS runs /bin/sh as bash, and hc reports the running name.
+            and foreground.get('name') in ('sh', 'bash'),
             'hc get: expected turn, reported status and foreground command')
     require(any(fields_match(row, address=address, status='working')
                 for row in probe.listing('--all')),
