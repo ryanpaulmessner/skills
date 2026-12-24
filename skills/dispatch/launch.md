@@ -40,7 +40,7 @@ For your own change, replace `--from <fills file>` with `--self` with repeated `
 
 Write a `## <blank name>` heading for every `<<FILL: …>>` line in [brief-template.md](brief-template.md). Copy names exactly (e.g. `## TDD seams and other skills`). Each body replaces its marker verbatim. Review before launch. Narrow commit permission if needed. The brief holds only the task and this build's values; the fixed builder rules live in the body of `factory/workers/builder/worker.md`, and every build prompt (first start, round, restart) opens with that body, then names the brief. Change a fixed rule there, not in the brief.
 
-- Goal: outcome, not steps. Read first: local AGENTS.md, tickets/spec, verified file paths and prior reports.
+- Goal: outcome, not steps. Read first: local AGENTS.md, tickets/spec, verified file paths with the line ranges to start from, and prior reports.
 - Skills: agreed `tdd` seams or why none, plus task-specific skills. Fresh test sessions a brief requires are already authorized by the builder worker's standing rules; authorize any other child session here in words. Decisions: settled choices the build must not re-ask.
 - Scope: allowed paths, off-limits work, sibling builds and deploy constraints.
 - Browser checks: inspect `devserve` registration as well as running units. Keep only applicable instructions, or write “None”.

@@ -49,6 +49,7 @@ class LinkCLI(unittest.TestCase):
         result = self.link()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(' (dry run; pass --apply)', result.stdout)
+        self.assertIn('--apply will check Docket\'s contract and declare the launcher', result.stdout)
         self.assertIn('/skills/dispatch -> ', result.stdout)
         for name in ('.agents', '.claude', '.config'):  # Apple's Python makes ~/Library by itself.
             self.assertFalse((self.home / name).exists(), name)

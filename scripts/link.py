@@ -61,16 +61,17 @@ def main():
             if kind in ("link", "relink"):
                 os.symlink(src, link)
     print(f"{len(actions)} actions{'' if args.apply else ' (dry run; pass --apply)'}")
-    if args.apply:
-        sys.path.insert(0, os.path.join(SKILLS, 'dispatch', 'scripts'))
-        import docket_contract
+    if not args.apply:
+        print("--apply will check Docket's contract and declare the launcher")
+        return 0
+    sys.path.insert(0, os.path.join(SKILLS, "dispatch", "scripts"))
+    import docket_contract
 
-        try:
-            version = docket_contract.check()
-            docket_contract.declare(version)
-        except docket_contract.ContractError as exc:
-            print(f'link: launcher not declared: {exc}', file=sys.stderr)
-            return 1
+    try:
+        docket_contract.declare(docket_contract.check())
+    except docket_contract.ContractError as exc:
+        print(f"link: launcher not declared: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 
