@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,8 @@ STATE = Path(os.getenv('XDG_STATE_HOME') or Path.home()/'.local/state') / 'dispa
 DEFAULT_ORDER = ['openai-codex/gpt-6.3-astra', 'anthropic/claude-opus-5-5']
 MODEL = r'[\w.-]+/[\w./:+-]+'
 AGY_MODEL = r'[\w][\w.-]*'
-HARNESSES = ('pi', 'agy')
+CLAUDE_MODEL = r'[\w][\w.-]*'
+HARNESSES = ('pi', 'agy', 'claude')
 
 
 def parse(spec):
@@ -24,14 +26,16 @@ def parse(spec):
         return 'pi', ''
     if spec.startswith('agy:'):
         return 'agy', spec[4:]
+    if spec.startswith('claude:'):
+        return 'claude', spec[7:]
     if spec.startswith('pi:'):
         return 'pi', spec[3:]
     return 'pi', spec
 
 
 def format_spec(harness, model):
-    if harness == 'agy':
-        return f'agy:{model}'
+    if harness in ('agy', 'claude'):
+        return f'{harness}:{model}'
     return model
 
 
@@ -39,13 +43,15 @@ def valid(spec):
     harness, model = parse(spec)
     if harness == 'agy':
         return bool(re.fullmatch(AGY_MODEL, model))
+    if harness == 'claude':
+        return bool(re.fullmatch(CLAUDE_MODEL, model))
     return bool(re.fullmatch(MODEL, model))
 
 
 def canonical(spec):
     harness, model = parse(spec)
     if not valid(spec):
-        raise ValueError('expected provider/model or agy:model')
+        raise ValueError('expected provider/model, agy:model or claude:model')
     return format_spec(harness, model)
 
 

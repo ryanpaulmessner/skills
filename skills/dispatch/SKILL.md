@@ -1,13 +1,13 @@
 ---
 name: dispatch
-description: "Coordinator only: use for pi build sessions, build questions or reports, and build close-out."
+description: "Coordinator only: use for build sessions, build questions or reports, and build close-out."
 ---
 
 <!-- house: own -->
 
 # Dispatch
 
-Coordinators and builds run in Herdr with a separate worktree per build. Codex coordinators set `COORDINATOR_HARNESS=codex` for their builds. Select an exact slug from `codex debug models`. Claude Code and pi coordinators use pi for builds. Read `hc --skill` before driving terminals, and the relevant command's `--help` for syntax. Use native `hc` status and messages, not output markers. Do not use a herdr-core template: the model is chosen per build and can change during it.
+Coordinators and builds run in Herdr with a separate worktree per build. Codex coordinators set `COORDINATOR_HARNESS=codex` for their builds. Select an exact slug from `codex debug models`. Claude Code and pi coordinators run builds in pi, or in Claude Code with `--model claude:<model>` ([models.md](models.md)). Read `hc --skill` before driving terminals, and the relevant command's `--help` for syntax. Use native `hc` status and messages, not output markers. Do not use a herdr-core template: the model is chosen per build and can change during it.
 
 Use `tickets` → Ticket tool for `$TICKETS`. After owner approval follow `tickets` → Onboard a repo in the main checkout; only Ryan adds it. Dispatch never migrates repos or starts tracker services. Subagents require explicit user request.
 

@@ -52,7 +52,10 @@ class ModelFallbackTest(unittest.TestCase):
         self.assertEqual(fb.parse('agy:gemini-4-neon-medium'), ('agy', 'gemini-4-neon-medium'))
         self.assertEqual(fb.canonical('pi:google-ai-ultra/gemini-4-neon'), 'google-ai-ultra/gemini-4-neon')
         self.assertEqual(fb.canonical('agy:gemini-4-neon-medium'), 'agy:gemini-4-neon-medium')
-        for bad in ('', 'plain', 'agy:', 'agy:bad/slash', 'agy:has space', 'pi:noslash'):
+        self.assertEqual(fb.parse('claude:claude-sonnet-5-6'), ('claude', 'claude-sonnet-5-6'))
+        self.assertEqual(fb.canonical('claude:claude-sonnet-5-6'), 'claude:claude-sonnet-5-6')
+        for bad in ('', 'plain', 'agy:', 'agy:bad/slash', 'agy:has space', 'pi:noslash',
+                    'claude:', 'claude:bad/slash', 'claude:has space'):
             with self.subTest(bad=bad):
                 self.assertFalse(fb.valid(bad))
                 with self.assertRaises(ValueError):
