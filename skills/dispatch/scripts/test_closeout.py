@@ -666,6 +666,210 @@ esac
         self.publish()
         self.assertEqual(self.git(self.remote, 'rev-parse', 'pr-assets^'), tip)
 
+    def docket_config(self, contents='local_design_pictures = true\n'):
+        (self.repo/'docket.toml').write_text(contents)
+        self.git(self.repo, 'add', 'docket.toml')
+        self.git(self.repo, 'commit', '-qm', 'docket config')
+        self.git(self.repo, 'push', '-q', 'origin', 'main')
+        return self.git(self.repo, 'rev-parse', 'HEAD')
+
+    def png(self, name):
+        path = self.repo/name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'\x89PNG\r\n\x1a\n' + name.encode())
+        return name
+
+    def remote_files(self):
+        refs = self.git(self.remote, 'for-each-ref', '--format=%(refname)').split()
+        return refs, {file for ref in refs
+                      for file in self.git(self.remote, 'ls-tree', '-r', '--name-only', ref).splitlines()}
+
+    def assert_no_remote_pictures(self):
+        refs, files = self.remote_files()
+        self.assertNotIn('refs/heads/pr-assets', refs)
+        self.assertFalse([file for file in files if file.lower().endswith('.png')])
+
+    def test_local_design_round_retires_on_local_pictures(self):
+        self.docket_config()
+        self.mockups()
+        retire = ('retire', 'x-1', '--design-round')
+        good = self.png('builds/x-1/evidence/badge/blue.png')
+        (self.root/'outside.png').write_bytes(b'\x89PNG\r\n\x1a\nout')
+        (self.docs/'evidence/link.png').symlink_to(self.root/'outside.png')
+        url = f'https://github.com/test/demo/blob/{HEAD}/x-1/badge/blue.png?raw=true'
+        for bad in ('builds/x-1/evidence/missing.png', 'builds/x-1/../../../outside.png',
+                    'builds/x-1/evidence/link.png', url, str(self.root/'outside.png'),
+                    'builds/x-2/evidence/badge/blue.png'):
+            with self.subTest(bad=bad):
+                self.report.write_text(f'Image: {good}\nImage: {bad}\n')
+                self.cli(*retire, code=2)
+        self.report.write_text('No pictures\n')
+        self.assertIn('for every ticket', self.cli(*retire, code=2))
+        self.report.write_text(f'Blue: badge\nImage: {good}\n')
+        self.cli(*retire)
+        self.assertFalse(self.tree.exists())
+        self.assertFalse(self.git(self.repo, 'branch', '--list', 'feat/demo'))
+        self.assertEqual(self.status.read_text(), 'open')
+        self.assertTrue((self.repo/good).is_file())
+        self.assert_no_remote_pictures()
+
+    def test_local_round_keeps_branch_checks(self):
+        self.docket_config()
+        self.git(self.tree, 'commit', '-qm', 'local base', '--allow-empty')
+        base = self.git(self.tree, 'rev-parse', 'HEAD')
+        self.mockups()
+        good = self.png('builds/x-1/evidence/badge/blue.png')
+        self.report.write_text(f'Image: {good}\n')
+        self.assertIn(base, self.cli('retire', 'x-1', '--design-round', code=2))
+
+    def local_design(self):
+        base = self.docket_config()
+        self.git(self.tree, 'merge', '-q', '--ff-only', base)
+        (self.tree/'code').write_text('blue')
+        self.git(self.tree, 'commit', '-qam', 'blue')
+        head = self.git(self.tree, 'rev-parse', 'HEAD')
+        proposal = 'e' * 64
+        line = f'x-1 x-q-1 {proposal} Blue'
+        with (self.docs/'loop.md').open('a') as record:
+            print('- Design:', line, file=record)
+        mockup = self.png('builds/x-1/evidence/badge/blue.png')
+        options = {'Blue': {'badge': {'after': mockup}}, 'Neither': {}}
+        self.env['DESIGN'] = json.dumps(dict(
+            id='x-q-1', ticket='x-1', kind='design', status='answered', proposal=proposal,
+            answer={'pick': ['Blue']}, approved_option='Blue', design_approved=True,
+            options=list(options), design_options=options, evidence=[mockup]))
+        before, after = (self.png(f'builds/x-1/evidence/{name}.png') for name in ('base', 'head'))
+        body = (f'## Summary\nTickets: x-1\nDesign: {line}\nVisual change: x-1/badge: Blue\n'
+                f'## Evidence\nCaptured: {base} {head}\n\n| Change | Before | After |\n|---|---|---|\n'
+                f'| x-1/badge | ![before]({before}) | ![after]({after}) |\n## Merge Danger\nLow\n{FOOTER}\n')
+        self.body.write_text(body)
+        return body, mockup, before, after
+
+    def test_local_design_publish(self):
+        body, mockup, before, after = self.local_design()
+        url = f'https://github.com/test/demo/blob/{HEAD}/x-1/badge/head.png?raw=true'
+        for bad, rule in ((mockup, 'use new local pictures'), ('builds/x-1/evidence/missing.png', 'missing.png'),
+                          (url, 'local'), ('../outside.png', 'outside.png'), (before, 'identical')):
+            with self.subTest(bad=bad):
+                self.body.write_text(body.replace(after, bad))
+                self.assertIn(rule, self.publish(2))
+        self.assertNotIn('gh pr create', self.calls.read_text())
+        self.png('builds/x-1/stray.PNG')
+        self.body.write_text(body)
+        self.assertIn(URL, self.publish())
+        self.assertIn(f'![after]({after})', (self.root/'body').read_text())
+        self.assertIn('builds/x-1/report.md', self.remote_files()[1])
+        self.assert_no_remote_pictures()
+
+    def test_local_design_publish_new_screen(self):
+        body, _, before, _ = self.local_design()
+        self.body.write_text(body.replace(f'![before]({before})', 'new'))
+        self.assertIn(URL, self.publish())
+        self.assert_no_remote_pictures()
+
+    def test_local_pictures_refuse_manifest(self):
+        self.docket_config()
+        self.pictures()
+        self.assertIn('pr.md', self.publish(2))
+        self.assert_no_remote_pictures()
+
+    def test_local_pictures_without_design(self):
+        self.docket_config()
+        self.body.write_text(self.body.read_text().replace('Tests', '![after](builds/x-1/evidence/after.png)'))
+        self.assertIn('after.png', self.publish(2))
+        self.png('builds/x-1/evidence/after.png')
+        self.assertIn(URL, self.publish())
+        self.assert_no_remote_pictures()
+
+    def test_local_pictures_specified(self):
+        base = self.docket_config()
+        self.git(self.tree, 'merge', '-q', '--ff-only', base)
+        line = 'Specified: the owner described the look'
+        self.env['SPECIFIED'] = 'x-1'
+        with (self.docs/'loop.md').open('a') as record:
+            print('- Design:', line, file=record)
+        self.git(self.tree, 'commit', '--allow-empty', '-qm', 'move title')
+        head = self.git(self.tree, 'rev-parse', 'HEAD')
+        summary = f'Tickets: x-1\nDesign: {line}\nVisual change: x-1/title: Move left'
+        empty = self.body.read_text().replace('Demo', summary).replace('Tests', f'Captured: {base} {head}')
+        self.body.write_text(empty)
+        self.assertIn('x-1: need a Before/After row', self.publish(2))
+        before, after = (self.png(f'builds/x-1/evidence/{name}.png') for name in ('base', 'head'))
+        table = (f'\n\n| Change | Before | After |\n|---|---|---|\n'
+                 f'| x-1/title | ![before]({before}) | ![after]({after}) |')
+        body = empty.replace(head, head + table)
+        self.body.write_text(body.replace('Visual change:', 'Description:'))
+        self.assertIn('Visual change:', self.publish(2))
+        self.body.write_text(body)
+        self.assertIn(URL, self.publish())
+        self.assert_no_remote_pictures()
+
+    def test_local_pictures_refuse_committed_png(self):
+        self.docket_config()
+        picture = self.tree/'builds/x-1/after.png'
+        picture.parent.mkdir(parents=True)
+        picture.write_bytes(b'\x89PNG\r\n\x1a\nafter')
+        self.git(self.tree, 'add', '.')
+        self.git(self.tree, 'commit', '-qm', 'picture')
+        self.assertIn('builds/x-1/after.png', self.publish(2))
+        self.git(self.tree, 'rm', '-q', 'builds/x-1/after.png')
+        self.git(self.tree, 'commit', '-qm', 'remove picture')
+        self.assertIn('builds/x-1/after.png', self.publish(2))
+        self.assert_no_remote_pictures()
+
+    def test_local_pictures_stay_out_of_records(self):
+        self.docket_config()
+        self.png('builds/x-1/badge/blue.png')
+        self.assertNotIn('.png', self.cli('records', '--list'))
+        self.env['NO_PR'] = 'yes'
+        self.cli(*RECORDS)
+        self.assertIn('builds/x-1/report.md', self.remote_files()[1])
+        self.assert_no_remote_pictures()
+
+    def test_pictures_unchanged_without_committed_setting(self):
+        for name in ('uncommitted', 'false', 'other table', 'branch only'):
+            with self.subTest(name=name):
+                self.setUp()
+                self.pictures()
+                if name == 'uncommitted':
+                    (self.repo/'docket.toml').write_text('local_design_pictures = true\n')
+                elif name == 'false':
+                    self.docket_config('local_design_pictures = false\n')
+                elif name == 'other table':
+                    self.docket_config('[demo]\nlocal_design_pictures = true\n')
+                else:
+                    (self.tree/'docket.toml').write_text('local_design_pictures = true\n')
+                    self.git(self.tree, 'add', '.')
+                    self.git(self.tree, 'commit', '-qm', 'setting')
+                self.publish()
+                pin = self.git(self.remote, 'rev-parse', 'pr-assets')
+                self.assertIn(f'/blob/{pin}/x-1/badge/after.png', (self.root/'body').read_text())
+
+    def test_unreadable_picture_setting_stops_before_push(self):
+        self.pictures()
+        refs = self.remote_files()[0]
+        for contents in ('local_design_pictures = "yes"\n', 'local_design_pictures = 1\n',
+                         'local_design_pictures = true\nbroken\n'):
+            with self.subTest(contents=contents):
+                self.docket_config(contents)
+                self.assertIn('docket.toml', self.publish(2))
+                self.assertIn('docket.toml', self.cli('records', '--list', code=2))
+                self.assertEqual(self.remote_files()[0], refs)
+
+    def test_config_without_setting_may_use_other_toml(self):
+        # The Python 3.9 reader rejects this valid TOML; the project has no picture setting.
+        self.docket_config('ratio = 1.5\nwhen = 2026-12-24\n')
+        self.pictures()
+        self.publish()
+        self.assertTrue(self.git(self.remote, 'rev-parse', 'pr-assets'))
+
+    def test_picture_setting_changed_during_gate(self):
+        self.pictures()
+        change = ('cd "$HOME/demo" && echo "local_design_pictures = true" > docket.toml && git add docket.toml '
+                  '&& git commit -qm setting')
+        self.assertIn('picture setting changed', self.cli(*PUBLISH, '--gate', change, code=1))
+        self.assert_no_remote_pictures()
+
     def test_assets_cannot_update_work_branch(self):
         self.use_branch('feat/x-1-demo')
         self.env['BRANCHES'] = '{"work_branch":"pr-assets","default_branch":"main"}'
