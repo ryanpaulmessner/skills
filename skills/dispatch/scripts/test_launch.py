@@ -868,6 +868,11 @@ else:
         self.assertEqual(run[-5:-1], ['--model', 'gpt-6.3-astra', '--add-dir', str(self.repo)])
         self.assertIn('- Model: gpt-6.3-astra\n', self.loop.read_text())
 
+    def test_default_prepare_under_codex_records_codex_model(self):
+        self.env['COORDINATOR_HARNESS'] = 'codex'
+        self.prepare()
+        self.assertIn('- Model: gpt-6.3-astra\n', self.loop.read_text())
+
     def test_default_without_claude_program_stops_before_anything(self):
         (self.root/'claude').unlink()
         (self.root/'git').symlink_to(shutil.which('git'))
@@ -881,7 +886,7 @@ else:
         self.assertFalse(any(c[:2] == ['hc', 'run'] or c[0] == 'pi' for c in self.calls))
 
     def claude_run(self):
-        run, =[c for c in self.calls if c[:2] == ['hc', 'run']]
+        run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
         self.assertEqual(run[run.index('--cwd') + 1], str(self.tree))
         self.assertIn('ticket=demo-1', run)
         self.assertIn('herdr.space=demo-build', run)
