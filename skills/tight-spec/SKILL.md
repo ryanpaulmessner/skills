@@ -134,7 +134,7 @@ proposed machines checked with `statechart`, mockups critiqued with `ux-critique
 is required for a project spec; a part is skipped only by the skip tests in `design-pack`. Fold any gap the pack
 exposes back into the spec.
 
-For any visible change, even outside a project spec, prepare named options with `design-pack` images for every change. Spec approval is not design approval. Follow `to-tickets`: label each affected ticket `design`, ask on that ticket with `--kind design`, named options, `--design-options` JSON (option → change → optional shared `before` and required `after`) and one `--evidence` per distinct image URL in order. Use same-repo `pr-assets`: `https://github.com/OWNER/REPO/blob/FULL_COMMIT/TICKET/NAME/FILE.png?raw=true`. Only the owner picking a pictured option approves it. No separate Accept.
+For any visible change, even outside a project spec, prepare named options with `design-pack` images for every change. Spec approval is not design approval. Follow `to-tickets`: label each affected ticket `design`, ask on that ticket with `--kind design`, named options, `--design-options` JSON (option → change → optional shared `before` and required `after`) and one `--evidence` per distinct image URL in order. Use same-repo `pr-assets`: `https://github.com/OWNER/REPO/blob/FULL_COMMIT/TICKET/NAME/FILE.png?raw=true`. Where pictures stay local (`pr` → Evidence), use `builds/<ticket>/evidence/NAME/FILE.png` paths. Only the owner picking a pictured option approves it. No separate Accept.
 
 ## 5. Gate and hand off
 

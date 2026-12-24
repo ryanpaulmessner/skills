@@ -64,15 +64,22 @@ def run(*args, cwd=None):
     subprocess.run(args, cwd=cwd, check=True, capture_output=True)
 
 
-def closeout_config(commit):
-    path = '.agents/closeout.toml'
+def committed_file(commit, path):
     entry = git('.', 'ls-tree', commit, '--', path)
     if not entry:
-        return {}
+        return None
     mode, kind, blob = entry.split('\t', 1)[0].split()
     require(mode.startswith('100') and kind == 'blob', f'{path} must be a regular file')
+    return SYNC['git']('cat-file', 'blob', blob)
+
+
+def closeout_config(commit):
+    path = '.agents/closeout.toml'
+    contents = committed_file(commit, path)
+    if contents is None:
+        return {}
     try:
-        data = house_toml.loads(SYNC['git']('cat-file', 'blob', blob).decode('utf-8'))
+        data = house_toml.loads(contents.decode('utf-8'))
     except (ValueError, subprocess.CalledProcessError) as error:
         raise ValueError(f'invalid {path}: {error}') from error
     require(data.keys() <= {'local_records', 'target', 'install'}, f'unknown key in {path}')
@@ -81,6 +88,25 @@ def closeout_config(commit):
         require(all(isinstance(data.get(key), str) and data[key].strip() for key in ('target', 'install')),
                 f'{path} needs target and install strings')
     return data
+
+
+def local_design_pictures():
+    """Read Docket's own setting where Docket does: the main checkout's HEAD commit."""
+    path, key = 'docket.toml', 'local_design_pictures'
+    contents = committed_file('HEAD', path)
+    # The Python 3.9 reader rejects some valid TOML, so parse only a file that names the setting.
+    if contents is None or key.encode() not in contents:
+        return False
+    try:
+        value = house_toml.loads(contents.decode('utf-8')).get(key, False)
+    except ValueError as error:
+        raise ValueError(f'cannot read {key} in {path}: {error}') from error
+    require(isinstance(value, bool), f'{path} needs a boolean {key}')
+    return value
+
+
+def is_picture(path):
+    return Path(path).suffix.lower() in ('.png', '.jpg', '.jpeg', '.gif', '.webp')
 
 
 def resolve_publish_target(checkout='.'):
@@ -146,6 +172,8 @@ def checkout(a):
         require(re.fullmatch(r'[a-zA-Z0-9][\w.-]*', a.ticket), 'invalid ticket')
     linked = resolve_publish_target() if a.command in ('publish', 'regate', 'approved', 'queue', 'retire') else None
     a.linked = linked is not None
+    # Linked projects and projects with the setting keep every picture in the ticket checkout.
+    a.local_pictures = a.linked or (a.command in ('publish', 'records', 'retire') and local_design_pictures())
     a.code_repo = linked['code_repo'] if linked else None
     a.git_repo = a.code_repo or Path.cwd()
     a.code_default = None
@@ -363,7 +391,7 @@ def local_picture(src):
 
 def check_local_pictures(body):
     require(not re.search(r'https?://\S*\.png\b|<img\b', body, re.I),
-            'linked repos keep pictures local: use a repo-relative .png path, not a URL or <img>')
+            'this project keeps pictures local: use a repo-relative .png path, not a URL or <img>')
     for src in LOCAL_IMAGE.findall(body):
         local_picture(src)
 
@@ -372,10 +400,17 @@ def prepare_pictures(a):
     folder = Path.cwd()/a.pr.parent/'evidence'
     manifest = folder/'manifest.json'
     a.manifest_changes = set()
-    if a.linked:
-        # One evidence source per repo: a linked repo keeps pictures in the ticket checkout and uploads none.
-        require(not os.path.lexists(manifest), 'evidence manifest is not supported for linked repos yet (sk-w5j)')
+    if a.local_pictures:
+        # One evidence source per project: these keep pictures in the ticket checkout and upload none.
+        require(not os.path.lexists(manifest), 'this project keeps pictures local: remove evidence/manifest.json '
+                'and embed repo-relative .png paths in pr.md (sk-w5j)')
         check_local_pictures(a.reviewed_body)
+        if not a.linked:
+            # Every commit counts: a push also uploads pictures that a later commit deletes.
+            names = git(a.tree, 'log', '--format=', '--name-only', '--no-renames', '--diff-filter=d',
+                        f'{a.target}..HEAD', '--', 'builds')
+            committed = sorted({name for line in names.splitlines() if is_picture(name := line.strip('"'))})
+            require(not committed, f'rebuild the branch without these committed pictures: {", ".join(committed)}')
         return None
     if not os.path.lexists(manifest):
         return None
@@ -457,8 +492,10 @@ def check_captures(a, approvals):
     proposals = set()
     for ticket, record in approvals.items():
         if isinstance(record, str):  # Owner quote: the manifest names the changes, not a picked option.
-            keys = {key for key in a.manifest_changes if key.startswith(ticket + '/')}
-            require(keys, f'{ticket}: need a Before/After row in evidence/manifest.json')
+            named = {row[0] for row in rows} if a.local_pictures else a.manifest_changes
+            keys = {key for key in named if key.startswith(ticket + '/')}
+            require(keys, f'{ticket}: need a Before/After row in '
+                    + ('Evidence' if a.local_pictures else 'evidence/manifest.json'))
             changes.update(keys)
             continue
         options = record.get('design_options')
@@ -492,13 +529,13 @@ def check_captures(a, approvals):
         pattern = rf'https://github.com/{re.escape(repo)}/blob/[0-9a-f]{{40}}/{re.escape(key)}/[\w-][\w.-]*\.png\?raw=true'
         pair = []
         for cell in (before, after):
-            if a.pictures and cell == 'new' and not pair:
+            if (a.pictures or a.local_pictures) and cell == 'new' and not pair:
                 pair.append(cell)
                 continue
             image = re.fullmatch(r'!\[[^\[\]]*\]\(([^()\s]+)\)', cell)
             require(image, f'{key}: embed exactly one image in each Before and After cell')
             src = image[1]
-            if a.linked:
+            if a.local_pictures:
                 require(valid_local_picture(src) and src not in proposals, f'{key}: use new local pictures')
             else:
                 require(re.fullmatch(pattern, src) and src not in proposals, f'{key}: use new pr-assets captures')
@@ -711,6 +748,8 @@ def build_records(a, closed):
         folder = Path('builds') / ticket_id
         for path in safe_path(Path.cwd(), folder).rglob('*'):
             relative = path.relative_to(Path.cwd())
+            if a.local_pictures and is_picture(relative):
+                continue
             if SYNC['managed'](relative) and (path.is_symlink() or not path.is_dir()):
                 require(safe_path(Path.cwd(), relative).is_file(), f'not a record file: {path}')
                 files.add(relative)
@@ -937,6 +976,8 @@ def push(a):
     if not a.linked:
         require(closeout_config('HEAD').get('local_records', False) == a.local_records,
                 '.agents/closeout.toml records policy changed before push')
+        if a.command == 'publish':
+            require(local_design_pictures() == a.local_pictures, 'docket.toml picture setting changed before push')
     for directory in (a.git_repo, a.tree):
         require(origin_repo(directory).lower() == origin_repo(directory, push=True).lower() == a.repo.lower(),
                 'origin changed before push')
@@ -956,7 +997,7 @@ def push(a):
     # A push updates an existing PR even if we never edit its body.
     verify_target(a)
     a.existing = open_pull(a)
-    if a.command == 'publish' and a.pictures:  # Only unlinked repos have pictures to upload.
+    if a.command == 'publish' and a.pictures:  # Always None where pictures stay local.
         pin, files = a.pictures
         submit(a, 'git', 'push', 'origin', f'{pin}:refs/heads/pr-assets')
         tip = assets_tip()
@@ -1325,7 +1366,7 @@ def verify_picture(pin, tip, image):
 
 def verify_images(a):
     report = safe_path(Path.cwd(), a.report).read_text()
-    local = resolve_publish_target() is not None  # Same evidence source as publish.
+    local = resolve_publish_target() is not None or local_design_pictures()  # Same evidence source as publish.
     if not local:
         repo = origin_repo()
         pattern = (rf'Image: https://github.com/{re.escape(repo)}/blob/([0-9a-f]{{40}})/'
@@ -1349,7 +1390,7 @@ def verify_images(a):
         verify_picture(pin, tip, f'{ticket_id}/{path}')
         covered.add(ticket_id)
     require(covered == set(a.tickets),
-            'report needs Image: lines for every ticket (pr-assets URLs, or builds/TICKET/ paths when linked)')
+            'report needs Image: lines for every ticket (pr-assets URLs, or builds/TICKET/ paths where pictures stay local)')
 
 
 def check_round_history(a):
@@ -2034,6 +2075,8 @@ def check_records(a):
     folders = [FOLDERS[name] for name in names]
     require(not git('.', 'ls-files', '--unmerged', '-z', '--', *folders), 'unmerged records')
     a.files, _ = SYNC['local_records'](a.target, folders=folders)
+    if a.local_pictures:
+        a.files = [file for file in a.files if not (file.parts[0] == 'builds' and is_picture(file))]
     a.counts = '\n'.join(f'- {folder}: {sum(f.parts[0] == folder for f in a.files)}' for folder in names)
     if not a.list:
         require(a.files, 'nothing to publish')
