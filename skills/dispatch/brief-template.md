@@ -1,4 +1,4 @@
-Default model: openai-codex/gpt-6.3-astra
+Default model: claude:claude-sonnet-5-6
 
 # Brief: {tickets}
 
