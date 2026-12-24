@@ -403,7 +403,7 @@ def prepare_pictures(a):
     if a.local_pictures:
         # One evidence source per project: these keep pictures in the ticket checkout and upload none.
         require(not os.path.lexists(manifest), 'this project keeps pictures local: remove evidence/manifest.json '
-                'and embed repo-relative .png paths in pr.md')
+                'and embed repo-relative .png paths in pr.md (sk-w5j)')
         check_local_pictures(a.reviewed_body)
         if not a.linked:
             # Every commit counts: a push also uploads pictures that a later commit deletes.
