@@ -1341,7 +1341,7 @@ esac
         self.assertEqual(self.git(self.remote, 'ls-tree', '-r', '--name-only', 'feat/x-1-demo').splitlines(),
                          ['builds/x-1/pr.md', 'builds/x-1/report.md', 'code'])  # loop.md rides records.
         self.assertEqual(self.git(self.remote, 'show', 'feat/x-1-demo:code'), 'new')
-        self.assertIn('Co-Authored-By:', self.git(self.remote, 'log', '-1', '--format=%B', 'feat/x-1-demo'))
+        self.assertNotIn('Co-Authored-By', self.git(self.remote, 'log', '--format=%B', 'feat/x-1-demo'))
         self.assertEqual(self.calls.read_text().count('gh pr create'), 1)
         self.assertEqual((self.root/'body').read_bytes(), self.body.read_bytes())
         self.assertTrue((self.tree/'.pi/log').exists())
@@ -4685,6 +4685,31 @@ with ask.git_lock():
         self.env['PUSH_ORIGIN'] = 'git@github.com:parent/alpha.git'
         self.assertIn('origin push target differs from fetch', self.cli(*PUBLISH, '--gate', 'true', code=2))
         self.assertFalse(self.git(self.remote, 'branch', '--list', 'feat/x-1-demo'))
+
+    def test_publish_passes_a_hook_that_refuses_agent_attribution(self):
+        hook = self.repo/'.git/hooks/commit-msg'
+        hook.write_text('#!/bin/sh\n! grep -qi "^co-authored-by:" "$1"\n')
+        hook.chmod(0o755)
+        self.assertIn(URL, self.publish())
+
+    def test_publish_refuses_a_force_push_or_picture_branch(self):
+        loop = self.docs/'loop.md'
+        text = loop.read_text()
+        for branch, refusal in (('+feat/x-1-demo', 'invalid branch'), ('pr-assets', 'pr-assets must be a separate')):
+            with self.subTest(branch=branch):
+                loop.write_text(text.replace('feat/x-1-demo', branch))
+                self.assertIn(refusal, self.cli(*PUBLISH, '--gate', 'true', code=2))
+        self.assertFalse(self.git(self.remote, 'branch', '--list', 'feat/x-1-demo', 'pr-assets'))
+
+    def test_push_pictures_refuses_a_different_push_target(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        self.addCleanup(sys.path.remove, str(SCRIPT.parent))
+        import closeout
+        with mock.patch.object(closeout, 'origin_repo', side_effect=lambda tree, push=False: 'fork/a' if push else 'demo/a'), \
+                mock.patch.object(closeout, 'submit') as submit:
+            with self.assertRaisesRegex(ValueError, 'origin push target differs from fetch'):
+                closeout.push_pictures(argparse.Namespace(command='design-images'), 'a' * 40, {})
+        submit.assert_not_called()
 
     def test_work_branch_publish_refuses_a_branch_docket_cannot_match(self):
         self.work_branch()
