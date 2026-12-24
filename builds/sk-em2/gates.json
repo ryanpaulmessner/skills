@@ -1,0 +1,27 @@
+{
+  "base": "d814e638e776f3a4b73aca303efb847614d4303d",
+  "tip": "d4fa26c2aa6fbed04b7fb120b68429503e16cb1e",
+  "gates": [
+    {
+      "command": "node pi/house-guard/test.ts",
+      "exit": 0,
+      "time": "2026-12-19T04:41:43.584263+00:00"
+    },
+    {
+      "command": "python3 scripts/check.py",
+      "exit": 0,
+      "time": "2026-12-19T04:41:43.645011+00:00"
+    },
+    {
+      "command": "nice -n 19 python3 -m unittest discover -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-19T04:50:35.155905+00:00"
+    },
+    {
+      "command": "uv run --python 3.9 --no-project python -m unittest discover -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-19T04:58:23.087364+00:00"
+    }
+  ],
+  "tested": "cbb0104dac24c734f8afa5efe27880c023d10787"
+}

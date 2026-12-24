@@ -18,12 +18,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import model_fallback
 
 CATEGORIES = ('ready_to_resume', 'stale_holds', 'unclaimed')
-# go-state (sk-m2h) marks a hold whose ask docket already settled with one of these flags.
-READY_FLAGS = ('pull_request_approved', 'question_answered', 'step_done')
 DEFAULT_INTERVAL = 900.0
 DEFAULT_POLL_STEP = 5.0
-# Consecutive passes where every repo read failed before the watcher exits non-zero.
-MAX_FAILED_PASSES = 3
+MAX_FAILED_PASSES = 3  # consecutive passes where every repo read failed
+# go-state marks a hold whose ask docket already settled with one of these flags.
+READY_FLAGS = ('pull_request_approved', 'question_answered', 'step_done')
 
 
 def xdg_state_base():
@@ -42,6 +41,8 @@ def limited_path():
 def limited_signature():
     try:
         st = limited_path().stat()
+    except FileNotFoundError:
+        return None
     except OSError:
         return None
     return (st.st_ino, st.st_mtime_ns, st.st_size)
@@ -80,7 +81,7 @@ def coordinator_address(routes, repo):
 
 def live_repos(routes):
     repos = []
-    for raw_path in sorted(routes):
+    for raw_path, route in sorted(routes.items()):
         path = Path(raw_path)
         if not path.is_absolute():
             continue
@@ -170,7 +171,7 @@ def check_repo(repo, *, go_state, state_dir, routes=None):
     if not isinstance(ready_rows, list):
         raise ValueError('docket ready --go did not return a list')
 
-    # A settled hold (sk-m2h flags on stale_holds) is ready to resume, not stale.
+    # A settled hold is ready to resume, not stale.
     settled = {
         row['id'] for row in state.get('stale_holds', ())
         if isinstance(row, dict) and valid_id(row.get('id')) and any(row.get(flag) for flag in READY_FLAGS)
@@ -246,9 +247,9 @@ def check_repo(repo, *, go_state, state_dir, routes=None):
 def run_pass(*, repo, all_repos, go_state, state_dir, interval):
     """Return (summary, exit code, ok repo count, error lines)."""
     results = []
+    errors = []
     all_limit_holds = []
     had_error = False
-    errors = []
 
     if all_repos:
         probe_cwd = (repo or Path.cwd()).expanduser().resolve()
@@ -271,8 +272,8 @@ def run_pass(*, repo, all_repos, go_state, state_dir, interval):
             results.append(res)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             print(f'recheck: {target}: {exc}', file=sys.stderr)
-            had_error = True
             errors.append(f'{target}: {exc}')
+            had_error = True
 
     next_wake = compute_next_wake(all_limit_holds, interval)
     summary = {
@@ -288,9 +289,9 @@ def main(argv=None):
     parser.add_argument('--all', action='store_true', dest='all_repos',
                         help='check all non-parked repos with a live coordinator')
     parser.add_argument('--watch', action='store_true',
-                        help='stay running, checking again every --interval seconds')
+                        help='stay running, waking at the earliest limit reset or --interval')
     parser.add_argument('--interval', type=float, default=DEFAULT_INTERVAL,
-                        help='seconds between passes (default: 900)')
+                        help='fallback interval in seconds (default: 900)')
     parser.add_argument('--poll-step', type=float, default=DEFAULT_POLL_STEP,
                         help=argparse.SUPPRESS)
     parser.add_argument('--go-state', type=Path, default=Path(__file__).resolve().with_name('go-state.py'))
@@ -314,13 +315,14 @@ def main(argv=None):
             print(json.dumps(summary, indent=2))
         return code
 
+    stop = {'flag': False}
+    wake_now = {'flag': False}
+
     # Handlers write to a pipe so the wait below returns at once; a write is
     # signal-safe, unlike taking a lock inside threading.Event.set().
     wake_r, wake_w = os.pipe()
     os.set_blocking(wake_r, False)
     os.set_blocking(wake_w, False)
-    stop = {'flag': False}
-    wake_now = {'flag': False}
 
     def poke():
         try:

@@ -1,0 +1,5 @@
+# Unique slugs
+
+Add `slugify_unique(title, taken)` to `src/slugs.py`.
+
+- REQ-1: Return the slug for the title. If the slug is in `taken`, append `-2`, then `-3`, and so on, until the slug is not taken.

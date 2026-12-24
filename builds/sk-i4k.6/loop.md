@@ -1,0 +1,33 @@
+# Loop: sk-i4k.6
+
+- Build name: i4k6-phase0b
+- Tickets: sk-i4k.6
+- Worktree: ~/dev/utils/i4k6-phase0b
+- Branch: docs/sk-i4k.6-phase0b
+- Base SHA: ae5a2f238f1dec06d4de510ebe9306daba23b447
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-opus-5-5
+- Brief: ~/dev/utils/skills/builds/sk-i4k.6/brief.md
+- Report: ~/dev/utils/skills/builds/sk-i4k.6/report.md
+- Fix rounds: 0
+- Model policy: complex
+- Stage log: {"at": "2026-12-19T17:04:25Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k6-phase0b --branch docs/sk-i4k.6-phase0b", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:04:25Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k6-phase0b --branch docs/sk-i4k.6-phase0b", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2z4
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T17:04:28Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-opus-5-5", "evidence": "terminal t2z4", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-i4k.6/report.md at 2026-12-19T17:27:09Z
+- Stage log: {"at": "2026-12-19T17:27:14Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 358d212b653c1c1e701507fb12221b6ece18efed", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:27:14Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 358d212b653c1c1e701507fb12221b6ece18efed", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:27:20Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/221 at 358d212b653c1c1e701507fb12221b6ece18efed", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:27:43Z", "kind": "stage", "from": "merge-approval", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head cd048e4b226578e74fd7149d90d5d4a7e33131a2", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:27:44Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head cd048e4b226578e74fd7149d90d5d4a7e33131a2", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:27:47Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/221 at cd048e4b226578e74fd7149d90d5d4a7e33131a2", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:28:28Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/221 at cd048e4b226578e74fd7149d90d5d4a7e33131a2", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:28:41Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/221", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:28:44Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 221: Phase 0b passed. House shell guard wired per codex exec blocked the planted rm in two real Codex sessions (check 7); usage measured in credits per call, 1.342 total (check 8). Model was luna/sol per owner, not astra; run approval decides model and ceiling. Follow-ups: sk-i4k.7, sk-uye.", "foreman": "t2j7"}

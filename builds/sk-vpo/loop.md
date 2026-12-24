@@ -1,0 +1,30 @@
+# Loop: sk-vpo
+
+- Build name: vpo-design-round
+- Tickets: sk-vpo
+- Worktree: ~/dev/utils/vpo-design-round
+- Branch: fix/sk-vpo-design-round
+- Base SHA: e6353dda7bd8b56022fedb915a328ed4284c3179
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-vpo/brief.md
+- Report: ~/dev/utils/skills/builds/sk-vpo/report.md
+- Fix rounds: 0
+- Model policy: default
+- Stage log: {"at": "2026-12-19T18:08:48Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name vpo-design-round --branch fix/sk-vpo-design-round", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:08:48Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name vpo-design-round --branch fix/sk-vpo-design-round", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2zs
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T18:08:52Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2zs", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-vpo/report.md at 2026-12-19T19:05:59Z
+- Stage log: {"at": "2026-12-19T19:06:00Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 2c6f2ec5f6708540fa6c14d5d74b7eecef52a0df", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:06:01Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 2c6f2ec5f6708540fa6c14d5d74b7eecef52a0df", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:06:06Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/231 at 2c6f2ec5f6708540fa6c14d5d74b7eecef52a0df", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:06:56Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/231 at 2c6f2ec5f6708540fa6c14d5d74b7eecef52a0df", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:07:08Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/231", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:07:10Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 231: round renders the loop's recorded design pick; findings with a different pick are refused before anything is written.", "foreman": "t2j7"}

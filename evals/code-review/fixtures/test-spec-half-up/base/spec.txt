@@ -1,0 +1,6 @@
+# Whole dollars
+
+Add `round_to_dollars(cents)` to `src/rounding.py`.
+
+- REQ-1: Return an integer number of whole dollars.
+- REQ-2: Round half up, so 249 cents gives 2 and 250 cents gives 3.

@@ -1,0 +1,26 @@
+# Loop: sk-mav
+
+- Build name: agy-harness
+- Tickets: sk-mav
+- Worktree: ~/dev/utils/agy-harness
+- Branch: feat/sk-mav-agy-harness
+- Base SHA: c9ca6106aa5407a1a1c1c99db5d65f9ed954a008
+- Coordinator: t2j7
+- Model: google-ai-ultra/gemini-4-neon
+- Brief: ~/dev/utils/skills/builds/sk-mav/brief.md
+- Report: ~/dev/utils/skills/builds/sk-mav/report-r3.md
+- Fix rounds: 2
+- Model policy: default
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2mv
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Switch model: openai-codex/gpt-6.3-astra
+- Recovery: Neon in Pi: 429 You've reached your monthly Google AI Ultra allowance in third-party apps (first turn). launch.py fallback missed it (error not the last screen line); switched by hand.
+- Switch model: openai-codex/gpt-6.3-astra
+- Recovery: Astra: Codex error: The usage limit has been reached (first turn after switch). No unlimited model left on this host (no Anthropic in pi).
+- Recovery: Build terminal t2mv exited 0 (Pi quit) while stopped on the Codex limit; no work done, worktree clean at c9ca610. Resume: pi --session 01a286e1-b0d8-7223-81f0-56d4b311a3c9
+- Recovery: Owner answer sk-q-852e391b7cda207d: run in agy with --dangerously-skip-permissions. Started by hand (launch.py starts only Pi) as t2n6 on harness agy, model gemini-4-neon-medium: agy --model gemini-4-neon-medium --dangerously-skip-permissions -i <brief prompt>; labels ticket=sk-mav, herdr.space=agy-harness; parent t2j7. agy's folder-trust prompt blocked startup; coordinator accepted it for the worktree. No house-guard in agy. loop_record --model refuses agy ids (pi --list-models only).
+- Reviewed: ~/dev/utils/skills/builds/sk-mav/report-r3.md at 2026-12-18T03:07:23Z

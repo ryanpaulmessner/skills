@@ -15,7 +15,7 @@ closed: 2026-12-14
 close_reason: "Merged in pull request 83 (merge 4340325, pinned to c420821 under the old check); activated by sync on the docket coordinator's word; their live comparison: 12 record cases 0 mismatches, 137 command checks 0 discrepancies. Not yet exercised: a real allow on an open pull request with a new-style Approve."
 ---
 
-From docket coordinator t1fx, 2026-12-14; docket's cutover build docket-of9 (Approve writes the one v1 record). Contract: /home/rpmessner/dev/utils/docket-approvalcutover/docs/specs/pull-approval.md, section 'Contract for the guards' (docket worktree, read only; not merged yet).
+From docket coordinator t1fx, 2026-12-14; docket's cutover build docket-of9 (Approve writes the one v1 record). Contract: ~/dev/utils/docket-approvalcutover/docs/specs/pull-approval.md, section 'Contract for the guards' (docket worktree, read only; not merged yet).
 
 In short: run the installed 'docket pull show URL --json' in the uniquely resolved configured checkout. The ONLY allow is exit 0 with exactly one JSON object of exactly five keys {version:1, pull:<exact canonical URL>, head:<40 lowercase hex equal to the single literal --match-head-commit>, approved:true, reason:'owner_approved'}. Everything else refuses: approved:false, non-zero exit, the old nested verdict shape, malformed output, timeout, empty stderr. No fallback to questions, notices or legacy receipts. Watch-only repos stay refused until both guards pass identical exact-version tests. Only an immediate server-pinned merge.
 

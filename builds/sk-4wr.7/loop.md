@@ -1,0 +1,21 @@
+# Loop: sk-4wr.7
+
+- Build name: closeoutrecords
+- Tickets: sk-4wr.7
+- Worktree: ~/dev/utils/closeoutrecords
+- Branch: feat/sk-4wr.7-closeout-scripts
+- Base SHA: 3cf1a5554677fbb079008be4f261988574206150
+- Model: openai-codex/gpt-6.3-astra
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Coordinator: t75
+- Brief: ~/dev/utils/skills/builds/sk-4wr.7/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-4wr.7/report-r2.md
+- Fix rounds: 1
+- Round HEAD: ac2281349e894e8aaa5261c53993465ea5dd65b9
+- Previous terminal: t26j
+- Launch: attempted
+- Terminal: t26j
+- Startup: state=live status=working turn=1

@@ -4,7 +4,7 @@ description: "Interview the user into a bounded, measurable spec before building
 disable-model-invocation: true
 ---
 
-<!-- house: merge; from: own:skills/tight-spec@pre-merge, mattpocock:skills/engineering/to-spec@49dd158, mattpocock:skills/productivity/grilling@49dd158, mattpocock:skills/engineering/grill-with-docs@49dd158, superpowers:skills/brainstorming@bb92a77, pstack:pstack/skills/sharpen@850d7f2, pstack:pstack/skills/figure-it-out@850d7f2; not taken (catalog drops): pstack interrogate, pstack how, mattpocock grill-me; house edit 2026-10-16: state table in Decisions; 2026-10-29 (sk-fip): state rules for statechart, UI states, IA prompt; 2026-12-13 (sk-nda.2): docket interview rounds -->
+<!-- house: merge; from: own:skills/tight-spec@pre-merge, mattpocock:skills/engineering/to-spec@49dd158, mattpocock:skills/productivity/grilling@49dd158, mattpocock:skills/engineering/grill-with-docs@49dd158, superpowers:skills/brainstorming@bb92a77, pstack:pstack/skills/sharpen@850d7f2, pstack:pstack/skills/figure-it-out@850d7f2; not taken (catalog drops): pstack interrogate, pstack how, mattpocock grill-me; house edit 2026-10-16: state table in Decisions; 2026-10-29 (sk-fip): state rules for statechart, UI states, IA prompt; 2026-12-13 (sk-nda.2): docket interview rounds; 2026-12-18 (sk-8uy): project spec ticket and docket questions -->
 
 # Tight Spec
 
@@ -14,8 +14,9 @@ before code starts. Output: a spec the user approves, handed to `to-tickets`.
 
 <HARD-GATE>
 Nothing gets built until the user approves the spec. Building includes product code, scaffolding,
-installing dependencies, and creating tickets. Reading, exploring, and throwaway spikes the user agreed to
-are fine; keeping a spike is a new request that comes back through this gate.
+installing dependencies, and creating build tickets (epics or implementation slices). Reading, exploring,
+opening the one project spec ticket in step 2, and throwaway spikes the user agreed to are fine; keeping a
+spike is a new request that comes back through this gate.
 </HARD-GATE>
 
 ## 1. Ground yourself
@@ -38,7 +39,14 @@ words (the user can override):
 
 If it grows mid-interview, stop, say so, and step up a size.
 
-For a project only, choose the spec path from the `tickets` skill's Documents section and keep that slug and path for the handoff.
+For a **project** only:
+
+1. Choose the spec path (`docs/specs/<slug>.md`) from the `tickets` skill's Documents section and keep that slug and path for the handoff.
+2. In a docket repo (`docket.toml` present), open one **spec ticket** in the main checkout before starting the interview (unless one already exists for this spec):
+   ```bash
+   docket new "Spec: <short title>" --type decision --body "<proposal>"
+   ```
+   Fill all seven headings from `tickets` → Docket approval parts (`## For you`, `## Why now`, `## Touches`, `## Leaves alone`, `## How to check`, `## Risk or cost`, `## Visual change`) in order, naming the draft spec path and stating that no build tickets are filed until spec approval. This is the only ticket opened before approval; do not open an epic or build tickets yet. Small-change specs open no ticket until approval.
 
 ## 3. Interview
 
@@ -46,13 +54,19 @@ For a project only, choose the spec path from the `tickets` skill's Documents se
 config, docs, tool output). Explore yourself, or dispatch a read-only subagent for wide searches; ask
 the questions that don't depend on the answer while it runs.
 
-**In chat, ask one question at a time.** For `grilling`, keep its live rounds.
+**In chat, ask one question at a time.** Questions answered live in chat need no docket record. For `grilling`, keep its live rounds.
 
-**Docket rounds (both skills).** If the brief or owner routes questions to docket, or the owner is
-answering there instead of in chat, group all independent questions ready now into one round. Build
-sessions send the whole round to the coordinator, who files it. When filing, run
-`docket question new --kind text` once per round. In `--ask`, number the questions and give a
-recommendation for each. Wait for the owner's answers before asking anything that depends on them.
+**Docket rounds (both skills).** For any interview question the owner may answer later away from chat, or
+when the brief or owner routes questions to docket, group all independent questions ready now into one
+round (one ask per record). Build sessions send the whole round to the coordinator, who files it. From the
+main checkout, file the round on the spec ticket through `ask.py` (per `tickets` → Owner asks):
+
+```bash
+python3 ~/.agents/skills/dispatch/scripts/ask.py question <spec-id> --kind text --title '<subject>' --ask '<numbered questions with recommendation for each>'
+```
+
+(Use `--kind choice` with `--option`/`--recommend` or `--kind confirm` when a single question fits those
+kinds.) Wait for the owner's answers before asking anything that depends on them.
 
 Each question gets a short title, the context needed to answer it, and your recommended answer, worded
 so "yes" accepts it:
@@ -151,4 +165,4 @@ spec you haven't shown. Once approved: for a project, ask the **Break into ticke
 `to-tickets` skill's start gate (read `../to-tickets/SKILL.md`) in chat; on a yes, follow
 that file. For a small change, proceed through the normal workflow.
 
-On project-spec approval, pass the slug, spec path and pack path to `to-tickets`.
+On project-spec approval, pass the slug, spec path, pack path, and spec ticket ID (if opened) to `to-tickets`. In a docket repo, if the spec or handoff waits on an action only the owner can do (for example, running `/tight-spec` on another spec ticket), file a step on that ticket from the main checkout with `python3 ~/.agents/skills/dispatch/scripts/ask.py step <id> '<instruction>' --then '<next action>'` (per `tickets` → Owner asks) so it appears in docket's Your steps — never leave an owner-only action as chat text only.

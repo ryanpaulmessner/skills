@@ -2,17 +2,17 @@
 
 ## Standing rules
 - You are a build session. Your coordinator is the Claude Code session in Herdr terminal t75. Read `hc --skill` before driving terminals.
-- Work only in /home/rpmessner/dev/utils/skills-ticketparts on feat/sk-edu-ticket-approval-parts. One writer per worktree. Start no child agents unless this brief explicitly authorizes them.
+- Work only in ~/dev/utils/skills-ticketparts on feat/sk-edu-ticket-approval-parts. One writer per worktree. Start no child agents unless this brief explicitly authorizes them.
 - Run one heavy command at a time (full suites, compiles, bundlers) under `nice -n 19`. Cap parallel jobs at about a quarter of the machine’s cores using the stack’s settings (e.g. `CARGO_BUILD_JOBS`, `RUST_TEST_THREADS`, `mix test --max-cases`, `-j`). Run focused tests while working, then the full gate once at the end.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.
-- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout /home/rpmessner/dev/utils/skills (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question`, `docket hold`, `docket release` or `docket go` on the real repo from a build. Use a scratch repo for probes.
+- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout ~/dev/utils/skills (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question`, `docket hold`, `docket release` or `docket go` on the real repo from a build. Use a scratch repo for probes.
 - Never run `hc` with `XDG_RUNTIME_DIR` changed.
 - Start every terminal with `hc run --label ticket=sk-edu --label scratch=1` so retire can find it in any space.
 - Never stop or restart herdr-core or quit Herdr. Never interrupt or kill a terminal you did not start. Terminal removal belongs to the coordinator: stop your own test sessions with `hc kill`, one plain command per line, and list their addresses in the report. Send only to your coordinator or your own authorized children.
 - If a guard refuses a command, read the refusal. If it states the accepted form, use that form; otherwise do not route around it in any form, and report the exact command and refusal. Run `git commit` as its own command with `git -C <literal path>`, never chained after `cd` or other commands.
 - A question for Ryan goes to the coordinator: `hc send t75 "[sk-edu question] <question, options and recommendation>"`. Then wait for the answer in your own terminal; do not guess on anything that changes what gets built. Silence is not an answer.
 - If work would change what a user sees beyond the Design section, stop. Send the coordinator a question describing what would change. The coordinator marks the ticket and re-asks. Do not build it or change labels to bypass review.
-- Write your report to /home/rpmessner/dev/utils/skills/builds/sk-edu/report.md, not inside this worktree. Then run `hc send t75 "[sk-edu report] /home/rpmessner/dev/utils/skills/builds/sk-edu/report.md"`.
+- Write your report to ~/dev/utils/skills/builds/sk-edu/report.md, not inside this worktree. Then run `hc send t75 "[sk-edu report] ~/dev/utils/skills/builds/sk-edu/report.md"`.
 - If a report or question send is refused or fails, stay in this turn. Retry the same plain `hc send` every 3 minutes until delivered or 20 retries (one hour). Check `hc read` first if delivery is uncertain. Never use `--force`: it can answer the coordinator's dialog.
 - After an hour of failed retries, stop and report the blocker locally with the retained report path or question.
 - If the coordinator re-announces its address, use that address for subsequent questions and reports.
@@ -23,14 +23,14 @@ Every ticket the skills file or edit in a docket repo carries docket's required 
 
 ## Read first
 - AGENTS.md; `docket show sk-edu` in the main checkout (the ticket itself is written in the new form: use it as one worked example)
-- Docket's side, read only: /home/rpmessner/dev/utils/docket/builds/docket-yvy/report.md, section "External callers to route" (proposed wording for skills/tickets/SKILL.md, the dispatch pointer and an example body for the close-out test)
+- Docket's side, read only: ~/dev/utils/docket/builds/docket-yvy/report.md, section "External callers to route" (proposed wording for skills/tickets/SKILL.md, the dispatch pointer and an example body for the close-out test)
 - The new docket's own words, from the test binary (see Decisions): `docket new --help`, `docket update --help`, `docket --skill`
 - Every caller here: `rg -n "docket new|docket update|docket reopen|TICKETS new|TICKETS update" skills scripts pi AGENTS.md README.md`. Known: skills/tickets, dispatch (line 63, Next Go), to-tickets, lessons, orient, skills-sync, wayfinder SKILL.md; scripts/sync.py (`--file-tickets`) and scripts/test_sync.py; skills/dispatch/scripts/test_closeout.py near line 385 (runs the real `docket new` in a scratch repo)
 - skills/writing-for-agents/SKILL.md
 
 
 ## Tickets
-sk-edu. Start with `docket update <id> --status in_progress` for each unclaimed ticket in /home/rpmessner/dev/utils/skills.
+sk-edu. Start with `docket update <id> --status in_progress` for each unclaimed ticket in ~/dev/utils/skills.
 The coordinator creates new tickets in the main checkout and closes them after verification. Report discovered work rather than creating tickets here.
 
 ## Skills

@@ -1,0 +1,35 @@
+# Loop: sk-uxi
+
+- Build name: uxi-edit-tool
+- Tickets: sk-uxi
+- Worktree: ~/dev/utils/uxi-edit-tool
+- Branch: fix/sk-uxi-edit-tool
+- Base SHA: e6353dda7bd8b56022fedb915a328ed4284c3179
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Model policy: default
+- Stage log: {"at": "2026-12-19T18:02:07Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name uxi-edit-tool --branch fix/sk-uxi-edit-tool", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:02:07Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name uxi-edit-tool --branch fix/sk-uxi-edit-tool", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T18:02:10Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2zq", "foreman": "t2j7"}
+- Coordinator: t2j7
+- Brief: ~/dev/utils/skills/builds/sk-uxi/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-uxi/report-r2.md
+- Fix rounds: 1
+- Round HEAD: fecfffcb6d4aa408549e6a2bf6ff026831a74688
+- Previous terminal: t2zq
+- Launch: attempted
+- Terminal: t2zq
+- Startup: state=live status=working turn=1
+- Stage log: {"at": "2026-12-19T19:05:16Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review findings sent as a fix round", "evidence": "~/dev/utils/skills/builds/sk-uxi/brief-r2.md", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:05:16Z", "kind": "stage", "from": "review", "to": "correct", "graph": "allowed", "reason": "review findings sent as a fix round", "evidence": "~/dev/utils/skills/builds/sk-uxi/brief-r2.md", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-uxi/report-r2.md at 2026-12-19T19:34:33Z
+- Stage log: {"at": "2026-12-19T19:34:34Z", "kind": "stage", "from": "correct", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head e015bbf361f9d57b6385d00830523e6815ca260b", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:34:34Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head e015bbf361f9d57b6385d00830523e6815ca260b", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:34:40Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/232 at e015bbf361f9d57b6385d00830523e6815ca260b", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:44:10Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/232 at e015bbf361f9d57b6385d00830523e6815ca260b", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:44:24Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/232", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:44:26Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 232: builder worker standing rules tell builds to write files with the edit or write tool.", "foreman": "t2j7"}

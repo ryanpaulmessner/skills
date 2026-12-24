@@ -66,4 +66,4 @@ Ready, no confirmed breakage. Level 5 proof above: Herdr accepts the actual spac
 
 ## Try it
 
-Owner only: in a hand-made Herdr space titled exactly like a main checkout with no live coordinator, cd to that repo and run `/home/rpmessner/dev/utils/skills-joinspace/skills/dispatch/scripts/coordinator-start --focus .`. Expect the coordinator in a focused new tab beside the shell, one space with that title. Please confirm before ticket close. CLI only; no browser, preview, database or recording applies.
+Owner only: in a hand-made Herdr space titled exactly like a main checkout with no live coordinator, cd to that repo and run `~/dev/utils/skills-joinspace/skills/dispatch/scripts/coordinator-start --focus .`. Expect the coordinator in a focused new tab beside the shell, one space with that title. Please confirm before ticket close. CLI only; no browser, preview, database or recording applies.

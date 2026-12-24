@@ -2,13 +2,13 @@
 
 - Build name: skills-runsheet
 - Tickets: sk-206
-- Worktree: /home/rpmessner/dev/utils/skills-runsheet
+- Worktree: ~/dev/utils/skills-runsheet
 - Branch: chore/sk-206-run-sheet-step
 - Base SHA: f6dc2bf95a653201d6bb2e8641bc592d312690ef
 - Coordinator: t75
 - Model: openai-codex/gpt-6.3-astra
-- Brief: /home/rpmessner/dev/utils/skills/builds/sk-206/brief.md
-- Report: /home/rpmessner/dev/utils/skills/builds/sk-206/report.md
+- Brief: ~/dev/utils/skills/builds/sk-206/brief.md
+- Report: ~/dev/utils/skills/builds/sk-206/report.md
 - Fix rounds: 0
 - Design: None: nothing a user sees changes.
 - Launch: attempted

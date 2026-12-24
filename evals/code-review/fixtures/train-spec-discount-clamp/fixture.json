@@ -1,0 +1,1 @@
+{"id": "train-spec-discount-clamp", "split": "train", "bug_family": "discount-clamp", "clean_control": false, "title": "Add percentage discounts to pricing", "delete": []}

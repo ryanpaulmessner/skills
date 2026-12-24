@@ -1,0 +1,3 @@
+# Rule lookup
+
+- REQ-1: `load_rules(path)` in `src/rules.py` returns the discount rules keyed by rule id, so a caller can fetch one rule directly.

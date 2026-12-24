@@ -1,0 +1,343 @@
+diff --git i/.claude/skills/verify-factory-stage-log/FactoryStageLog.tla w/.claude/skills/verify-factory-stage-log/FactoryStageLog.tla
+index 7ee6650..d6c212c 100644
+--- i/.claude/skills/verify-factory-stage-log/FactoryStageLog.tla
++++ w/.claude/skills/verify-factory-stage-log/FactoryStageLog.tla
+@@ -33,6 +33,9 @@ vars == <<stage, pos, kind, tree, launched, commits, visible, pr, approval,
+ 
+ Self == {"self", "selfround"}
+ Rounds == {"round", "selfround"}
++\* A start was attempted and its Terminal recorded, but startup was not confirmed:
++\* from a fresh prepare, or from design (the real build or next round after a design round).
++Failed == {"startup-failed", "startup-failed after design"}
+ 
+ \* loop_record.record_stage: a stage after end starts the ticket's next build.
+ From(s) == IF s \in {"none", "end"} THEN "start" ELSE s
+@@ -126,7 +129,7 @@ Prepare(k, v) ==
+   /\ tree' = TRUE /\ launched' = FALSE /\ commits' = FALSE
+   /\ pr' = "none" /\ approval' = FALSE
+   /\ builds' = builds + 1
+-  /\ pos' = IF pos = "design" THEN "design" ELSE "prepared"
++  /\ pos' = IF pos \in {"design", "startup-failed after design"} THEN "design" ELSE "prepared"
+   /\ Log("prepare")
+ 
+ \* launch.py main, --self: the second factory_step of the same run. It retries
+@@ -143,33 +146,39 @@ SelfStart ==
+ 
+ \* launch.py start, first launch. prepared() refuses a second attempt.
+ Launch ==
+-  /\ Idle /\ tree /\ kind \notin Self /\ ~launched /\ pos # "startup-failed"
++  /\ Idle /\ tree /\ kind \notin Self /\ ~launched /\ pos \notin Failed
+   /\ launched' = TRUE
+   /\ pos' = IF kind = "build" THEN "building" ELSE "design"
+   /\ Log(IF kind = "build" THEN "launch" ELSE "launch design round")
+   /\ UNCHANGED <<kind, tree, commits, visible, pr, approval, builds>>
+ 
+-\* launch.py start, a terminal was recorded but confirm() failed at prepare.
++\* launch.py start, a terminal was recorded but confirm() failed. start does not
++\* look at the logged stage, so this happens to a build prepared after a design
++\* round (logged stage design) as well as to a freshly prepared one.
+ StartupFailed ==
+-  /\ Idle /\ tree /\ kind \notin Self /\ pos = "prepared"
+-  /\ pos' = "startup-failed"
++  /\ Idle /\ tree /\ kind \notin Self /\ ~launched /\ pos \in {"prepared", "design"}
++  /\ pos' = IF pos = "design" THEN "startup-failed after design" ELSE "startup-failed"
+   /\ NoLog
+   /\ UNCHANGED <<kind, tree, launched, commits, visible, pr, approval, builds>>
+ 
+ \* launch.py fallback: the switch and continuation succeeded after a startup limit.
+ StartupFallback ==
+-  /\ Idle /\ tree /\ pos = "startup-failed"
++  /\ Idle /\ tree /\ pos \in Failed
+   /\ launched' = TRUE
+   /\ pos' = IF kind = "build" THEN "building" ELSE "design"
+   /\ Log(IF kind = "build" THEN "startup fallback" ELSE "startup design fallback")
+   /\ UNCHANGED <<kind, tree, commits, visible, pr, approval, builds>>
+ 
+-\* launch.py restart: only an untouched build (HEAD still Base SHA).
++\* launch.py restart: the recorded terminal is gone and HEAD descends from Base
++\* SHA, so a build that has commits restarts too (prepared(), start's ancestry
++\* check). It refuses once the round's report exists, so it runs only while the
++\* builder still owes one. It calls factory_step with the launch procedure at
++\* whatever stage is logged.
+ Restart ==
+-  /\ Idle /\ tree /\ kind \notin Self /\ ~commits
+-  /\ launched \/ pos = "startup-failed"
++  /\ Idle /\ tree /\ kind \notin Self
++  /\ pos \in Failed \/ (launched /\ pos \in {"building", "fixing", "design"})
+   /\ launched' = TRUE
+-  /\ pos' = IF pos # "startup-failed" THEN pos ELSE IF kind = "build" THEN "building" ELSE "design"
++  /\ pos' = IF pos \notin Failed THEN pos ELSE IF kind = "build" THEN "building" ELSE "design"
+   /\ Log(IF kind = "build" THEN "launch" ELSE "launch design round")
+   /\ UNCHANGED <<kind, tree, commits, visible, pr, approval, builds>>
+ 
+@@ -180,11 +189,13 @@ Work ==
+   /\ NoLog
+   /\ UNCHANGED <<pos, kind, tree, launched, visible, pr, approval, builds>>
+ 
+-\* launch.py review-start: only moves from stages with an edge to review.
+-\* At review already, a repeated call is a no-op (stuttering).
++\* launch.py review-start: refuses a logged stage that has no review-start row
++\* ("cannot start review from"), so it only moves from stages with an edge to
++\* review. At review already, a repeated call is a no-op (stuttering).
+ ReviewStart ==
+   /\ Idle /\ tree /\ launched /\ kind \notin Rounds /\ pr # "merged"
+   /\ pos \in {"building", "fixing", "publishing", "awaiting", "approved"}
++  /\ Steps("review-start", stage, FALSE) # <<>>
+   /\ pos' = "reviewing"
+   /\ Log("review-start")
+   /\ UNCHANGED <<kind, tree, launched, commits, visible, pr, approval, builds>>
+@@ -238,15 +249,17 @@ OwnerApproves ==
+   /\ NoLog
+   /\ UNCHANGED <<pos, kind, tree, launched, commits, visible, pr, builds>>
+ 
+-\* closeout.py approved <ticket>: require_approval passes.
++\* closeout.py approved <ticket>, or approved --pull URL when the pull's branch
++\* is a build's (build_ticket_for_branch): require_approval passes.
+ Approved ==
+   /\ Idle /\ tree /\ pr = "open" /\ approval /\ pos \in {"awaiting", "approved"}
+   /\ pos' = "approved"
+   /\ Log("approved")
+   /\ UNCHANGED <<kind, tree, launched, commits, visible, pr, approval, builds>>
+ 
+-\* gh pr merge --match-head-commit succeeds: after approved <ticket>, or from
+-\* the queue, approved --pull or a hand-over, which log nothing. Not taking
++\* gh pr merge --match-head-commit succeeds: after approved (by ticket, or by
++\* --pull for a build's branch, which both log), or from the queue, a hand-over
++\* or approved --pull for a pull with no build, which log nothing. Not taking
+ \* this step is a merge that fails.
+ Merge ==
+   /\ pr = "open" /\ approval /\ pos \in {"awaiting", "approved"}
+@@ -269,19 +282,31 @@ RetireBranch ==
+   /\ Log("retired")
+   /\ UNCHANGED <<kind, commits, visible, pr, approval, builds>>
+ 
+-\* closeout.py retire at Base SHA (a.unchanged): a started build or a prepared-only
+-\* build (last stage prepare, no Terminal). --self prepares and starts in one run.
++\* closeout.py read_build: retire needs a Terminal (a start was attempted) unless
++\* the build is the coordinator's or prepared-only (no Terminal, last stage
++\* prepare). --self prepares and starts in one run.
++CanRetire == launched \/ pos \in Failed \/ (~SelfPending /\ stage = "prepare")
++
++\* launch.py start writes the brief's Design lines to the loop when it attempts
++\* the launch (prepare writes them for --self). Until then closeout.py does not
++\* see a design round (a.mockups) and retires it as a plain build.
++SeenAsRound == kind = "selfround" \/ (kind = "round" /\ (launched \/ pos \in Failed))
++
++\* closeout.py retire at Base SHA (a.unchanged).
+ RetireUnchanged ==
+-  /\ Idle /\ tree /\ kind \notin Rounds /\ ~commits
+-  /\ (launched \/ (~SelfPending /\ stage = "prepare"))
++  /\ Idle /\ tree /\ ~SeenAsRound /\ ~commits
++  /\ CanRetire
+   /\ tree' = FALSE /\ launched' = FALSE
+   /\ pos' = "ended"
+   /\ Log("abandoned")
+   /\ UNCHANGED <<kind, commits, visible, pr, approval, builds>>
+ 
+-\* closeout.py retire --design-round: logs nothing, the build waits at design.
++\* closeout.py retire --design-round: logs nothing. A launched round waits at
++\* design. A round whose startup was never confirmed has a Terminal, so it
++\* retires as well (with --discard-design-branch there are no images to prove);
++\* it stays where it was.
+ RetireDesign ==
+-  /\ Idle /\ tree /\ launched /\ kind \in Rounds
++  /\ Idle /\ tree /\ CanRetire /\ SeenAsRound
+   /\ tree' = FALSE /\ launched' = FALSE
+   /\ NoLog
+   /\ UNCHANGED <<pos, kind, commits, visible, pr, approval, builds>>
+@@ -320,7 +345,8 @@ Settled == Idle /\ ~SelfPending
+ At(p, stages) == (Settled /\ pos = p) => stage \in stages
+ 
+ StartTracked    == /\ At("none", {"none"}) /\ At("prepared", {"prepare"}) /\ At("startup-failed", {"prepare"})
+-                   /\ At("design", {"design"}) /\ At("building", {"build"})
++                   /\ At("design", {"design"}) /\ At("startup-failed after design", {"design"})
++                   /\ At("building", {"build"})
+ ReviewTracked   == At("reviewing", {"review"})
+ FixRoundTracked == At("fixing", {"correct"})
+ TryItTracked    == At("try-it", {"try-it"})
+diff --git i/.claude/skills/verify-factory-stage-log/SKILL.md w/.claude/skills/verify-factory-stage-log/SKILL.md
+index 99cfa0b..d0f46d0 100644
+--- i/.claude/skills/verify-factory-stage-log/SKILL.md
++++ w/.claude/skills/verify-factory-stage-log/SKILL.md
+@@ -16,7 +16,7 @@ Rule 1 is the invariant `OnGraph`. Rule 2 is one invariant per place a build can
+ 
+ | Invariant | The build is | The log must say |
+ |---|---|---|
+-| `StartTracked` | prepared / in or after a design round / building (including send-backs) | `prepare` / `design` / `build` |
++| `StartTracked` | prepared, or its start not confirmed / in or after a design round, or the next build's start not confirmed / building (including send-backs) | `prepare` / `design` / `build` |
+ | `ReviewTracked` | in an explicitly started review | `review` |
+ | `FixRoundTracked` | in a fix round on review findings | `correct` |
+ | `TryItTracked` | in try-it before publish | `try-it` |
+@@ -37,23 +37,25 @@ Yes if it changes any row here. The first two rows are generated from the code o
+ | `Steps`, `Log`, `RetryLog`, `Exit` | `factory_step`, `_retry_unlogged`, `_warn_unlogged`, `report_unlogged` in `launch.py` (`RETRY_UNLOGGED` generated as `RetryUnlogged`) |
+ | `From`, `Allowed` | `record_stage` (its `make`), `classify` in `skills/dispatch/scripts/loop_record.py` |
+ | `Prepare`, `SelfStart` | `launch.py` `main` (`prepare`/`go` branch), `prepare`, `check_retired` |
+-| `Launch`, `Restart` | `launch.py` `start` (its `factory_step` call), `LIFECYCLE` |
+-| `ReviewStart` | `launch.py review-start` |
++| `Launch`, `Restart` | `launch.py` `start` (its `factory_step` call, the ancestry and report checks of a restart), `prepared`, `LIFECYCLE` |
++| `StartupFailed`, `StartupFallback` | `launch.py` `start` (`confirm` fails after the Terminal is recorded), `switch` (its `factory_step` call) |
++| `ReviewStart` | `launch.py` `review_start` (refuses a stage with no `review-start` row) |
+ | `Round` | `launch.py` `main` (`round` branch, including `--sent-back`), `prepared`, `prepare_round`; `skills/dispatch/closeout.md` → Try it send-back |
+ | `EnterTryIt` | `skills/dispatch/closeout.md` → Try it before publish; `skills/dispatch/SKILL.md` → Factory (`loop_record.py stage` for unscripted steps) |
+ | `PublishGates` | `gates`, `read_build`, `review_not_required` in `skills/dispatch/scripts/closeout.py` |
+ | `PublishPost` | `closeout.py` `push`, `post_pull_request` |
+-| `Approved` | `closeout.py` `approved`, `require_approval` |
++| `Approved` | `closeout.py` `approved` (by ticket, or `--pull` resolved by `build_ticket_for_branch`), `require_approval` |
+ | `RetireTicket` | `closeout.py` `check_retire`, `ticket` |
+ | `RetireBranch`, `RetireUnchanged`, `RetireDesign` | `closeout.py` `remove_branch`, `check_retire` |
++| `CanRetire`, `SeenAsRound` | `closeout.py` `read_build` (`prepared_only`, `needs_terminal`, `a.mockups`); `launch.py` `start` (writes the Design lines) |
+ | `RunPrintedCommand` | `report_unlogged`; `skills/dispatch/SKILL.md` → Factory ("run the commands it prints, in order") |
+ 
+ A new `factory_step` call site, or a new condition on an existing one, is a change to the hand-written rows even when no table changed.
+ 
+-**Sync commit:** `b583e3134e80bdfcbf82d5ea70629fb37c7e1bf1`. The model was last confirmed to describe the code at this commit. To see what moved since:
++**Sync commit:** `07ac1ce87acdef92ee3ef9590092029100a8d27b`. The model was last confirmed to describe the code at this commit. To see what moved since:
+ 
+ ```sh
+-git log --oneline b583e3134e80bdfcbf82d5ea70629fb37c7e1bf1..HEAD -- factory/factory.yaml skills/dispatch/scripts/launch.py skills/dispatch/scripts/loop_record.py skills/dispatch/scripts/closeout.py skills/dispatch/SKILL.md
++git log --oneline 07ac1ce87acdef92ee3ef9590092029100a8d27b..HEAD -- factory/factory.yaml skills/dispatch/scripts/launch.py skills/dispatch/scripts/loop_record.py skills/dispatch/scripts/closeout.py skills/dispatch/SKILL.md skills/dispatch/closeout.md
+ ```
+ 
+ If that lists commits you did not check with this skill, the pass below may describe old code: ask the user to run `/maintain-formal-verification-skill`.
+@@ -81,7 +83,7 @@ About 2 seconds. It rewrites `V/FactoryTables.tla` from the code, runs TLC 1.7.4
+    python3 .claude/skills/verify-factory-stage-log/replay.py prepare launch publish published approved publish published
+    ```
+ 
+-   Procedure names: `prepare`, `launch`, `launch design round`, `review-start`, `round`, `round sent back`, `publish`, `publish skip review`, `publish visible`, `published`, `approved`, `merged`, `retired`, `abandoned`. `FAIL` before a name makes that procedure's next log write fail; `hand:<stage>` runs the printed command. Steps that log nothing (a commit, Ryan's Approve, the merge) have no word.
++   Procedure names: `prepare`, `launch`, `launch design round`, `review-start`, `round`, `round sent back`, `publish`, `publish skip review`, `publish visible`, `published`, `approved`, `merged`, `retired`, `abandoned`, `startup fallback`, `startup design fallback` (quote the names with spaces). `FAIL` before a name makes that procedure's next log write fail; `hand:<stage>` runs the printed command. Steps that log nothing (a commit, Ryan's Approve, the merge) have no word.
+ 3. Decide:
+    - The replay shows the same log as the path, and each step can really be run in that order (check the guard in the code the table above names): **a bug in the code.** Report it with the path. Do not edit the model, the rules or `known-findings.txt` to make it pass.
+    - A step cannot happen in the code (a guard refuses it), or the replay logs something else: **the model is wrong.** Fix the action's guard in `FactoryStageLog.tla` from the code and say what was wrong.
+@@ -103,7 +105,12 @@ About 2 seconds. It rewrites `V/FactoryTables.tla` from the code, runs TLC 1.7.4
+ 
+ ## Known findings at the sync commit
+ 
+-No finding is open at this sync commit. Each was replayed on the real code with `replay.py`; each is now fixed.
++Two findings are open. Both were replayed on the real code and reported on 2026-12-21; neither has a ticket yet. Their lines are in `known-findings.txt`.
++
++- **D. Open.** A startup fallback after a design round logs nothing. `FACTORY_STEPS` has `('startup fallback', 'prepare')` and no row for `design`, and a build prepared after a design round is at `design` when it starts. Path: a design round is launched and retired, the real build is prepared, `launch.py start` cannot confirm startup, `launch.py fallback` continues the build. The log stays at `design` through publish, Approve, merge and retire, and `review-start` refuses the build. A `round` followed by a `restart` then logs `design → build` in the middle of a fix round. Replay: `prepare "launch design round" prepare "startup fallback" publish published approved merged retired` logs nothing after `prepare → design`. While D is open, any other break that leaves an after-pick build at `design` prints the same lines and reads as `KNOWN`.
++- **E. Open.** A design round whose startup was never confirmed is retired with no log entry (`closeout.py retire --design-round --discard-design-branch`), so the log stays at `prepare`. The ticket's next `launch.py prepare` then logs `prepare → select`, which is off-graph. Replay: `prepare prepare`.
++
++Fixed:
+ 
+ - **A. Fixed by sk-xr6.8.** A republish or a send-back round after `approved` was not logged. `factory.yaml` now has the edge `integrate → review` (a failed merge or a sent-back pull request needs review and a fresh Approve). `FACTORY_STEPS` logs `publish`, `publish visible` and `round` from `integrate` along that edge. Replay `prepare launch publish published approved publish published` now logs `integrate → review → publish → merge-approval`. Its lines were removed from `known-findings.txt`.
+ - **B. Fixed by sk-xr6.9.** A fix round after publish's gates pass logs `publish → review → correct`.
+@@ -117,13 +124,18 @@ Assumed, not checked:
+ - The CLI interprets docket routing and the Design record correctly. `PublishGates` explores both skip and normal routing for a non-visible build; a visible build takes only the normal route. The publish CLI tests check the routing input and the gate evidence at the pushed head.
+ - For an explicitly logged try-it before publish, `review-start` records review and the coordinator records `try-it` by hand. `EnterTryIt` models that manual write succeeding. Publish can still fill missing stages in lazily. Other manual writes only replay the commands from an exit report, in order before the next procedure.
+ - A process that is killed never reaches its exit report. Its warning names the stage that failed; the coordinator checks that stage in the log before anything else. The model does not cover a kill, and the retry is per process: a later process does not retry what an earlier one left unlogged.
+-- `approved <ticket>` runs only while the pull request waits for Approve or was already verified; no fix round or publish after the merge; a build is retired only after it launched.
++- `approved` runs only while the pull request waits for Approve or was already verified; no fix round, `review-start` or publish after the merge.
++- `round` and publish run only on a build whose startup was confirmed. `prepared()` also lets `round` through after an unconfirmed start, where it would log nothing.
++- `restart` runs only while the builder owes a report (building, in a fix round, in a design round) or after an unconfirmed start.
+ - Each action's guard matches its procedure's real checks. These are hand-written from the code in the table.
+ 
+ Not covered:
+ - The docket stage against the log, and the half-written retry in `loop_record._append_entry`.
+ - Two procedures at once on one ticket (`factory_step` reads the stage before it takes the loop lock).
+ - Events (`fallback`, `recovery`, `hold`, `needs-coordinator`), `launch.py resume` and `brief`, the tally arithmetic.
++- A start whose `hc run` fails before a Terminal is recorded (`Launch: attempted`, no Terminal): neither `restart` nor `fallback` can pick it up.
++- Review verdicts and heads on the stage moves (`review=`, `head=`, `HEAD_MOVES`, `REVIEW_EXITS`, check entries), and `record_stage` refusing a second `end`.
++- `closeout.py` `tip-merge`, `regate`, `queue` and `hand-over`: they change the pull request head or merge it and log no stage.
+ - The other state tables: `LIFECYCLE` and `STARTUP` in `launch.py`, `QUEUE` in `merge_queue.py`, `PLANS` in `closeout.py`.
+ - Whether an approval is real: `require_approval` and the pinned merge command.
+ - Builds prepared before the factory (no stage log), and the `--also` tickets of a build.
+diff --git i/.claude/skills/verify-factory-stage-log/known-findings.txt w/.claude/skills/verify-factory-stage-log/known-findings.txt
+index f492b39..cfa9981 100644
+--- i/.claude/skills/verify-factory-stage-log/known-findings.txt
++++ w/.claude/skills/verify-factory-stage-log/known-findings.txt
+@@ -1,3 +1,27 @@
+-# Open rule breaks in the code. None at this sync: Findings A (sk-xr6.8), B (sk-xr6.9) and C (sk-xr6.10) are fixed.
++# Open rule breaks in the code, reported and not yet fixed. Findings A (sk-xr6.8), B (sk-xr6.9) and C (sk-xr6.10) are fixed.
+ # check.py marks these KNOWN. Delete a line only when a code fix makes it GONE;
+ # never add a line to quiet a NEW finding without reporting it.
++
++# D. A startup fallback after a design round logs nothing; the log stays at design for the rest of the build.
++NoFaults | ApprovedTracked | build is approved | log says design
++NoFaults | AwaitingTracked | build is awaiting | log says design
++NoFaults | EndTracked | build is ended | log says design
++NoFaults | FixRoundTracked | build is fixing | log says build
++NoFaults | FixRoundTracked | build is fixing | log says design
++NoFaults | MergedTracked | build is merged | log says design
++NoFaults | PublishTracked | build is publishing | log says design
++NoFaults | StartTracked | build is building | log says design
++OneFault | ApprovedTracked | build is approved | log says design
++OneFault | AwaitingTracked | build is awaiting | log says design
++OneFault | EndTracked | build is ended | log says design
++OneFault | FixRoundTracked | build is fixing | log says build
++OneFault | FixRoundTracked | build is fixing | log says design
++OneFault | MergedTracked | build is merged | log says design
++OneFault | PublishTracked | build is publishing | log says design
++OneFault | StartTracked | build is building | log says design
++
++# E. A design round whose startup was never confirmed is retired without a log entry; the next prepare logs prepare -> select.
++NoFaults | OnGraph | build is prepared | logs prepare -> select
++OneFault | OnGraph | build is building | logs prepare -> select
++OneFault | OnGraph | build is design | logs prepare -> select
++OneFault | OnGraph | build is prepared | logs prepare -> select
+diff --git i/.claude/skills/verify-factory-stage-log/mutants.py w/.claude/skills/verify-factory-stage-log/mutants.py
+index b7484cb..a6a1fe3 100644
+--- i/.claude/skills/verify-factory-stage-log/mutants.py
++++ w/.claude/skills/verify-factory-stage-log/mutants.py
+@@ -16,6 +16,22 @@ def drop_row(key):
+     return apply
+ 
+ 
++def set_row(key, stages):
++    """Add a row, or change the stages of one that exists."""
++    def apply():
++        missing = object()
++        saved = launch.FACTORY_STEPS.get(key, missing)
++        launch.FACTORY_STEPS[key] = stages
++
++        def restore():
++            if saved is missing:
++                del launch.FACTORY_STEPS[key]
++            else:
++                launch.FACTORY_STEPS[key] = saved
++        return restore
++    return apply
++
++
+ def drop_edge(frm, to):
+     def apply():
+         real = loop_record.stage_graph
+@@ -36,9 +52,14 @@ MUTANTS = (
+     ('StartTracked', "FACTORY_STEPS loses ('launch', 'prepare')", drop_row(('launch', 'prepare'))),
+     ('StartTracked', "FACTORY_STEPS loses ('startup fallback', 'prepare')",
+      drop_row(('startup fallback', 'prepare'))),
+-    ('ReviewTracked', "FACTORY_STEPS loses ('review-start', 'build')", drop_row(('review-start', 'build'))),
++    ('OnGraph', "FACTORY_STEPS gains ('launch', 'correct'): a restart in a fix round logs correct -> build",
++     set_row(('launch', 'correct'), ('build',))),
++    # review-start refuses a stage that has no row, so a lost row is not a wrong log; a wrong row is.
++    ('ReviewTracked', "FACTORY_STEPS ('review-start', 'build') logs publish, not review",
++     set_row(('review-start', 'build'), ('publish',))),
+     ('StartTracked', "FACTORY_STEPS loses ('round sent back', 'review')", drop_row(('round sent back', 'review'))),
+-    ('FixRoundTracked', "FACTORY_STEPS loses ('round', 'build')", drop_row(('round', 'build'))),
++    # Not ('round', 'build'): its line, a fix round with the log at build, is open finding D in known-findings.txt.
++    ('FixRoundTracked', "FACTORY_STEPS loses ('round', 'review')", drop_row(('round', 'review'))),
+     ('StartTracked', "FACTORY_STEPS loses ('round', 'try-it')", drop_row(('round', 'try-it'))),
+     ('StartTracked', "FACTORY_STEPS loses ('round sent back', 'try-it')", drop_row(('round sent back', 'try-it'))),
+     ('PublishTracked', "FACTORY_STEPS loses ('publish', 'build')", drop_row(('publish', 'build'))),
+diff --git i/.claude/skills/verify-factory-stage-log/view.ts w/.claude/skills/verify-factory-stage-log/view.ts
+index 1e9952a..0695cb9 100644
+--- i/.claude/skills/verify-factory-stage-log/view.ts
++++ w/.claude/skills/verify-factory-stage-log/view.ts
+@@ -2,6 +2,8 @@
+ const where: Record<string, string> = {
+   none: "No build yet",
+   prepared: "Worktree prepared",
++  "startup-failed": "Start attempted, startup not confirmed",
++  "startup-failed after design": "Start attempted after a design round, startup not confirmed",
+   design: "Design round, or waiting for the design pick",
+   building: "Builder building",
+   reviewing: "Coordinator reviewing",
+@@ -22,6 +24,8 @@ const steps: Record<string, string> = {
+   Prepare: "launch.py prepare",
+   SelfStart: "the --self coordinator starts",
+   Launch: "launch.py start",
++  StartupFailed: "launch.py start cannot confirm startup",
++  StartupFallback: "launch.py fallback continues the build after a startup limit",
+   Restart: "launch.py restart",
+   ReviewStart: "launch.py review-start",
+   Round: "launch.py round (with or without --sent-back)",

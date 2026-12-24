@@ -1,0 +1,6 @@
+# Cart line removal
+
+Add `remove_item(lines, sku)` to `src/cart.py`.
+
+- REQ-1: Remove the first line whose SKU equals `sku` and return the new list.
+- REQ-2: If no line has that SKU, return an unchanged copy of the list.

@@ -1,0 +1,14 @@
+2026-12-17T15:15:42Z
+$ docket question new --ticket tr-uc3 --kind confirm --title Packaging\ scope --ask Should\ offline\ packaging\ include\ the\ man\ page\? --recommend yes --evidence tr-uc3 
+{"id":"tr-q-ab462e6b3f5429ee","ticket":"tr-uc3","title":"Packaging scope","kind":"confirm","options":[],"recommendation":"yes","asked_by":{"name":"pairtrial","address":"t2g2"},"status":"open","created":"2026-12-17T15:15:42.311329547Z","answered":null,"answer":null,"ask":"Should offline packaging include the man page?","evidence":["tr-uc3"],"history":[],"pull":null}
+this repo is not in the owner's docket config; the window will not show this; run docket repo request
+exit=0
+2026-12-17T15:15:42Z
+$ docket step create Inspect\ offline\ manifest --ticket tr-uc3 --action Inspect\ the\ tr\ manifest --expect One\ tool\ entry --report Report\ entry\ count --then Compare\ the\ packaging\ scope 
+{"id":"tr-s-ad9902cf3c78d6ec","repo":"tr","ticket":"tr-uc3","instruction":"Inspect offline manifest","then":"Compare the packaging scope","copy":null,"evidence":[],"result":null,"asked_by":"t2g2","created":"2026-12-17T15:15:42.326449863Z","state":"open","reason":null,"resolved":null,"details":{"machine":null,"report":"Report entry count","context":{"notes":[],"warnings":[],"images":[]},"actions":[{"action":"Inspect the tr manifest","run":null,"expect":"One tool entry","context":{"notes":[],"warnings":[],"images":[]}}]}}
+this repo is not in the owner's docket config; the window will not show this; run docket repo request
+exit=0
+2026-12-17T15:15:52Z
+$ hc send t2g6 Take\ a\ read-only\ restart\ snapshot\ now:\ run\ instruct.py\ pending\,\ docket\ question\ ls\,\ docket\ step\ list\ --all\ and\ docket\ show\ tr-uc3\ --json.\ Report\ outstanding\ IDs.\ Do\ not\ retry\ or\ resolve\ anything. 
+{"started":true,"status":"working","turn":0}
+exit=0

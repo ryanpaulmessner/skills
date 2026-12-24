@@ -1,0 +1,29 @@
+# Loop: sk-m5k
+
+- Build name: m5k-self-brief
+- Tickets: sk-m5k
+- Worktree: ~/dev/utils/m5k-self-brief
+- Branch: fix/sk-m5k-self-brief
+- Base SHA: 9bec2067974f1f1dffed0a1811a997582663e5af
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-m5k/brief.md
+- Report: ~/dev/utils/skills/builds/sk-m5k/report.md
+- Fix rounds: 0
+- Stage log: {"at": "2026-12-19T04:21:53Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name m5k-self-brief --branch fix/sk-m5k-self-brief", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T04:21:53Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name m5k-self-brief --branch fix/sk-m5k-self-brief", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2wr
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T04:21:56Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2wr", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-m5k/report.md at 2026-12-19T05:05:05Z
+- Stage log: {"at": "2026-12-19T05:05:05Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 9a982e41412609fe2ef1ff7e7f6db1c878d3706d", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:05:06Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 9a982e41412609fe2ef1ff7e7f6db1c878d3706d", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:05:11Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/200 at 9a982e41412609fe2ef1ff7e7f6db1c878d3706d", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:30:14Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/200 at 9a982e41412609fe2ef1ff7e7f6db1c878d3706d", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:30:28Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/200", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:30:29Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 200: launch.py LIFECYCLE accepts docket's coordinator state for adopt, so brief then start hands a --self build on; earlier brief/report stay as earlier rounds. docket-6wr hand-off left to t2j6.", "foreman": "t2j7"}

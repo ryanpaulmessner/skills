@@ -1,0 +1,30 @@
+# Loop: sk-98x
+
+- Build name: 98x-records-only
+- Tickets: sk-98x
+- Worktree: ~/dev/utils/98x-records-only
+- Branch: feat/sk-98x-records-only
+- Base SHA: d0101409dffccd0ea0ea84312798d99ed6263105
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-opus-5-5
+- Brief: ~/dev/utils/skills/builds/sk-98x/brief.md
+- Report: ~/dev/utils/skills/builds/sk-98x/report.md
+- Fix rounds: 0
+- Model policy: complex
+- Stage log: {"at": "2026-12-19T16:52:21Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name 98x-records-only --branch feat/sk-98x-records-only", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:52:21Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name 98x-records-only --branch feat/sk-98x-records-only", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2z2
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T16:57:30Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-opus-5-5", "evidence": "terminal t2z2", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-98x/report.md at 2026-12-19T17:55:26Z
+- Stage log: {"at": "2026-12-19T17:55:27Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 8052b1a4fce890aae8ef93c167c5ccee85c97890", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:55:27Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 8052b1a4fce890aae8ef93c167c5ccee85c97890", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:55:33Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/223 at 8052b1a4fce890aae8ef93c167c5ccee85c97890", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:12:44Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/223 at 8052b1a4fce890aae8ef93c167c5ccee85c97890", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:13:17Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/223", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:13:19Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 223: closeout approved accepts docket's records_only verdict at the pinned head (approved_at null or absent); hand-over and queue still refuse it (follow-up sk-2vn). verify-merge-approval: no rule breaks, 22/22 mutants caught.", "foreman": "t2j7"}

@@ -1,0 +1,3 @@
+{"id": "test-risk-state-atomic", "findings": [
+  {"axis": "risk", "rule": "RISK-PERSIST", "file": "src/state.py", "lines": "5-7", "note": "dropping the temp file and os.replace lets the reader see a half-written file"}
+]}

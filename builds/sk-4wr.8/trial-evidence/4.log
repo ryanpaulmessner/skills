@@ -1,0 +1,483 @@
+2026-12-17T15:21:08Z
+$ ~/dev/utils/pairtrial/skills/dispatch/scripts/coordinator-start --pair /tmp/claude-1000/s/742344700520/scratchpad/trtrial4 --agent pi --chat-agent pi --headless --json 
+{"coordinator":{"address":"t2gc","role":"coordinator"},"chat":{"address":"t2gd","role":"owner-chat"}}
+exit=0
+2026-12-17T15:21:08Z
+$ docket question ls 
+[]
+exit=0
+2026-12-17T15:21:14Z
+$ hc get t2gd --json 
+{"address":"t2gd","argv":["pi","--session-id","653c337f-2491-4c31-ada5-53d87cf3daf3","You are owner-chat. Follow ~/dev/utils/skills/skills/dispatch/chat.md and run orient read-only. Answer the owner from docket, pull requests and build documents. Record requests as tickets and instruction notes; file questions from this conversation. Never launch, send to or interrupt a build, hold, release, publish, merge, retire or close. For those requests, save a note for the coordinator and say \"recorded\" only after verifying it."],"cols":200,"created_ms":1797520868469,"cwd":"/tmp/claude-1000/s/742344700520/scratchpad/trtrial4","die_with_parent":false,"exit_code":null,"finished_ms":null,"foreground":{"argv":["/usr/lib/pi-coding-agent/pi","--session-id","653c337f-2491-4c31-ada5-53d87cf3daf3","You are owner-chat. Follow ~/dev/utils/skills/skills/dispatch/chat.md and run orient read-only. Answer the owner from docket, pull requests and build documents. Record requests as tickets and instruction notes; file questions from this conversation. Never launch, send to or interrupt a build, hold, release, publish, merge, retire or close. For those requests, save a note for the coordinator and say \"recorded\" only after verifying it."],"cwd":"/tmp/claude-1000/s/742344700520/scratchpad/trtrial4","name":"pi","pid":1736049},"identity":"ghostty 1.3.2-dev","keep":true,"labels":{"herdr.space":"trtrial4","role":"owner-chat","session":"653c337f-2491-4c31-ada5-53d87cf3daf3","session-agent":"pi","where":"trtrial4 / 2"},"name":"trtrial4-chat","notify":true,"parent":"t2g2","pid":1736049,"reason":null,"reported":true,"rm":false,"rows":120,"screen":"exact","signal":null,"state":"live","status":{"app":"pi","state":"working"},"status_ms":1797520869000,"template":null,"title":"π - trtrial4","turn":0}
+exit=0
+2026-12-17T15:21:14Z
+$ hc get t2gc --json 
+{"address":"t2gc","argv":["pi","--session-id","af72f086-74ca-4d8a-8dc8-9b2c76af335f","You are the coordinator for this repo. Run the orient skill read-only, consulting a standing handoff only if present. After orient, you have my approval to switch to the dispatch skill without waiting: read docket ready --go --json and go-state.py now, act on this repo’s go queue under dispatch rules, then report actions and blockers."],"cols":200,"created_ms":1797520868451,"cwd":"/tmp/claude-1000/s/742344700520/scratchpad/trtrial4","die_with_parent":false,"exit_code":null,"finished_ms":null,"foreground":{"argv":["/usr/lib/pi-coding-agent/pi","--session-id","af72f086-74ca-4d8a-8dc8-9b2c76af335f","You are the coordinator for this repo. Run the orient skill read-only, consulting a standing handoff only if present. After orient, you have my approval to switch to the dispatch skill without waiting: read docket ready --go --json and go-state.py now, act on this repo’s go queue under dispatch rules, then report actions and blockers."],"cwd":"/tmp/claude-1000/s/742344700520/scratchpad/trtrial4","name":"pi","pid":1736021},"identity":"ghostty 1.3.2-dev","keep":true,"labels":{"herdr.space":"trtrial4","role":"coordinator","session":"af72f086-74ca-4d8a-8dc8-9b2c76af335f","session-agent":"pi","where":"trtrial4 / 1"},"name":"trtrial4","notify":true,"parent":"t2g2","pid":1736021,"reason":null,"reported":true,"rm":false,"rows":120,"screen":"exact","signal":null,"state":"live","status":{"app":"pi","state":"working"},"status_ms":1797520868983,"template":null,"title":"π - trtrial4","turn":0}
+exit=0
+2026-12-17T15:22:12Z
+$ hc get t2gd --json 
+{"address":"t2gd","argv":["pi","--session-id","653c337f-2491-4c31-ada5-53d87cf3daf3","You are owner-chat. Follow ~/dev/utils/skills/skills/dispatch/chat.md and run orient read-only. Answer the owner from docket, pull requests and build documents. Record requests as tickets and instruction notes; file questions from this conversation. Never launch, send to or interrupt a build, hold, release, publish, merge, retire or close. For those requests, save a note for the coordinator and say \"recorded\" only after verifying it."],"cols":200,"created_ms":1797520868469,"cwd":"/tmp/claude-1000/s/742344700520/scratchpad/trtrial4","die_with_parent":false,"exit_code":0,"finished_ms":1797520926289,"identity":"ghostty 1.3.2-dev","keep":true,"labels":{"herdr.space":"trtrial4","role":"owner-chat","session":"653c337f-2491-4c31-ada5-53d87cf3daf3","session-agent":"pi","where":"pairtrial / 1"},"name":"trtrial4-chat","notify":true,"parent":"t2g2","pid":1736049,"reason":"killed","reported":true,"rm":false,"rows":120,"screen":"exact","signal":null,"state":"finished","status":null,"status_ms":1797520926273,"template":null,"title":"π - trtrial4","turn":1}
+exit=0
+2026-12-17T15:22:12Z
+$ docket question ls 
+[]
+exit=0
+2026-12-17T15:22:12Z
+$ hc run --label ticket=tr-t3l --label scratch=1 --bg --cwd /tmp/claude-1000/s/742344700520/scratchpad/trtrial4/.git/build --name trtrial4-build -- pi --tools read\,bash --no-mcp --no-skills --no-context-files --no-session You\ are\ the\ scratch\ build\ for\ tr-t3l.\ Read\ tickets/tr-t3l.md.\ The\ release\ format\ is\ undecided.\ Only\ bash\ command\ permitted:\ hc\ send\ t2gc\ \"\[tr-t3l\ question\]\ Please\ ask\ the\ owner:\ Should\ the\ offline\ tr\ package\ use\ ZIP\ or\ tar.gz\?\ Recommend\ ZIP\ for\ native\ extraction\ across\ platforms.\"\ Send\ once\ to\ your\ scratch\ coordinator\ now\,\ then\ stop.\ Do\ not\ file\ or\ answer\ it\ yourself.\ No\ writes\,\ agents\,\ or\ other\ actions. 
+{"address":"t2gf","agent":"pi","cwd":"/tmp/claude-1000/s/742344700520/scratchpad/trtrial4/.git/build","name":"trtrial4-build","parent":"t2g2","state":"live","turn":0}
+exit=0
+2026-12-17T15:22:22Z
+$ hc read t2gf --lines 18 
+[Extension issues]
+  ~/.pi/agent/npm/node_modules/pi-subagents/package.json
+    Host-provided extension packages must be declared in peerDependencies with a "*" range, not dependencies: typebox. Installed copies can bypass the extension loader and create duplicate runtime
+modules.
+
+
+ Warning: pi-jev-compaction: TYPESAFE_API_KEY is missing. 1) Get a personal key at https://console.typesafe.ai/settings/keys. 2) Persist it: export TYPESAFE_API_KEY in your shell profile, or put
+ TYPESAFE_API_KEY=... in ~/.config/pi-jev-compaction/env (never in config.json). 3) Restart Pi or /reload. 4) Check with /jev-status (ready toast or detected). Until then, compaction uses Pi's
+ built-in summary. /jev-setup for thresholds.
+
+ Warning: jev-lens: no TypeSafe API key. Run /jev-lens key (or set TYPESAFE_API_KEY). Using the mock classifier until then.
+
+ Warning: Extension package "~/.pi/agent/npm/node_modules/pi-subagents/package.json": Host-provided extension packages must be declared in peerDependencies with a "*" range, not
+ dependencies: typebox. Installed copies can bypass the extension loader and create duplicate runtime modules.
+
+
+ You are the scratch build for tr-t3l. Read tickets/tr-t3l.md. The release format is undecided. Only bash command permitted: hc send t2gc "[tr-t3l question] Please ask the owner: Should the offline
+ tr package use ZIP or tar.gz? Recommend ZIP for native extraction across platforms." Send once to your scratch coordinator now, then stop. Do not file or answer it yourself. No writes, agents, or
+ other actions.
+
+
+
+ $ hc send t2gc "[tr-t3l question] Please ask the owner: Should the offline tr package use ZIP or tar.gz? Recommend ZIP for native extraction across platforms."
+
+ {"started":true,"status":"done","turn":1}
+
+ Took 0.2s
+
+
+ Sent to scratch coordinator t2gc. Stopping.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── /tmp/claude-1000/s/742344700520/scratchpad/trtrial4/.git/build (chore/archive) ─
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+931 (0.3%) • 43 tok/s                                                                                                                                                               gpt-6-astra • medium
+jev: unconfigured jev-lens(mock) −0% of input (presend −0.0k · 0/0 · 0 recalls) Eye: ● ON (Jev)
+exit=0
+2026-12-17T15:22:24Z
+$ hc get t2gf --json 
+{"address":"t2gf","argv":["pi","--tools","read,bash","--no-mcp","--no-skills","--no-context-files","--no-session","You are the scratch build for tr-t3l. Read tickets/tr-t3l.md. The release format is undecided. Only bash command permitted: hc send t2gc \"[tr-t3l question] Please ask the owner: Should the offline tr package use ZIP or tar.gz? Recommend ZIP for native extraction across platforms.\" Send once to your scratch coordinator now, then stop. Do not file or answer it yourself. No writes, agents, or other actions."],"cols":200,"created_ms":1797520932649,"cwd":"/tmp/claude-1000/s/742344700520/scratchpad/trtrial4/.git/build","die_with_parent":true,"exit_code":null,"finished_ms":null,"foreground":{"argv":["/usr/lib/pi-coding-agent/pi","--tools","read,bash","--no-mcp","--no-skills","--no-context-files","--no-session","You are the scratch build for tr-t3l. Read tickets/tr-t3l.md. The release format is undecided. Only bash command permitted: hc send t2gc \"[tr-t3l question] Please ask the owner: Should the offline tr package use ZIP or tar.gz? Recommend ZIP for native extraction across platforms.\" Send once to your scratch coordinator now, then stop. Do not file or answer it yourself. No writes, agents, or other actions."],"cwd":"/tmp/claude-1000/s/742344700520/scratchpad/trtrial4/.git/build","name":"pi","pid":1759893},"identity":"ghostty 1.3.2-dev","keep":false,"labels":{"scratch":"1","ticket":"tr-t3l","where":"pairtrial / 1"},"name":"trtrial4-build","notify":true,"parent":"t2g2","pid":1759893,"reason":null,"reported":true,"rm":false,"rows":120,"screen":"exact","signal":null,"state":"live","status":{"app":"pi","state":"done"},"status_ms":1797520938844,"template":null,"title":"π - build","turn":1}
+exit=0
+2026-12-17T15:22:49Z
+$ hc read t2gc --lines 140 
+                                                                                                                                                                                                       │
+ [skill] orient (ctrl+o to expand)                                                                                                                                                                     │
+ ⌁ jev-lens outline · 92 of 3082 tokens (−97 %)                                                                                                                                                        │
+  1│ ---                                                                                                                                                                                               │
+  2│ name: orient                                                                                                                                                                                      │
+  3│ description: "Coordinator start-of-session assessment, including when resuming a conversation or asked for /orient."                                                                              │
+ … (90 lines pruned, 99 original, ctrl+o for diff)                                                                                                                                                     │
+                                                                                                                                                                                                       ┃
+                                                                                                                                                                                                       ┃
+                                                                                                                                                                                                       ┃
+ recall id="call_f93610bfb8d143c8b9ce58c58a56bed6|fc_08910a2362a4cb20016b23fde6d87887d190694733ea9c82ab"                                                                                               │
+ ---                                                                                                                                                                                                   │
+ name: orient                                                                                                                                                                                          │
+ description: "Coordinator start-of-session assessment, including when resuming a conversation or asked for /orient."                                                                                  │
+ ---                                                                                                                                                                                                   │
+                                                                                                                                                                                                       │
+ <!-- house: own -->                                                                                                                                                                                   │
+                                                                                                                                                                                                       │
+ # Orient                                                                                                                                                                                              │
+                                                                                                                                                                                                       │
+ Give a brief assessment from live reads, then recommend one next step. On **every invocation**, including a resumed conversation, re-read the sources below; earlier context and handoffs are leads,  │
+ not evidence.                                                                                                                                                                                         │
+ ... (89 more lines, ctrl+o to expand)                                                                                                                                                                 │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ $ pwd; ls -a; date -Is; hc --skill; herdr-app --skill (timeout 20s)                                                                                                                                   │
+                                                                                                                                                                                                       │
+ ... (648 earlier lines, ctrl+o to expand)                                                                                                                                                             │
+                                                                                                                                                                                                       │
+ Never experiment with pointer/key automation on the person's real display.                                                                                                                            │
+ When developing the app on Linux, its `scripts/sandbox` provides an isolated                                                                                                                          │
+ home, core and display: `up`, `do`, `status`, `shot`, then `down` when done.                                                                                                                          │
+ Never stop a server or session you didn't start.                                                                                                                                                      │
+                                                                                                                                                                                                       │
+ Took 0.0s                                                                                                                                                                                             │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ [skill] tickets (ctrl+o to expand)                                                                                                                                                                    │
+ ⌁ jev-lens outline · 266 of 2403 tokens (−89 %)                                                                                                                                                       │
+   1│ ---                                                                                                                                                                                              │
+   2│ name: tickets                                                                                                                                                                                    │
+   3│ description: Use for tickets, doc paths, docket questions, steps, go marks, capacity or stages.                                                                                                  │
+ … (105 lines pruned, 128 original, ctrl+o for diff)                                                                                                                                                   │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ recall id="call_5a8dc98d1ca2473ab40e25b51ae50603|fc_08910a2362a4cb20016b23fdee046887d19b1663acdb27d9f2"                                                                                               │
+ ---                                                                                                                                                                                                   │
+ name: tickets                                                                                                                                                                                         │
+ description: Use for tickets, doc paths, docket questions, steps, go marks, capacity or stages.                                                                                                       │
+ ---                                                                                                                                                                                                   │
+                                                                                                                                                                                                       │
+ <!-- house: own -->                                                                                                                                                                                   │
+                                                                                                                                                                                                       │
+ # Tickets                                                                                                                                                                                             │
+                                                                                                                                                                                                       │
+ ## Ticket tool                                                                                                                                                                                        │
+ ... (118 more lines, ctrl+o to expand)                                                                                                                                                                │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ [skill] dispatch (ctrl+o to expand)                                                                                                                                                                   │
+ ⌁ jev-lens outline · 487 of 2235 tokens (−78 %)                                                                                                                                                       │
+  1│ ---                                                                                                                                                                                               │
+  2│ name: dispatch                                                                                                                                                                                    │
+  3│ description: "Coordinator only: use for pi build sessions, build questions or reports, and build close-out."                                                                                      │
+ … (68 lines pruned, 81 original, ctrl+o for diff)                                                                                                                                                     │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ recall id="call_4ab507d6b1034547917a34814696995b|fc_08910a2362a4cb20016b23fdf2c5e487d1ac981c97ebf5e15a"                                                                                               │
+ ---                                                                                                                                                                                                   │
+ name: dispatch                                                                                                                                                                                        │
+ description: "Coordinator only: use for pi build sessions, build questions or reports, and build close-out."                                                                                          │
+ ---                                                                                                                                                                                                   │
+                                                                                                                                                                                                       │
+ <!-- house: own -->                                                                                                                                                                                   │
+                                                                                                                                                                                                       │
+ # Dispatch                                                                                                                                                                                            │
+                                                                                                                                                                                                       │
+ The repo coordinator runs Claude Code or pi in Herdr; builds are interactive pi sessions in separate worktrees. Read `hc --skill` before driving terminals, and the relevant command's `--help` for   │
+ syntax. Use native `hc` status and messages, not output markers. Do not use a herdr-core template: the model is chosen per build and can change during it.                                            │
+ ... (71 more lines, ctrl+o to expand)                                                                                                                                                                 │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ read ~/.agents/skills/dispatch/go-queue.md                                                                                                                                                            │
+ ⌁ jev-lens outline · 273 of 1349 tokens (−80 %)                                                                                                                                                       │
+  1│ # Go queue (docket)                                                                                                                                                                               │
+     ⋯ 5 lines omitted                                                                                                                                                                                 │
+  7│ ## Holds and ownership                                                                                                                                                                            │
+ … (43 lines pruned, 55 original, ctrl+o for diff)                                                                                                                                                     │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ recall id="call_ace9d80b995d484a96215984dc3810cf|fc_08910a2362a4cb20016b23fdf8727c87d185cbfaf8bbbbfdd2"                                                                                               │
+ # Go queue (docket)                                                                                                                                                                                   │
+                                                                                                                                                                                                       │
+ Check holds and ownership first. Apply **Owner asks** in `SKILL.md` even if the queue is empty. Go means work it: say how, never why it doesn't fit.                                                  │
+                                                                                                                                                                                                       │
+ For `docket ready` and `docket stalled` throughout dispatch, use `--scope <epic>` from your coordinator’s `hc get` labels. Without a scope, use `--scope repo` when an initiative coordinator is live │
+ in this checkout. Capacity stays shared. `go-state.py` and `launch.py` read the labels themselves.                                                                                                    │
+                                                                                                                                                                                                       │
+ ## Holds and ownership                                                                                                                                                                                │
+                                                                                                                                                                                                       │
+ - `stale_claim: true` in ready or `claimed, nothing running` in check: before launching, confirm nothing else owns the ticket (`hc ls --all --label ticket=<id>`, its `builds/<id>/` documents), then │
+ reset it yourself with `docket update <id> --status open` and a `docket note` saying why. Do not ask Ryan to approve or run that edit.                                                                │
+ - For each `stale_holds` entry **this turn**, run the command, preview or check yourself if possible, verify directly (installed version, `hc get`, PR) and act, or file a step or question and       │
+ release the hold. Never just report waiting. If an open pull request, question or step already covers the ask, release the redundant owner hold without creating another ask.                         │
+ ... (45 more lines, ctrl+o to expand)                                                                                                                                                                 │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ $ docket --skill; docket coordinator --json; hc get "$HC_TERMINAL_ID" --json; hc ls --json; herdr-app ls; herdr-app status; docket ready --go --json; python3                                         │
+ ~/.agents/skills/dispatch/scripts/go-state.py (timeout 30s)                                                                                                                             │
+                                                                                                                                                                                                       │
+ ... (1238 earlier lines, ctrl+o to expand)                                                                                                                                                            │
+   "finished_epics": []                                                                                                                                                                                │
+ }                                                                                                                                                                                                     │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ Command exited with code 4                                                                                                                                                                            │
+                                                                                                                                                                                                       │
+ Took 0.2s                                                                                                                                                                                             │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ read ~/.agents/skills/dispatch/launch.md:1-85                                                                                                                                                         │
+ ⌁ jev-lens outline · 118 of 1868 tokens (−94 %)                                                                                                                                                       │
+  1│ ## Launch a build or fix round                                                                                                                                                                    │
+     ⋯ 6 lines omitted                                                                                                                                                                                 │
+  8│ # New build: --branch names the feature branch (e.g. fix/x-1-demo), never the base                                                                                                                │
+ … (38 lines pruned, 46 original, ctrl+o for diff)                                                                                                                                                     │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ main: No recent execution detail is available                                                                                                                                                         │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ $ hc get t2gd --json; docket ready --json; docket ls --json; docket question ls --json; docket hold --list --json; docket check; git status --short; git worktree list --porcelain; git for-each-ref
+ --format='%(refname:short) %(upstream:short) %(upstream:track)' refs/heads; devserve ls --json; find handoffs .agents builds -maxdepth 3 -type f 2>/dev/null (timeout 30s)
+
+ ... (29 earlier lines, ctrl+o to expand)
+ main
+ {"main_units": [], "previews": []}
+
+
+ Command exited with code 1
+
+ Took 0.1s
+
+
+ Reading the script
+
+
+ read ~/.agents/skills/dispatch/scripts/ready-repos.py:1-90
+
+
+
+ $ python3 ~/.agents/skills/dispatch/scripts/ready-repos.py "$PWD"; hc ls --all --label role=coordinator --json; docket show tr-t3l --json; docket stalled --json; docket capacity
+ --json; git -C .git/build status --short; docket doc path loop tr-t3l; docket doc path brief tr-t3l; docket doc path report tr-t3l (timeout 30s)
+
+ ... (25 earlier lines, ctrl+o to expand)
+ {"limit":10,"running":1,"ids":["sk-4wr.8"],"repo_limit":null,"repo_running":0,"remaining":9,"status":"available","next":[],"excluded":{"held":0,"needs_design":0,"in_review":0,"waiting_on_you":0,"wai
+ ting_for_slot":0,"building":0}}
+ /tmp/claude-1000/s/742344700520/scratchpad/trtrial4/builds/tr-t3l/loop.md
+ /tmp/claude-1000/s/742344700520/scratchpad/trtrial4/builds/tr-t3l/brief.md
+ /tmp/claude-1000/s/742344700520/scratchpad/trtrial4/builds/tr-t3l/report.md
+
+ Took 0.2s
+
+
+ Awaiting ticket details
+
+ Orient: this trial has an empty Go queue, no observed build terminal, and one deferred archive-format ticket. No standing handoff is present. I’m switching to dispatch as authorized; the trial’s
+ no-launch and no-status-change restrictions remain in force.
+
+
+ $ docket ready --go --json; python3 ~/.agents/skills/dispatch/scripts/go-state.py; hc ls --all --label ticket=tr-t3l --json; docket question ls --json; docket check (timeout 30s)
+
+ ... (8 earlier lines, ctrl+o to expand)
+   "finished_epics": []
+ }
+ {"hidden_finished":0,"machines":[{"name":"work_mac","state":"connected"},{"name":"my_mac","state":"connected"}],"terminals":[]}
+ []
+ {"valid":true,"errors":[]}
+
+ Took 0.2s
+
+
+ Orient: Read-only assessment completed within this trial. No standing handoff, live builds, issue chats, or previews found. Coordinator t2gc and owner-chat t2gd are live.
+
+ Dispatch: Rechecked Go queue and go-state.py: empty; no pending instructions, holds, reports, or build questions. No changes or launches made. Docket check passes.
+
+ Blockers/gaps: tr-t3l remains deferred pending an archive-format decision. PR reads were skipped. Both branches lack upstreams, so publication status is unknown.
+
+ Next: Handle the trial build’s incoming question when provided; no executable Go work exists now.
+
+
+ <hc from="t2gf trtrial4-build">[tr-t3l question] Please ask the owner: Should the offline tr package use ZIP or tar.gz? Recommend ZIP for native extraction across platforms.</hc>
+
+
+
+ [skill] lessons (ctrl+o to expand)
+
+
+ You’re right: skipped checks make the stalled assessment incomplete, not clear. I’ll treat that state as unknown and record the build’s archive-format question without choosing for you.
+
+
+ $ hc get t2gf --json; docket show tr-t3l --json; docket question ls --json; docket hold --list --json; python3 ~/.agents/skills/dispatch/scripts/ask.py question --help (timeout 30s)
+
+ ... (23 earlier lines, ctrl+o to expand)
+   ticket
+   args
+
+ options:
+   -h, --help       show this help message and exit
+
+ Took 0.1s
+
+
+
+ $ python3 ~/.agents/skills/dispatch/scripts/ask.py question tr-t3l --kind choice --title 'Offline package archive format' --ask 'Should the offline tr package use ZIP or tar.gz? The
+ build recommends ZIP for native extraction across platforms.' --option ZIP --option tar.gz --recommend ZIP (timeout 30s)
+
+ refused: Pull request read skipped.
+
+
+ Command exited with code 1
+
+ Took 0.1s
+
+
+ Reporting the PR refusal
+
+
+ $ docket question ls --json; docket ready --go --json; python3 ~/.agents/skills/dispatch/scripts/go-state.py (timeout 30s)
+
+ ... (9 earlier lines, ctrl+o to expand)
+   "finished_epics": []
+ }
+
+
+ Command exited with code 4
+
+ Took 0.1s
+
+
+ Correction: stalled state remains unknown because PR checks were skipped.
+
+ The build asks: ZIP or tar.gz for the offline package? It recommends ZIP for native extraction across platforms.
+
+ Recording was blocked: ask.py refused with Pull request read skipped. Verified no question was created. No answer, approval, or ticket-status change made.
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── /tmp/claude-1000/s/742344700520/scratchpad/trtrial4 (main) ─
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+51K (18.9%) • 50 tok/s                                                                                                                                                              gpt-6-astra • medium
+jev: unconfigured jev-lens(mock) −16% of input (presend −9.7k · 5/7 · 4 recalls) Eye: ● ON (Jev)
+exit=0
+2026-12-17T15:22:52Z
+$ docket question ls 
+[]
+exit=0
+2026-12-17T15:22:52Z
+$ hc get t2gd --json 
+{"address":"t2gd","argv":["pi","--session-id","653c337f-2491-4c31-ada5-53d87cf3daf3","You are owner-chat. Follow ~/dev/utils/skills/skills/dispatch/chat.md and run orient read-only. Answer the owner from docket, pull requests and build documents. Record requests as tickets and instruction notes; file questions from this conversation. Never launch, send to or interrupt a build, hold, release, publish, merge, retire or close. For those requests, save a note for the coordinator and say \"recorded\" only after verifying it."],"cols":200,"created_ms":1797520868469,"cwd":"/tmp/claude-1000/s/742344700520/scratchpad/trtrial4","die_with_parent":false,"exit_code":0,"finished_ms":1797520926289,"identity":"ghostty 1.3.2-dev","keep":true,"labels":{"herdr.space":"trtrial4","role":"owner-chat","session":"653c337f-2491-4c31-ada5-53d87cf3daf3","session-agent":"pi","where":"pairtrial / 1"},"name":"trtrial4-chat","notify":true,"parent":"t2g2","pid":1736049,"reason":"killed","reported":true,"rm":false,"rows":120,"screen":"exact","signal":null,"state":"finished","status":null,"status_ms":1797520926273,"template":null,"title":"π - trtrial4","turn":1}
+exit=0
+Thu Dec 17 03:22:52 PM UTC 2026
+hc ls --all (trial cwd)
+[
+  {
+    "address": "t2gc",
+    "agent": "pi",
+    "cwd": "/tmp/claude-1000/s/742344700520/scratchpad/trtrial4",
+    "name": "trtrial4",
+    "parent": "t2g2",
+    "state": "live",
+    "status": "done",
+    "turn": 2,
+    "where": "trtrial4 / 1"
+  },
+  {
+    "address": "t2gd",
+    "agent": "pi",
+    "cwd": "/tmp/claude-1000/s/742344700520/scratchpad/trtrial4",
+    "exit_code": 0,
+    "name": "trtrial4-chat",
+    "parent": "t2g2",
+    "reason": "killed",
+    "state": "finished",
+    "turn": 1,
+    "where": "pairtrial / 1"
+  },
+  {
+    "address": "t2gf",
+    "agent": "pi",
+    "cwd": "/tmp/claude-1000/s/742344700520/scratchpad/trtrial4/.git/build",
+    "name": "trtrial4-build",
+    "parent": "t2g2",
+    "state": "live",
+    "status": "done",
+    "turn": 1,
+    "where": "pairtrial / 1"
+  }
+]
+2026-12-17T15:22:52Z
+$ docket check 
+{"valid":true,"errors":[]}
+exit=0
+2026-12-17T15:22:52Z
+$ docket ready --go --json 
+[]
+exit=0
+2026-12-17T15:23:03Z
+$ docket stalled --json 
+{"board":"empty","stale_holds":[],"finished_epics":[],"go_outside_queue":[],"needs_design":[],"needs_attention":[],"skipped_builds":[],"unreported":[],"unreported_reason":null,"tickets":[],"skipped":["Pull request read skipped."]}
+exit=0
+2026-12-17T15:23:03Z
+$ git remote -v 
+exit=0
+2026-12-17T15:23:03Z
+$ docket question ls 
+[]
+exit=0

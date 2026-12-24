@@ -4,20 +4,20 @@ Two systemd WGN preview cycles succeeded. No main app started, no Ask click in t
 
 ## Handoff
 
-- `apps.toml` beside this report is the two-entry handoff, not installed. Land the WGN stanza only after the WGN config change. Provision `/home/rpmessner/.local/share/devserve/pg.env` outside git, mode 0600, with `PGHOST`, `PGUSER`, `PGPASSWORD` for local TCP auth and a login allowed to create/drop its own databases (optional `PGPORT`). No credentials in TOML. Scratch login file removed. Peer socket login alone does not work with devserve's TCP URL. User systemd PATH contains the mise shims. No app main units found.
+- `apps.toml` beside this report is the two-entry handoff, not installed. Land the WGN stanza only after the WGN config change. Provision `~/.local/share/devserve/pg.env` outside git, mode 0600, with `PGHOST`, `PGUSER`, `PGPASSWORD` for local TCP auth and a login allowed to create/drop its own databases (optional `PGPORT`). No credentials in TOML. Scratch login file removed. Peer socket login alone does not work with devserve's TCP URL. User systemd PATH contains the mise shims. No app main units found.
 - Both `fresh`: `pg_database` had no WGN or GW2 dev database to copy. WGN has no seed script so it uses `/usr/bin/true`; GW2 has a comment-only seeds file. `mix ecto.migrate` and `mix phx.server` run in the specified worktree directory, not relative to the registered path.
 - Skills branch `feat/sk-9ro.5-register-apps`: `d7f974620503113c78f545a5efcc27f1bdf70d38` (two ticket copies as directed by t75, reconcile at close-out), `3c21683513dad459c89a75fceeb93dba87cc6908` (SKILL.md pointer and configuration.md recipe). No CLI changes. Pre-existing untracked `.pi/` untouched.
-- WGN `feat/sk-9ro.5-devserve` at `/home/rpmessner/dev/games/wow-addons/wgn-devserve`: `3c15d33b3eee0a3b11930283ee892a94278bb300` only `we_go_next/config/runtime.exs`. Dev formerly pinned 4000; PORT was prod-only. DATABASE_URL already applied in every environment but forced SSL; `SHOW ssl` returned `off`. Dev now accepts PORT, keeping the prior default, and dev previews alone bind loopback and use non-TLS local Postgres. Keep the login local.
+- WGN `feat/sk-9ro.5-devserve` at `~/dev/games/wow-addons/wgn-devserve`: `3c15d33b3eee0a3b11930283ee892a94278bb300` only `we_go_next/config/runtime.exs`. Dev formerly pinned 4000; PORT was prod-only. DATABASE_URL already applied in every environment but forced SSL; `SHOW ssl` returned `off`. Dev now accepts PORT, keeping the prior default, and dev previews alone bind loopback and use non-TLS local Postgres. Keep the login local.
 
 ## Registration and lifecycle evidence
 
-From a clean `export DEVSERVE_CONFIG_DIR=$(mktemp -d)` registered WGN on its own, then repeated with both entries (same as handoff except scratch env_file). Ran from `/home/rpmessner/dev/games/wow-addons/wgn-devserve/we_go_next`, not its parent. Recipe replay by this build, not an independent second reader. Corrected the recipe to include service tool versions/compile, SSL, asset preparation, the no-seeds case, nested Mix cwd, and what ls actually lists. `mix deps.get`, `mix assets.setup`, `mix assets.build`; use `MISE_ZIG_VERSION=0.15.2` for WGN (installed, no default; bare Zig shim failed compilation). No manual server.
+From a clean `export DEVSERVE_CONFIG_DIR=$(mktemp -d)` registered WGN on its own, then repeated with both entries (same as handoff except scratch env_file). Ran from `~/dev/games/wow-addons/wgn-devserve/we_go_next`, not its parent. Recipe replay by this build, not an independent second reader. Corrected the recipe to include service tool versions/compile, SSL, asset preparation, the no-seeds case, nested Mix cwd, and what ls actually lists. `mix deps.get`, `mix assets.setup`, `mix assets.build`; use `MISE_ZIG_VERSION=0.15.2` for WGN (installed, no default; bare Zig shim failed compilation). No manual server.
 
 ```
 FOREMAN_SESSION=skills-apps DEVSERVE_CONFIG_DIR=<scratch> devserve up
 http://127.0.0.1:4120
 devserve ls --json
-{"main_units": [], "previews": [{"app": "we_go_next", "branch": "feat/sk-9ro.5-devserve", "database": "we_go_next_preview_we_go_next_e0a5cbd7d0d7", "missing": false, "owner": "skills-apps", "port": 4120, "state": "running", "unit": "devserve-we_go_next-we_go_next-e0a5cbd7d0d7.service", "url": "http://127.0.0.1:4120", "worktree": "/home/rpmessner/dev/games/wow-addons/wgn-devserve/we_go_next"}]}
+{"main_units": [], "previews": [{"app": "we_go_next", "branch": "feat/sk-9ro.5-devserve", "database": "we_go_next_preview_we_go_next_e0a5cbd7d0d7", "missing": false, "owner": "skills-apps", "port": 4120, "state": "running", "unit": "devserve-we_go_next-we_go_next-e0a5cbd7d0d7.service", "url": "http://127.0.0.1:4120", "worktree": "~/dev/games/wow-addons/wgn-devserve/we_go_next"}]}
 GET / → 200 OK, title WoW Raid Diagnostic Tool, No Encounter Documents
 ss: LISTEN 127.0.0.1:4120
 select count(*) from schema_migrations; → 71 (preview login; peer role lacked table SELECT)
@@ -43,10 +43,10 @@ WGN source audit: `application.ex` starts local supervision, Repo, orphan recove
 ```toml
 [[apps]]
 name = "gw2"
-path = "/home/rpmessner/dev/games/gw2"
+path = "~/dev/games/gw2"
 ports = [4130, 4139]
 start = ["mix", "phx.server"]
-env_file = "/home/rpmessner/.local/share/devserve/pg.env"
+env_file = "~/.local/share/devserve/pg.env"
 data = "fresh"
 migrate = ["mix", "ecto.migrate"]
 seed = ["mix", "run", "priv/repo/seeds.exs"]

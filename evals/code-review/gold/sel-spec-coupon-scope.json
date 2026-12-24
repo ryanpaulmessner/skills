@@ -1,0 +1,3 @@
+{"id": "sel-spec-coupon-scope", "findings": [
+  {"axis": "spec", "rule": "SCOPE", "file": "src/cart.py", "lines": "18-21", "note": "apply_coupon adds a discount the spec never asked for"}
+]}

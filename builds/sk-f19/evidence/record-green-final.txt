@@ -1,2 +1,2 @@
-/Users/ryanmessner/dev/utils/skills/builds/sk-f19/evidence/green-final/page@40d6391935bea72eb39e86740484fbf6.webm
+~/dev/utils/skills/builds/sk-f19/evidence/green-final/page@40d6391935bea72eb39e86740484fbf6.webm
 exit=0

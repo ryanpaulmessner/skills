@@ -24,4 +24,4 @@ Ready. No findings fixed or open. Level 4 proof: the CLI tests reject a finished
 - `git diff --check f18a19e5de9fc7cbcf8412984f1686d87b772bc1...HEAD`: clean.
 
 ## Try it
-Coordinator only: reconfirm the current gw2 address with `docket coordinator --json`. If still t1, run `skills/dispatch/scripts/coordinator-start --focus --expect t1 /home/rpmessner/dev/games/gw2` from this branch. Expect focus on t1 and `gw2: focused t1`. No preview or recording applies. Coordinator owns publication, installation, notifying the Docket coordinator and closing the ticket.
+Coordinator only: reconfirm the current gw2 address with `docket coordinator --json`. If still t1, run `skills/dispatch/scripts/coordinator-start --focus --expect t1 ~/dev/games/gw2` from this branch. Expect focus on t1 and `gw2: focused t1`. No preview or recording applies. Coordinator owns publication, installation, notifying the Docket coordinator and closing the ticket.

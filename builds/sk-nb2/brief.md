@@ -2,12 +2,12 @@
 
 ## Standing rules
 - You are a build session. Your coordinator is the Claude Code session in Herdr terminal t1. Read `hc --skill` before driving terminals.
-- Work only in /home/rpmessner/dev/utils/skills-readme on docs/sk-nb2-readme (base 051c0dcf1c5ed84e2359d8b9238bdc5bc649efcb). One writer per worktree. Start no child agents.
+- Work only in ~/dev/utils/skills-readme on docs/sk-nb2-readme (base 051c0dcf1c5ed84e2359d8b9238bdc5bc649efcb). One writer per worktree. Start no child agents.
 - Never push, open a PR or merge. Granular commits on this branch are authorized; hooks must pass, never --no-verify.
 - This repo uses docket for ticket and document commands. Do not create, edit or close tickets. Never run foreman service verbs or start its units, never bd.
 - Never stop or restart herdr-core or quit Herdr. Never run hc with XDG_RUNTIME_DIR changed. Use /usr/bin/rm. If a safety hook refuses a command, report it; do not work around it.
 - A question for Ryan goes to the coordinator: `hc send t1 "[sk-nb2 question] <question, options and recommendation>"`, then wait.
-- Write your report to /home/rpmessner/dev/utils/skills/builds/sk-nb2/report.md, then `hc send t1 "[sk-nb2 report] /home/rpmessner/dev/utils/skills/builds/sk-nb2/report.md"`.
+- Write your report to ~/dev/utils/skills/builds/sk-nb2/report.md, then `hc send t1 "[sk-nb2 report] ~/dev/utils/skills/builds/sk-nb2/report.md"`.
 
 ## Goal
 Ryan: "we should add a nice readme to skills; also we should have a rule about updating readme's, maybe not every single small ticket but toward the end of epics". Deliver both: a README.md a person arriving cold would be glad to find, and the rule placed where it will actually be applied.

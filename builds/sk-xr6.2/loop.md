@@ -1,0 +1,27 @@
+# Loop: sk-xr6.2
+
+- Build name: stage-log
+- Tickets: sk-xr6.2
+- Worktree: ~/dev/utils/stage-log
+- Branch: feat/sk-xr6.2-stage-log
+- Base SHA: 420a3094a7afd342819fc6f2a318923fcd7bf50a
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-sonnet-5-5
+- Brief: ~/dev/utils/skills/builds/sk-xr6.2/brief.md
+- Report: ~/dev/utils/skills/builds/sk-xr6.2/report.md
+- Fix rounds: 0
+- Model policy: default
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2v8
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Restart: 2026-12-18T19:04:41Z previous terminal t2v8, reason startup failed
+- Restart model: anthropic/claude-haiku-5-5
+- Restart terminal: t2vb
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Reviewed: ~/dev/utils/skills/builds/sk-xr6.2/report.md at 2026-12-18T19:44:57Z

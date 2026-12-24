@@ -23,10 +23,10 @@ CLI tests failed first (unknown subcommands), then passed in scratch repos with 
 
 ## Try it
 
-From `/home/rpmessner/dev/utils/skills` after publishing this build and receiving Ryan’s approval, run the new script from the build worktree:
+From `~/dev/utils/skills` after publishing this build and receiving Ryan’s approval, run the new script from the build worktree:
 
 ```bash
-python3 /home/rpmessner/dev/utils/skills-approved/skills/dispatch/scripts/closeout.py approved sk-nda.14
+python3 ~/dev/utils/skills-approved/skills/dispatch/scripts/closeout.py approved sk-nda.14
 ```
 
 Expected (actual URL and PR number assigned on publication):

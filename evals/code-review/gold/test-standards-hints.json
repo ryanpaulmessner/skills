@@ -1,0 +1,3 @@
+{"id": "test-standards-hints", "findings": [
+  {"axis": "standards", "rule": "STD-01", "file": "src/geo.py", "lines": "9", "note": "public function haversine_km has no type hints"}
+]}

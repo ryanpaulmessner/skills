@@ -1,0 +1,34 @@
+# Loop: sk-f6d
+
+- Build name: f6d-gate-time
+- Tickets: sk-f6d
+- Worktree: ~/dev/utils/f6d-gate-time
+- Branch: perf/sk-f6d-gate-time
+- Base SHA: 5bf0c99a19b23c7c281c7dd9475afd540cd685a6
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Stage log: {"at": "2026-12-19T08:04:59Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name f6d-gate-time --branch perf/sk-f6d-gate-time", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T08:04:59Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name f6d-gate-time --branch perf/sk-f6d-gate-time", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T08:39:41Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2y0", "foreman": "t2j7"}
+- Coordinator: t2j7
+- Brief: ~/dev/utils/skills/builds/sk-f6d/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-f6d/report-r2.md
+- Fix rounds: 1
+- Round HEAD: e375aef1ef2158bc8283fd484cb6cf9093019fdb
+- Previous terminal: t2y0
+- Launch: attempted
+- Terminal: t2y0
+- Startup: state=live status=working turn=1
+- Stage log: {"at": "2026-12-19T10:26:33Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review findings sent as a fix round", "evidence": "~/dev/utils/skills/builds/sk-f6d/brief-r2.md", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T10:26:33Z", "kind": "stage", "from": "review", "to": "correct", "graph": "allowed", "reason": "review findings sent as a fix round", "evidence": "~/dev/utils/skills/builds/sk-f6d/brief-r2.md", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-f6d/report-r2.md at 2026-12-19T10:35:06Z
+- Stage log: {"at": "2026-12-19T10:35:06Z", "kind": "stage", "from": "correct", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 47c46b426ef0f694915142c1dd527a6ed1544251", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T10:35:06Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 47c46b426ef0f694915142c1dd527a6ed1544251", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T10:35:11Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/213 at 47c46b426ef0f694915142c1dd527a6ed1544251", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:20:23Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/213 at 47c46b426ef0f694915142c1dd527a6ed1544251", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:22:27Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/213", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:22:28Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 213: gate timings recorded per command, module timeout, skills line moved to house.yaml", "foreman": "t2j7"}

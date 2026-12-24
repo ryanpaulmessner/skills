@@ -1,0 +1,30 @@
+# Loop: sk-o6g
+
+- Build name: o6g-beads
+- Tickets: sk-o6g
+- Worktree: ~/dev/utils/o6g-beads
+- Branch: chore/sk-o6g-beads
+- Base SHA: ae5a2f238f1dec06d4de510ebe9306daba23b447
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-o6g/brief.md
+- Report: ~/dev/utils/skills/builds/sk-o6g/report.md
+- Fix rounds: 0
+- Model policy: default
+- Stage log: {"at": "2026-12-19T17:06:25Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name o6g-beads --branch chore/sk-o6g-beads", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:06:25Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name o6g-beads --branch chore/sk-o6g-beads", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2z5
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T17:06:28Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2z5", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-o6g/report.md at 2026-12-19T17:07:05Z
+- Stage log: {"at": "2026-12-19T17:07:05Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 2f918a6afd2b43d64df892cefb4f15d46bb58df6", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:07:05Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 2f918a6afd2b43d64df892cefb4f15d46bb58df6", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:07:10Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/220 at 2f918a6afd2b43d64df892cefb4f15d46bb58df6", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:08:49Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/220 at 2f918a6afd2b43d64df892cefb4f15d46bb58df6", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:09:02Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/220", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:09:03Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 220: removed the tracked .agents/skills/beads left by bd init; Pi builds no longer see a beads skill", "foreman": "t2j7"}

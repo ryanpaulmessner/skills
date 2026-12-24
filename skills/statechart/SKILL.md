@@ -3,7 +3,7 @@ name: statechart
 description: "Check a TLA+ model of a system that moves between states, such as a product flow, a protocol, or a service, and draw it as a Mermaid statechart. The report gives the shortest path to each state that breaks a rule. Use for /statechart, or to show a bug as a path through states."
 disable-model-invocation: true
 ---
-<!-- house: adapt; from: pstack:pstack/skills/statechart@4dd1d05. Edits: added "In the house planning flow" and the toolchain note under Run. -->
+<!-- house: adapt; from: pstack:pstack/skills/statechart@4dd1d05. Edits: added "In the house planning flow" (direct script run by design-pack, no owner /statechart step) and the toolchain note under Run. -->
 
 # Statechart
 
@@ -11,7 +11,7 @@ The chart shows how a system moves between states, in the words of the person wh
 
 ## In the house planning flow
 
-`design-pack` runs this skill for each state machine a spec adds or changes, and for each app flow with rules that a user moves through over several steps (a ticket from request to done, a draft from save to publish). The "Now" diagram still comes from the code; this skill checks the "Proposed" one.
+`/statechart` is user-invoked (`disable-model-invocation: true`) for standalone use, but `design-pack` runs `scripts/statechart` directly as an agent step—never file an owner step or ask the owner to run `/statechart` during a design pack. Run it for each state machine a spec adds or changes, and for each app flow with rules that a user moves through over several steps (a ticket from request to done, a draft from save to publish). The "Now" diagram still comes from the code; `scripts/statechart` checks the "Proposed" one.
 
 - The reader's rules are the spec's: each line of its state table's rules, and each acceptance check about what a state allows or forbids, becomes an INVARIANT. Use the project's words for state and step labels.
 - Model only what the spec decides. Keep constants small (two users, two tickets) so the chart stays near 20 arrows.
@@ -31,7 +31,7 @@ Work in a scratch folder outside the repo. Write a TLA+ spec and its config. The
 
 The first run installs TLC and Java with mise and needs the network.
 
-House toolchain: install mise with the system package manager (Homebrew on macOS) only with the user's OK; never put binaries in `~/.local/bin` or asdf shims by hand. Without mise, set `TLA2TOOLS` to a `tla2tools.jar` and `JAVA` to a Java 11+ binary. If neither works, post a `chore` card to install the toolchain and wait for it. Never draw the Proposed diagram by hand: that removes the model check.
+House toolchain: when `mise` is already installed (or `TLA2TOOLS` and `JAVA` 11+ are set), `scripts/statechart` runs without asking the user. Install `mise` with the system package manager (Homebrew on macOS) only with the user's OK; never put binaries in `~/.local/bin` or asdf shims by hand. If neither `mise` nor `TLA2TOOLS` + `JAVA` works, stop and ask the user to install the toolchain, through a `chore` card where there is a design pack. Never draw the Proposed diagram by hand: that removes the model check.
 
 ## Write the spec
 

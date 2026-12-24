@@ -1,0 +1,21 @@
+# Loop: sk-mdw
+
+- Build name: pairfocus
+- Tickets: sk-mdw
+- Worktree: ~/dev/utils/pairfocus
+- Branch: feat/sk-mdw-pair-focus
+- Base SHA: 4ec5b6ca62d0305541caf038ec5976da68e8c831
+- Model: openai-codex/gpt-6.3-astra
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Coordinator: t75
+- Brief: ~/dev/utils/skills/builds/sk-mdw/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-mdw/report-r2.md
+- Fix rounds: 1
+- Round HEAD: 2858c152f6860be949dbd12860c927c2865eee3d
+- Previous terminal: t2bz
+- Launch: attempted
+- Terminal: t2bz
+- Startup: state=live status=working turn=1

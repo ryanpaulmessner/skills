@@ -1,0 +1,22 @@
+# Loop: sk-a8h
+
+- Build name: a8h-research-review
+- Tickets: sk-a8h
+- Worktree: ~/dev/utils/a8h-research-review
+- Branch: feat/sk-a8h-research-review
+- Base SHA: a11e6c2abd20ede26b9fb51e6b3e1d810fb9b04d
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-a8h/brief.md
+- Report: ~/dev/utils/skills/builds/sk-a8h/report.md
+- Fix rounds: 0
+- Model policy: default
+- Stage log: {"at": "2026-12-19T18:16:59Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name a8h-research-review --branch feat/sk-a8h-research-review", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:16:59Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name a8h-research-review --branch feat/sk-a8h-research-review", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t30r
+- Startup: state=live status=None turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T20:15:38Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t30r", "foreman": "t2j7"}

@@ -13,7 +13,7 @@ One rationalized agent skill set for Claude Code and pi, built from pinned upstr
 
 ## Rules
 
-- House scripts require Python 3.9+. Check the minimum with `uv run --python 3.9 --no-project python -m unittest discover -s skills/dispatch/scripts`; repeat with `-s scripts`.
+- House scripts require Python 3.9+. Check the minimum with `uv run --python 3.9 --no-project python skills/dispatch/scripts/run_tests.py -s skills/dispatch/scripts`; repeat with `-s scripts`. `run_tests.py` runs each `test*.py` module in its own process, a quarter of the cores at a time, and exits nonzero on any failure.
 
 - This repo’s coordinator treats friction in its own loop as a defect in the skills and files a lesson ticket here.
 - Sources live read-only in `~/dev/utils/skill-sources/`; never edit them, never link them into a harness.

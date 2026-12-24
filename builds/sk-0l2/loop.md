@@ -1,0 +1,23 @@
+# Loop: sk-0l2
+
+- Build name: fallback-keys
+- Tickets: sk-0l2
+- Worktree: ~/dev/utils/fallback-keys
+- Branch: fix/sk-0l2-fallback-keys
+- Base SHA: 4f8724c8b33551a6ec74d45a51ca65ed79dd0a66
+- Harness: agy
+- Model: gemini-4-neon-medium
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Coordinator: t2j7
+- Brief: ~/dev/utils/skills/builds/sk-0l2/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-0l2/report-r2.md
+- Fix rounds: 1
+- Round HEAD: c6ed09659598d79e04e318889a7a731382f17529
+- Previous terminal: t2rq
+- Launch: attempted
+- Terminal: t2rq
+- Startup: state=live status=working turn=1
+- Reviewed: ~/dev/utils/skills/builds/sk-0l2/report-r2.md at 2026-12-18T18:03:44Z

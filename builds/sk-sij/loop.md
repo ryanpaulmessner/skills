@@ -1,0 +1,29 @@
+# Loop: sk-sij
+
+- Build name: sij-round-output
+- Tickets: sk-sij
+- Worktree: ~/dev/utils/sij-round-output
+- Branch: fix/sk-sij-round-previous-terminal
+- Base SHA: b583e3134e80bdfcbf82d5ea70629fb37c7e1bf1
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-sij/brief.md
+- Report: ~/dev/utils/skills/builds/sk-sij/report.md
+- Fix rounds: 0
+- Stage log: {"at": "2026-12-19T05:58:21Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name sij-round-output --branch fix/sk-sij-round-previous-terminal", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:58:21Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name sij-round-output --branch fix/sk-sij-round-previous-terminal", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2x5
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T05:58:24Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2x5", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-sij/report.md at 2026-12-19T06:57:27Z
+- Stage log: {"at": "2026-12-19T07:35:58Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head febd93c202de0916c1fc507525dce75dfc0319de", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:35:58Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head febd93c202de0916c1fc507525dce75dfc0319de", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:53:43Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/208 at 1515f30bbda18c62c943790477c7c4624fd78cfd", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:54:15Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/208 at 1515f30bbda18c62c943790477c7c4624fd78cfd", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:54:43Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/208", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:54:44Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 208: prepare_round strips Previous terminal so a resumed build keeps one; a refused round prints no brief path and says it was rolled back with the rerun command.", "foreman": "t2j7"}

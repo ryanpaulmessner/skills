@@ -1,0 +1,7 @@
+# Discounts
+
+Add `apply_discount(price_cents, percent)` to `src/pricing.py`.
+
+- REQ-1: Return the price after the discount, as an integer number of cents.
+- REQ-2: Clamp `percent` to the range 0 to 100 before use. A negative percent acts as 0; a percent above 100 acts as 100.
+- REQ-3: Round down to the cent.

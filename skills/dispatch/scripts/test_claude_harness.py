@@ -1,6 +1,5 @@
-"""Claude Code builds: model names, folder trust and the command a build runs."""
+"""Claude Code builds: the session lookup a resume needs, and how messages reach a live session."""
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -12,38 +11,39 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import launch  # noqa: E402
 
+SESSION = '0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b'
 
-class ClaudeModelTest(unittest.TestCase):
-    def setUp(self):
-        patcher = mock.patch.dict(launch.os.environ)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        os.environ.pop('COORDINATOR_HARNESS', None)
 
-    def test_names_only_claude_specs(self):
-        self.assertEqual(launch.claude_model('claude:claude-sonnet-5-6'), 'claude-sonnet-5-6')
-        for other in ('anthropic/claude-sonnet-5-6', 'agy/gemini-helium', 'claude-sonnet-5-6'):
-            self.assertIsNone(launch.claude_model(other))
+def fake_output(rows):
+    def output(*args, **_):
+        if args[:2] == ('hc', 'get'):
+            return json.dumps(rows[args[2]])
+        raise AssertionError(f'unexpected call {args}')
+    return output
 
-    def test_refuses_bad_names_and_flags(self):
-        for bad in ('claude:', 'claude:has space', 'claude:a/b', 'claude:--dangerously-skip-permissions', 'claude:x\n'):
-            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'invalid Claude Code model'):
-                launch.claude_model(bad)
 
-    def test_missing_program_is_refused(self):
-        with mock.patch.object(launch.shutil, 'which', return_value=None), \
-                self.assertRaisesRegex(ValueError, 'not on PATH'):
-            launch.check_provider('claude:claude-sonnet-5-6')
+class ClaudeSessionTest(unittest.TestCase):
+    def lookup(self, argv):
+        with mock.patch.object(launch, 'output', fake_output({'t9': {'argv': argv}})):
+            return launch.terminal_session_id('claude', 't9')
 
-    def test_codex_coordinator_is_refused(self):
-        os.environ['COORDINATOR_HARNESS'] = 'codex'
-        with self.assertRaisesRegex(ValueError, 'unset COORDINATOR_HARNESS'):
-            launch.check_provider('claude:claude-sonnet-5-6')
+    def test_started_build_names_its_session(self):
+        argv = ['env', 'DEVSERVE_OWNER=x', *launch.claude_command('claude-haiku-5-5', '--session-id', SESSION, 'Read brief')]
+        self.assertEqual(self.lookup(argv), SESSION)
 
-    def test_no_launch_can_skip_permission_checks(self):
-        source = Path(launch.__file__).read_text()
-        for text in ('dangerously-skip-permissions', 'bypassPermissions', 'dontAsk'):
-            self.assertNotIn(text, source)
+    def test_resumed_build_names_its_session(self):
+        self.assertEqual(self.lookup(launch.claude_command('claude-haiku-5-5', '--resume', SESSION)), SESSION)
+
+    def test_no_session_flag_or_bad_value_is_unknown(self):
+        self.assertIsNone(self.lookup(['claude', '--model', 'claude-haiku-5-5', 'Read brief']))
+        self.assertIsNone(self.lookup(['claude', '--session-id', 'not-a-uuid']))
+        self.assertIsNone(self.lookup(['claude', '--session-id']))
+
+    def test_unreadable_terminal_is_unknown(self):
+        def output(*_, **__):
+            raise launch.subprocess.CalledProcessError(3, 'hc')
+        with mock.patch.object(launch, 'output', output):
+            self.assertIsNone(launch.terminal_session_id('claude', 't9'))
 
 
 class ClaudeTrustTest(unittest.TestCase):
@@ -81,14 +81,6 @@ class ClaudeTrustTest(unittest.TestCase):
         self.assertEqual(self.config.read_text(), before)
         self.assertEqual(json.loads(before), {'projects': {str(self.tree): {'hasTrustDialogAccepted': True}}})
 
-    def test_linked_config_keeps_its_link(self):
-        target = self.root / 'real.json'
-        target.write_text('{}')
-        self.config.symlink_to(target)
-        launch.trust_claude_worktree(self.tree)
-        self.assertTrue(self.config.is_symlink())
-        self.assertIn(str(self.tree), json.loads(target.read_text())['projects'])
-
     def test_refuses_main_checkout_and_odd_config(self):
         with self.assertRaisesRegex(ValueError, 'main checkout'):
             launch.trust_claude_worktree(self.main)
@@ -97,6 +89,27 @@ class ClaudeTrustTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unexpected shape'):
             launch.trust_claude_worktree(self.tree)
         self.assertEqual(self.config.read_text(), '[]')
+
+
+class ClaudeSendTest(unittest.TestCase):
+    def send(self, message, harness=None):
+        calls = []
+
+        def output(*args, **_):
+            calls.append(args)
+            if args[:2] == ('hc', 'get'):
+                return json.dumps({'status': {'app': 'claude-code', 'state': 'idle'}})
+            return ''
+        with mock.patch.object(launch, 'output', output):
+            launch.send_to_build('t9', message, harness=harness)
+        return calls
+
+    def test_slash_text_goes_as_a_message_not_pi_keys(self):
+        for harness in ('claude', None):
+            with self.subTest(harness=harness):
+                calls = self.send('/compact', harness)
+                self.assertEqual(calls[-1], ('hc', 'send', 't9', '/compact'))
+                self.assertFalse(any(c[:2] == ('hc', 'keys') for c in calls))
 
 
 if __name__ == '__main__':

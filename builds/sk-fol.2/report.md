@@ -30,13 +30,13 @@ Followed the rewritten live reads by hand at `2026-12-12T22:32:51-05:00`. `hc ls
 Actual filtered-list response from `hc ls --all --label ticket=sk-fol.2`:
 
 ```json
-{"hidden_finished":0,"terminals":[{"address":"t13","agent":"pi","cwd":"/home/rpmessner/dev/utils/sk-orient","name":"sk-orient","parent":"t1","state":"live","status":"working","turn":0,"where":"sk-orient / 1"}]}
+{"hidden_finished":0,"terminals":[{"address":"t13","agent":"pi","cwd":"~/dev/utils/sk-orient","name":"sk-orient","parent":"t1","state":"live","status":"working","turn":0,"where":"sk-orient / 1"}]}
 ```
 
 Relevant `hc get t13 --json` fields:
 
 ```json
-{"address":"t13","cwd":"/home/rpmessner/dev/utils/sk-orient","die_with_parent":false,"labels":{"herdr.space":"sk-orient","ticket":"sk-fol.2","where":"sk-orient / 1"},"parent":"t1","state":"live","status":{"app":"pi","state":"working"},"turn":0}
+{"address":"t13","cwd":"~/dev/utils/sk-orient","die_with_parent":false,"labels":{"herdr.space":"sk-orient","ticket":"sk-fol.2","where":"sk-orient / 1"},"parent":"t1","state":"live","status":{"app":"pi","state":"working"},"turn":0}
 ```
 
 The filtered list does not print labels; `get` supplies them. Both manuals and `hc ls/get/read --help` confirmed the documented command forms. Offline `foreman show` and `foreman doc path loop/report sk-fol.2 --json` succeeded.

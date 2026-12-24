@@ -1,0 +1,37 @@
+{
+  "base": "2369424188e0647cc41ed653fc5a650a1ddf5772",
+  "tip": "47c46b426ef0f694915142c1dd527a6ed1544251",
+  "gates": [
+    {
+      "command": "python3 .claude/skills/verify-factory-stage-log/check.py",
+      "exit": 0,
+      "time": "2026-12-19T10:27:22.869591+00:00"
+    },
+    {
+      "command": "python3 scripts/check.py",
+      "exit": 0,
+      "time": "2026-12-19T10:27:22.914979+00:00"
+    },
+    {
+      "command": "python3 skills/dispatch/scripts/repo_factory.py --require",
+      "exit": 0,
+      "time": "2026-12-19T10:27:22.953501+00:00"
+    },
+    {
+      "command": "nice -n 19 python3 skills/dispatch/scripts/run_tests.py -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-19T10:30:57.073149+00:00"
+    },
+    {
+      "command": "uv run --python 3.9 --no-project python skills/dispatch/scripts/run_tests.py -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-19T10:34:20.423645+00:00"
+    },
+    {
+      "command": "uv run --python 3.9 --no-project python skills/dispatch/scripts/run_tests.py -s scripts",
+      "exit": 0,
+      "time": "2026-12-19T10:34:20.758109+00:00"
+    }
+  ],
+  "tested": "ef56b4267cfd537a75a8058bed60878d01b40258"
+}

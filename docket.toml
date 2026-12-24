@@ -1,5 +1,5 @@
 prefix = "sk"
 
 [docs]
-allow = ["skills/**/*.md", "skills/**/*.html", "agents/*.md", "reports/*.md"]
+allow = ["skills/**/*.md", "skills/**/*.html", "agents/*.md", "reports/*.md", "factory/**/*.md", ".claude/skills/**/*.md"]
 legacy = ["drafts", "research"]

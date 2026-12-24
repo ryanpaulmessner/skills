@@ -22,7 +22,7 @@ test at skills/walkthrough/scripts/test_walkthrough.cjs:4:1
   -   selector: '#form button'
   - }
   
-      at TestContext.<anonymous> (/Users/ryanmessner/dev/skills-worktrees/walkthrough/skills/walkthrough/scripts/test_walkthrough.cjs:5:10)
+      at TestContext.<anonymous> (~/dev/skills-worktrees/walkthrough/skills/walkthrough/scripts/test_walkthrough.cjs:5:10)
       at Test.runInAsyncScope (node:async_hooks:226:14)
       at Test.run (node:internal/test_runner/test:1382:25)
       at Test.start (node:internal/test_runner/test:1242:17)

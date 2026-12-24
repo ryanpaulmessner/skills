@@ -1,0 +1,27 @@
+# Loop: sk-xr6.3
+
+- Build name: factory-model
+- Tickets: sk-xr6.3
+- Worktree: ~/dev/utils/factory-model
+- Branch: feat/sk-xr6.3-factory-model
+- Base SHA: 420a3094a7afd342819fc6f2a318923fcd7bf50a
+- Harness: pi
+- Model: anthropic/claude-sonnet-5-5
+- Model policy: default
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Restart: 2026-12-18T19:04:46Z previous terminal t2v9, reason startup failed
+- Restart model: anthropic/claude-haiku-5-5
+- Restart terminal: t2vc
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Coordinator: t2j7
+- Brief: ~/dev/utils/skills/builds/sk-xr6.3/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-xr6.3/report-r2.md
+- Fix rounds: 1
+- Round HEAD: 27c35c355ac132c444e6b6899d8124f5f71104d7
+- Terminal: t2vc
+- Reviewed: ~/dev/utils/skills/builds/sk-xr6.3/report-r2.md at 2026-12-18T20:43:37Z

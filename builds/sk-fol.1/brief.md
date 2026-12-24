@@ -9,7 +9,7 @@ You are a build session. Your coordinator is the Claude Code session in Herdr te
 - Never run a foreman service verb (ask, wait, answer, card-reply, epic, dispatch, progress, report, review, changes, commit, attach, detach, session, coordinator) and never start the foreman units. Ticket and document verbs are fine.
 - Never stop or restart herdr-core or quit the Herdr app. Never kill, send to or remove a terminal you did not start.
 - A question for the user goes to the coordinator: `hc send t1 "[sk-fol.1 question] <question, with your recommended answer>"`. Then wait for the answer in your own terminal. Do not guess on anything that changes what gets built.
-- When done, write your report to `/home/rpmessner/dev/utils/skills/builds/sk-fol.1/report.md` (that exact path, in the main checkout), then run `hc send t1 "[sk-fol.1 report] /home/rpmessner/dev/utils/skills/builds/sk-fol.1/report.md"`.
+- When done, write your report to `~/dev/utils/skills/builds/sk-fol.1/report.md` (that exact path, in the main checkout), then run `hc send t1 "[sk-fol.1 report] ~/dev/utils/skills/builds/sk-fol.1/report.md"`.
 
 ## Read first
 
@@ -29,7 +29,7 @@ How this very build was launched, as the working example to generalise:
 ```
 hc run --bg --outlive-parent --name sk-fol-1 --cwd ~/dev/utils/sk-fol-1 \
   --label ticket=sk-fol.1 --label herdr.space=sk-fol-1 \
-  pi "Read /home/rpmessner/dev/utils/skills/builds/sk-fol.1/brief.md and do what it says."
+  pi "Read ~/dev/utils/skills/builds/sk-fol.1/brief.md and do what it says."
 ```
 
 Out of scope: do not delete the old scripts or the `foreman-wait` extension (ticket sk-fol.3), do not rewrite `orient` (sk-fol.2), and do not edit `~/dev/AGENTS.md` (outside this repo: put the proposed build-session line in your report). The end-to-end run with Ryan watching is the coordinator's job after your report; make the skill ready for it.

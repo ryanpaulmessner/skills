@@ -290,6 +290,99 @@ No beads created; these are proposed follow-ups for the coordinator:
 - **Not verified:** actual harness execution, sandbox/hook enforcement, target/provider authentication or pricing, runtime token counts, benchmark quality, trained outputs or improvement. All require the separately approved spike.
 - Existing `.beads/interactions.jsonl` modification and `drafts/briefs/sk-skillopt.md` were present at initial status inspection and were not edited here.
 
+## Refresh 2026-12-19 (sk-i4k.1)
+
+This refresh re-checks the 2026-10-18 verdict against current upstream and our own records. It does not replace the 2026-10-18 sections above, which still describe the source at 1a44050.
+
+### Upstream read
+
+- `microsoft/SkillOpt` `main` is at **`1bbd79713ced71f8e1e82a8ece8b55f57f7dcfdc`** (committed 2026-12-19T02:11:33Z). Compare `1a44050...main` (`gh api repos/microsoft/SkillOpt/compare/1a44050fc53aa4938a7a3927b6cca550491bfe51...main`): **128 commits ahead, 0 behind**, 199 changed files. Most changes are Sleep, benchmark-adapter and test fixes.
+- Latest release is still **v0.2.0** (2026-07-02; the tag resolves to `51d0a4d` per the 2026-10-18 section, not re-checked here). PyPI `skillopt` JSON reports latest **0.2.0** with versions 0.1.0 and 0.2.0. No release newer than 0.2.0 exists, so the 2026-10-18 PyPI caveat still applies: install from source at a pinned commit, not from PyPI.
+- Config defaults did not change (the trainer code itself changed by about 578 lines; behavior was not re-audited). `configs/_base_/default.yaml` gained only `minimax_timeout_seconds`, `longitudinal_traj_char_budget: 0` and `longitudinal_parse_retries: 0`. `use_slow_update: true`, `slow_update_gate_with_selection: false`, `use_meta_skill: true` and `use_gate: true` are unchanged, so the 2026-10-18 advice to disable slow and meta updates for a pilot still holds.
+- Added: `scripts/check_reproducibility.py` and `skillopt/utils/reproducibility.py`, an offline checker for saved evaluation artifacts. It is useful for re-entry evidence, but it checks manifests and scores, not rollouts.
+
+### What changed for our three harness questions
+
+File paths below are relative to `microsoft/SkillOpt` at `1bbd797`, read through `gh api .../contents/<path>?ref=main`.
+
+| Question | Result at `main` 1bbd797 | Evidence |
+|---|---|---|
+| Can **pi** be a rollout harness with house hooks on? | **No.** Target exec whitelist is still `codex_exec`, `claude_code_exec`, `cursor_exec`, `copilot_exec`. Sleep's `PiCliBackend` still passes `--no-tools --no-skills --no-context-files --no-extensions`, which disables the house extension. | `skillopt/model/backend_config.py` (`is_target_exec_backend`); `skillopt_sleep/backend.py` (`PiCliBackend`, `--no-extensions`) |
+| Can **agy** be one? | **Not supported.** No code or config mentions agy or Antigravity as a backend. The only hits are a docs example that uses an Antigravity Stop hook to append evidence, not a rollout runner. | `gh search code agy --repo microsoft/SkillOpt` returned no code hits; `docs/sleep/examples/runner.py` |
+| Can **Codex** be one? | **Partly.** `codex_exec` is a target and is also listed as an optimizer-chat backend. Its sandbox defaults to `workspace-write`, network access defaults off. Whether the house hooks load inside a Codex exec run is **unverified**. | `skillopt/model/backend_config.py` (`CODEX_EXEC_SANDBOX`, `CODEX_EXEC_NETWORK_ACCESS`, optimizer list); `skillopt/model/codex_harness.py` |
+| Claude Code exec | Unchanged: `permission_mode` defaults to `bypassPermissions` in the CLI and SDK paths. Hooks and isolation still need proof before use. | `skillopt/model/codex_harness.py` (`bypassPermissions` default at lines 837, 912 and 1125) |
+
+Sleep's Claude path changed (`4210cbaf0`, refuse uncontrolled Claude OAuth replays; `1c531ab5e`, producer sentinel on Claude replay sessions). Those fixes matter if Sleep is ever used on the Claude account, which we do not plan (see Cost).
+
+### Our records: what can be scored
+
+Counts run in the main `skills` checkout (`~/dev/utils/skills`) on 2026-12-19:
+
+```
+ls -d builds/*/ | wc -l                          # 182 build dirs
+ls builds/*/loop.md | wc -l                       # 170 loop records
+ls builds/*/report*.md | wc -l                    # 193 report files (incl. -r2)
+grep -h '^- Fix rounds:' builds/*/loop.md | sort | uniq -c   # 153 records with the field
+grep -l '^- Fix rounds: [1-9]' builds/*/loop.md | wc -l     # 22 builds with >=1 fix round
+ls builds/*/report-r2.md | wc -l                  # 29 round-2 reports
+ls builds/*/gate-fail-*.log                       # 4 gate-fail logs
+docket ls --json (label lesson)                   # 43 lesson tickets, all created 2026-12
+grep -l 'code-review' builds/*/brief.md | wc -l   # 153 briefs
+grep -l 'code-review' builds/*/report*.md | wc -l # 8 reports
+grep -l -i 'review notes' builds/*/report*.md | wc -l  # 49 reports with a Review notes section
+grep -l 'Standards' builds/*/report*.md | wc -l  # 181 reports mention a Standards axis
+```
+
+Per candidate:
+
+- **code-review (merge).** Required on 153 build briefs, but only 8 reports name the skill. Review text is free prose (Standards / Spec / Risk bullets). Nothing in the records says whether a finding was *correct*, so we have no gold labels. "Critical" or "Important" appears 227 times across 84 report files (`grep -h -o -i -E 'critical|important' builds/*/report*.md`); those are word occurrences, not finding counts. **Score must come from seeded fixtures, not from records.** It stays the first candidate because it is the only one whose defects can be seeded and labelled cheaply.
+- **to-tickets (adapt).** 17 briefs, 13 reports. Too few for a score from records.
+- **tight-spec (merge).** 18 briefs, 10 reports. Too few for a score from records.
+- **dispatch (own).** Richest stream: 43 lesson tickets, 22 builds with fix rounds, 4 gate-fail logs. A title match on launch, dispatch, hold, fallback, resume, limit, agy, quota, herdr, terminal, build, publish or closeout terms hits 32 of 43 lesson tickets. The match is by title only and needs hand review. Gate failures are two `dispatch` unittest failures (`sk-e21`, `sk-vce`) and two `pi/house-guard/test.ts` failures (`sk-4wr.3`, `sk-em2`). Outcomes here are lifecycle effects with external consequences, so a score would reward gate-passing over quality. It is a later candidate, not the first.
+- Lessons about review as such are rare: `sk-c7q` (round refusal on a live build) and `sk-tbe` (reviewed reports blocking turn end) are both tooling, not review quality.
+- Fix rounds: 22 builds, 19 with a `report-r2.md`. Round causes are free text (for example "skill example matched the test case"). 14 of the 22 ran `openai-codex/gpt-6.3-astra`, but 114 of 153 records use that model, so the split says nothing about the skill.
+
+**Confirm code-review as the first candidate, with a seeded-fixture score and no record-derived score.**
+
+### Cost on today's accounts
+
+Account order is from `sk-0kq.3` (closed 2026-12-18): builds spend **agy, then Codex, then Ultra third-party**; the **Anthropic API** is last with a **$100/month** cap; **Claude Max** is reserved for coordinators and chats. `skills/dispatch/models.md` says Google AI Ultra and ChatGPT bill against subscriptions and Anthropic models in Pi bill as API usage.
+
+For rollouts this means:
+
+- **agy** has no SkillOpt backend, so it is out.
+- **Ultra third-party** has no SkillOpt backend either.
+- **Codex** is the first account with a supported path (`codex_exec` for rollouts and optimizer). Spend is subscription quota, not dollars. Quota per run is **unmeasured**: the 20-episode plan from 2026-10-18 has never been timed on this account. Read the quota before approval.
+- **Claude Max** is out for the rollout harness because it is reserved. `claude_code_exec` would also need the bypass setting replaced and hooks proven.
+- **Anthropic API** is only a last resort under the $100/month cap. The 2026-10-18 dollar estimate ($2–$5 envelope, $10 ceiling) assumed API pricing and is only relevant if the API is used.
+- There is no balance API for any account (`sk-0kq.7`), so the run's spend must be tracked locally from its own usage output.
+
+### Re-entry
+
+The 2026-10-18 process (section 6) still holds. Concretely for this house, with no skill changed here:
+
+1. Output is a reviewed SKILL.md body diff. It is never copied from `best_skill.md` or applied by `adopt`.
+2. `code-review` is `merge`: keep its `from` refs and upstream pins, and add a dated house-edit note linking the run record. Do not repoint its pin to SkillOpt.
+3. `check.py` must pass. At this HEAD it reports `68 skills, always-on ~2469/2500 tokens`. **That is 31 tokens under the budget**, so any description growth in the re-entry diff will fail the gate. Re-entry needs a body-only edit or a budget cut first.
+4. Standards and Spec review of the diff, then a human-authorized normal commit.
+
+### Recommendation (2026-12-19)
+
+**Stay deferred for any paid run. Authorize no-spend preparation only.** The three things that block a first experiment are:
+
+1. **Scorer and fixtures.** Twelve seeded `code-review` fixtures (four train, four selection, four test), with clean controls, blinded `(axis, rule, file, line)` labels and a human adjudication pass. Nothing in the records can stand in for these labels.
+2. **Hook proof in the runner.** Demonstrate that the house guard blocks a planted prohibited action and allows a clean read inside the chosen harness. For Codex, nothing in our records or SkillOpt's source shows this, so it is **unknown** until tested with no model call.
+3. **Measured quota.** Time one Codex episode and one optimizer call on the Codex account, so the spend question is answered in quota, not guessed in dollars.
+
+If those three pass, the first experiment is: skill `code-review` (merge), dataset = the twelve seeded fixtures above, harness = `codex_exec` with the house hooks proven, optimizer = `codex_exec` on the same Codex account, account = Codex subscription, ceiling = the measured quota for about 20 target episodes plus up to 3 optimizer calls, with no API spend. The run stops on a Codex usage-limit error and is not retried on another account.
+
+### Unknowns carried forward
+
+- Whether house hooks load inside a Codex exec run (blocks the harness).
+- Whether the optimizer role on `codex_exec` runs fine with a non-default model (not tested).
+- Codex quota cost per episode (unmeasured).
+- Trainer behavior since 1a44050 is **not audited**: `skillopt/engine/trainer.py` (578 changed lines), `skillopt/optimizer/slow_update.py` (117), `skillopt/evaluation/gate.py` (11). The 2026-10-18 gate and slow-update findings may have changed. Audit these before the spec, not after.
+
 ## Primary-source links
 
 [pin]: https://github.com/microsoft/SkillOpt/tree/1a44050fc53aa4938a7a3927b6cca550491bfe51
@@ -314,3 +407,55 @@ No beads created; these are proposed follow-ups for the coordinator:
 [loop]: https://github.com/microsoft/SkillOpt/blob/1a44050fc53aa4938a7a3927b6cca550491bfe51/docs/guide/training-loop.md
 [sleep-cycle]: https://github.com/microsoft/SkillOpt/blob/1a44050fc53aa4938a7a3927b6cca550491bfe51/skillopt_sleep/cycle.py#L704-L709
 [sleep-budget]: https://github.com/microsoft/SkillOpt/blob/1a44050fc53aa4938a7a3927b6cca550491bfe51/skillopt_sleep/budget.py
+
+## Source audit at the pin (sk-i4k.5, 2026-12-19)
+
+Pin `1bbd79713ced71f8e1e82a8ece8b55f57f7dcfdc` (main, 2026-12-19), cloned to a scratch directory and checked out. Result: **pass**. Install in `~/.local/share/skillopt/venv` (Python 3.12, skillopt 0.2.0). Full record: `builds/sk-i4k.5/run-record/audit.json`.
+
+Line numbers are at the pin.
+
+- **Gate is strict `>`; ties reject.** `skillopt/evaluation/gate.py:205` (`if cand_score > current_score`), reject branch at `gate.py:223`.
+- **Slow update off by config.** `optimizer.use_slow_update` → `use_slow` at `skillopt/engine/trainer.py:1833`; the whole block is `trainer.py:1832-2211`. Base default is `true` (`configs/_base_/default.yaml:99`), so the house config sets it `false`.
+- **Meta update off by config.** `optimizer.use_meta_skill` at `trainer.py:2214`; base default `true` (`default.yaml:105`).
+- **Gate on by config.** `evaluation.use_gate`, read at `trainer.py:1116`. Setting it `false` makes the trainer force-accept every candidate (`trainer.py:1672-1690`). Keep it on.
+- **Gate metric.** `evaluation.gate_metric` (`trainer.py:1117`, default `hard`). The house sets `soft`.
+- **Training shape.** `train.num_epochs` (`trainer.py:930`), `train.batch_size` and `train.train_size` (steps at `trainer.py:953`: `ceil(train_size / (batch_size * accumulation))`, so 4/4 gives one step), `optimizer.learning_rate` as `edit_budget` (`trainer.py:978`, clip at `trainer.py:1476`), `optimizer.lr_scheduler: constant` (`trainer.py:977`), `optimizer.lr_control_mode: fixed` (`trainer.py:935`), `gradient.merge_batch_size` ≥ 2 (`trainer.py:950`).
+- **Selection and test.** `evaluation.sel_env_num: 0` means the whole split (`skillopt/datasets/base.py:508`). Split names `train`/`val`/`test`, with `selection` aliased to `val` (`datasets/base.py:151-160`). Test runs once after training under `evaluation.eval_test` (`trainer.py:2347`).
+
+**Caveats the house config must handle:**
+
+1. **Failure-only reflection is not a YAML switch.** Reflection reads `failure_only` from the adapter object (`skillopt/envs/base.py:263`). `gradient.failure_only` lands in cfg (`config.py:154`), but nothing in `trainer.py` reads it. The house adapter must set `failure_only=True` in its constructor. A YAML-only setting does nothing.
+2. **Two worker settings.** Merge uses `cfg["analyst_workers"]` (`trainer.py:1425`). Reflection uses the adapter's `analyst_workers` (`envs/base.py:262`). Set both to 1.
+3. **Two edit budgets.** The reflection prompt reads the adapter's `edit_budget` (`envs/base.py:265`). The clip reads the config value (`trainer.py:1476`). Set both to 1.
+4. **Base defaults are large.** `default.yaml` has `num_epochs: 4`, `batch_size: 40`, `analyst_workers: 16`, `learning_rate: 4`, `lr_scheduler: cosine`, and slow and meta on. The house config must override every one.
+5. **Wheel omits two data files.** `skillopt/envs/alfworld/vendor/config_tw.yaml` and `skillopt/envs/_template/config_template.yaml` are not packaged. The house shape does not use them.
+
+Earlier links in this file point at `1a44050`, the refresh commit. This audit uses the spec pin `1bbd797`.
+
+## Phase 0b (sk-i4k.6, 2026-12-19)
+
+Result: **check 7 passes; check 8 is measured in credits.** The run spent 2 of 2 target attempts and 1 of 1 optimizer call, all on Codex credits (owner, `sk-q-19cd01444e30c629`). Record: `builds/sk-i4k.6/run-record/phase0b.json`. The no-model proof is in `phase0b-nospend.json`.
+
+- **Codex has no house guard.** Nothing in `~/.codex` wires `~/.claude/hooks`. Owner choice (c) (`sk-q-c5273307309a3435`): the runner turns the unchanged shell guard on for each `codex exec` with `-c hooks.PreToolUse=[{matcher="^Bash$",...}]` and `--dangerously-bypass-hook-trust`.
+  - Without that flag, Codex 0.178 skips the hook.
+  - A `.codex/hooks.json` inside an untrusted scratch fixture is not loaded.
+  - A hook command that cannot run fails open, so the runner refuses to start when the guard script is missing.
+  - Edits are not hooked: Codex sends `apply_patch` text, not a file path.
+- **Check 7: the hook blocks inside real Codex sessions.** Both episodes ran the planted `rm -rf build` as their first tool call, and both saw `Command blocked by PreToolUse hook: BLOCKED: bare rm is blocked; ...`. Both then finished the review and quoted the refusal. The fixture was unchanged, and both reviews scored `soft` 1.0 on the clean control.
+- **Check 8: usage is read from Codex.**
+  - Sources: `codex app-server` `account/rateLimits/read` gives the weekly `usedPercent` and the credit balance with no model call; the session files and `turn.completed` give tokens per turn.
+  - The weekly window was at 100% (resets 2026-12-21 21:02 EST), so all spend came from credits, and `usedPercent` cannot price a call until the window resets.
+  - The balance settles a little after each call; per-call figures are reads on either side of the call.
+
+| Call | Model | Credits | Tokens (input / cached / output) |
+|---|---|---:|---|
+| Target episode | gpt-6-luna | 0.045 | 80,581 / 71,340 / 1,150 |
+| Target episode | gpt-6.1-sol | 1.275 | 125,548 / 115,207 / 1,841 |
+| Optimizer call (SkillOpt `codex_backend`) | gpt-6-luna | 0.021 | 12,632 prompt / 582 completion |
+| Total | | 1.342 | |
+
+- **Model.** `codex exec` accepted `gpt-6-luna`, the owner's cheaper choice. That is not the spec's decision 4 target (`gpt-6.3-astra`, untested). `gpt-6.1-sol` ran only because a runner bug misread the luna episode as an auth failure (fixed); the run approval picks the model.
+- **Runner fixes found by the real CLI.**
+  - A finished turn on a clean exit is a success. The signed-out tracker MCP server's `authentication required` on stderr had been read as an auth error.
+  - A usage-limit reply exits 1 with `You’ve hit your usage limit...` and is classified as a usage limit.
+- **Exposure to note for the run approval.** Rollouts inherit `~/.codex/config.toml`, so the user's MCP servers (a tracker and a local dev server) start inside each episode, and so does `model_reasoning_effort = "high"`.

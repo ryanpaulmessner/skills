@@ -12,7 +12,10 @@ import sys
 
 
 REFUSAL = "Only the docket window writes approvals. The owner approves on docket's Pull requests tab."
+OWNER_REFUSAL = "Docket owner records are written only by docket: ask the owner through a docket question."
 STORE = Path('docket/approvals')
+# docket-sh3.7: owner records live under <data>/docket/records/<repo>-<hash>/, one child per repo.
+RECORDS = Path('docket/records')
 
 
 @cache
@@ -58,10 +61,22 @@ def targets(path):
     yield resolve(path.parent) / path.name
 
 
+def owned(text):
+    # Text that names a docket store. Approvals keep their own refusal wherever they sit.
+    if 'docket/approvals' in text or re.search(r'docket/records/[^\s\'"`]*approvals', text):
+        return REFUSAL
+    if 'docket/records' in text:
+        return OWNER_REFUSAL
+    return None
+
+
 def protect(path):
     for target in targets(path):
         if target.is_relative_to(data / STORE) or target.is_relative_to(resolve(data / STORE)):
             sys.exit(REFUSAL)
+        for root in (data / RECORDS, resolve(data / RECORDS)):
+            if target.is_relative_to(root):
+                sys.exit(REFUSAL if 'approvals' in target.relative_to(root).parts else OWNER_REFUSAL)
         for folder in (target, *target.parents):
             if folder.name != 'approvals' or folder.parent.name != 'docket':
                 continue
@@ -71,6 +86,66 @@ def protect(path):
                 parent = parent.parent
             if common(parent) == base or base.name == '.git':
                 sys.exit(REFUSAL)
+
+
+# Commands whose operands are deleted (mv: its sources; find: its start paths, with -delete).
+REMOVERS = {'rm', 'rmdir', 'unlink', 'shred', 'trash', 'trash-put'}
+
+
+def mv_operands(args):
+    # GNU mv: options may follow operands, -- ends them, and -t/--target-directory take a value.
+    # Returns (operand indices, whether a target directory was given). -T cancels a target.
+    operands, target, no_target, ends = [], False, False, False
+    i = 1
+    while i < len(args):
+        arg = args[i]
+        if ends or not arg.startswith('-') or arg == '-':
+            operands.append(i)
+        elif arg == '--':
+            ends = True
+        elif arg.startswith('--'):
+            name, equals, _ = arg[2:].partition('=')
+            if name and 'target-directory'.startswith(name):
+                target = True
+                if not equals:
+                    i += 1
+            elif name and 'no-target-directory'.startswith(name) and len(name) > 3:
+                no_target = True
+            elif name and 'suffix'.startswith(name) and not equals:
+                i += 1
+        else:
+            # Short options cluster: -vt DIR, -tDIR, -Tf. A value-taking letter ends the cluster.
+            for position, letter in enumerate(arg[1:], 2):
+                if letter in 'tS':
+                    target = target or letter == 't'
+                    if position == len(arg):
+                        i += 1
+                    break
+                if letter == 'T':
+                    no_target = True
+        i += 1
+    return operands, target and not no_target
+
+
+def removed(args):
+    name = os.path.basename(args[0])
+    if name in REMOVERS:
+        return set(range(1, len(args)))
+    if name == 'mv':
+        operands, target = mv_operands(args)
+        # With a target directory every operand is a source; otherwise the last operand is the destination.
+        return set(operands) if target else set(operands[:-1])
+    if name == 'find' and '-delete' in args:
+        end = next((i for i, a in enumerate(args) if i and a[:1] in ('-', '!', '(')), len(args))
+        return set(range(1, end))
+    return set()
+
+
+def holds_store(path):
+    # A path that contains a docket store (or is one) would delete its owner records or approvals.
+    stores = [data / RECORDS, data / STORE]
+    stores += [resolve(store) for store in stores]
+    return any(store.is_relative_to(target) for target in targets(path) for store in stores)
 
 
 def word(parts):
@@ -105,26 +180,30 @@ def shell(command, cwd):
 
     directories = {cwd}
 
-    def operand(value):
+    def operand(value, removing=False):
         if not value:
             return
-        if '$' in value and 'docket/approvals' in value:
-            sys.exit(REFUSAL)
-        if value.startswith('~/'):
+        if '$' in value and owned(value):
+            sys.exit(owned(value))
+        if value == '~':
+            value = str(Path.home())
+        elif value.startswith('~/'):
             value = str(Path.home() / value[2:])
         for directory in directories:
             try:
                 protect(directory / value)
+                if removing and holds_store(directory / value):
+                    sys.exit(OWNER_REFUSAL)
             except OSError as error:
                 # Arguments include prose and programs which cannot be pathnames.
-                if error.errno not in (errno.ENAMETOOLONG, errno.ENOTDIR) or 'docket/approvals' in value:
+                if error.errno not in (errno.ENAMETOOLONG, errno.ENOTDIR) or owned(value):
                     raise
 
     def program(source):
         for match in re.finditer(r'''(['"`])([^'"`]+)\1''', source):
             operand(match[2])
-        if 'docket/approvals' in source:
-            sys.exit(REFUSAL)
+        if owned(source):
+            sys.exit(owned(source))
 
     def visit(node):
         for redirect in node.get('Redirs', []):
@@ -150,6 +229,7 @@ def shell(command, cwd):
                 raise ValueError
             return node
         shells = {'sh', 'bash', 'zsh', 'dash', 'ksh'}
+        doomed = removed(args)
         for index, arg in enumerate(args[1:], 1):
             if (re.fullmatch('-[a-zA-Z]*c', args[index - 1])
                     and any(os.path.basename(a) in shells for a in args[:index - 1])):
@@ -162,7 +242,7 @@ def shell(command, cwd):
                 operand(arg[2:])
             if '=' in arg:
                 operand(arg.split('=', 1)[1])
-            operand(arg)
+            operand(arg, index in doomed)
         return node
 
     if json.loads(tree, object_hook=visit).get('Type') != 'File':
@@ -184,8 +264,12 @@ try:
         protect(path)
         if raw != path:
             protect(raw)
+        owner = {}
         try:
-            runpy.run_path(str(HOOK))['file_write'](path, cwd)
+            owner = runpy.run_path(str(HOOK))
+            owner['file_write'](path, cwd)
+        except owner.get('QueryFailure', ()) as error:
+            sys.exit(str(error))
         except ValueError:
             sys.exit('Docket: ask the owner through a docket question.')
 except Exception as error:

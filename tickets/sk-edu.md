@@ -22,7 +22,7 @@ After docket pull request 180 (docket-yvy) is installed, 'docket new', 'update' 
 Docket coordinator t1fx, 2026-12-14: pull request https://github.com/rpmessner/docket/pull/180 is open and not merged. Once installed, the unchanged skills cannot file tickets (lessons, to-tickets, sync reports, orient extras), and the close-out test suite fails where it runs the real docket.
 
 ## Touches
-- skills/tickets/SKILL.md (Ticket tool): the rule and headings, text proposed in /home/rpmessner/dev/utils/docket/builds/docket-yvy/report.md under 'External callers to route'
+- skills/tickets/SKILL.md (Ticket tool): the rule and headings, text proposed in ~/dev/utils/docket/builds/docket-yvy/report.md under 'External callers to route'
 - skills/dispatch/SKILL.md line 63 (Next Go) pointing at it, within the 9,800-byte cap
 - Every other place that files or edits a docket ticket: skills/to-tickets, lessons, orient, skills-sync, wayfinder SKILL.md; scripts/sync.py --file-tickets and scripts/test_sync.py; skills/dispatch/scripts/test_closeout.py near line 385 (runs the real 'docket new' in a scratch repo)
 - Parts, in order, before Notes: ## For you, ## Why now, ## Touches, ## Leaves alone, ## How to check, ## Risk or cost, ## Visual change (Yes or No; Yes requires the design label)

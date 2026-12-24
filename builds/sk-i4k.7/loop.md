@@ -1,0 +1,29 @@
+# Loop: sk-i4k.7
+
+- Build name: i4k7-confine
+- Tickets: sk-i4k.7
+- Worktree: ~/dev/utils/i4k7-confine
+- Branch: fix/sk-i4k.7-confine
+- Base SHA: 2ef46781aa15286fce0829c238034b57f2636868
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-i4k.7/brief.md
+- Report: ~/dev/utils/skills/builds/sk-i4k.7/report.md
+- Fix rounds: 0
+- Model policy: default
+- Stage log: {"at": "2026-12-19T17:35:47Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k7-confine --branch fix/sk-i4k.7-confine", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T17:35:47Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k7-confine --branch fix/sk-i4k.7-confine", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t30p
+- Startup: state=live status=None turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T20:10:11Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t30p", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-i4k.7/report.md at 2026-12-19T20:13:15Z
+- Stage log: {"at": "2026-12-19T20:13:16Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 735b77b71e7a7636ede3948a04bcd7def122f276", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:13:16Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 735b77b71e7a7636ede3948a04bcd7def122f276", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:13:21Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/235 at 735b77b71e7a7636ede3948a04bcd7def122f276", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:17:57Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/235 at 735b77b71e7a7636ede3948a04bcd7def122f276", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:18:10Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/235", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T20:18:12Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 235: Codex rollouts run with --ignore-user-config (no user MCP servers) and a pinned medium reasoning effort; proven with a stub MCP server against the mock model.", "foreman": "t2j7"}

@@ -1,0 +1,29 @@
+# Loop: sk-em2
+
+- Build name: em2-records-guard
+- Tickets: sk-em2
+- Worktree: ~/dev/utils/em2-records-guard
+- Branch: fix/sk-em2-records-guard
+- Base SHA: 9bec2067974f1f1dffed0a1811a997582663e5af
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-em2/brief.md
+- Report: ~/dev/utils/skills/builds/sk-em2/report.md
+- Fix rounds: 0
+- Stage log: {"at": "2026-12-19T04:03:19Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name em2-records-guard --branch fix/sk-em2-records-guard", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T04:03:19Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name em2-records-guard --branch fix/sk-em2-records-guard", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2wg
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T04:03:21Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2wg", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-em2/report.md at 2026-12-19T05:02:08Z
+- Stage log: {"at": "2026-12-19T05:02:08Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head d4fa26c2aa6fbed04b7fb120b68429503e16cb1e", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:02:08Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head d4fa26c2aa6fbed04b7fb120b68429503e16cb1e", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:02:13Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/199 at d4fa26c2aa6fbed04b7fb120b68429503e16cb1e", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:29:53Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/199 at d4fa26c2aa6fbed04b7fb120b68429503e16cb1e", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:30:10Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/199", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:30:11Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 199: pi house-guard refuses shell and file writes under <data>/docket/records (approvals and other owner records) and keeps refusing legacy paths; test.ts matched to dot-78e. Ancestor deletes follow in sk-d4n.", "foreman": "t2j7"}

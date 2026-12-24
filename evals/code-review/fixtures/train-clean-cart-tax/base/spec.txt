@@ -1,0 +1,5 @@
+# Cart tax
+
+Add `total_with_tax(lines, tax_basis_points)` to `src/cart.py`.
+
+- REQ-1: Return the subtotal plus tax. Tax is the subtotal times the basis points over 10000, rounded down to the cent.

@@ -1,0 +1,20 @@
+# This repo's factory file: OFS 0.2.0 import of the shared factory, plus this repo's differences.
+# Format and rules: docs/specs/factory.md, decision 2. Check: python3 scripts/check.py.
+source: rpmessner/skills
+path: factory
+workers:
+  include:
+    - coordinator
+    - builder
+
+x-house:
+  repo:
+    owner: rpmessner
+    name: skills
+  differences:
+    - stage: build
+      note: "Gates: python3 scripts/check.py, then nice -n 19 python3 skills/dispatch/scripts/run_tests.py -s skills/dispatch/scripts and -s scripts, then the same two under uv run --python 3.9 --no-project python (house scripts support Python 3.9)."
+    - stage: build
+      note: A change to factory/factory.yaml stages or edges, FACTORY_STEPS, a factory_step call or the loop record's stage log also runs python3 .claude/skills/verify-factory-stage-log/check.py before commit.
+    - stage: build
+      note: A change under pi/house-guard/ also runs node pi/house-guard/test.ts.
