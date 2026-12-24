@@ -1,0 +1,20 @@
+{
+  "pending_instructions": [],
+  "go_outside_queue": [],
+  "board": "work",
+  "needs_attention": [
+    {
+      "id": "sk-xr6.65",
+      "kind": "turn_ended",
+      "terminal": "t744"
+    }
+  ],
+  "unreported": [
+    {
+      "id": "sk-xr6.65",
+      "report": "~/dev/utils/skills/builds/sk-xr6.65/report.md"
+    }
+  ],
+  "stale_holds": [],
+  "finished_epics": []
+}

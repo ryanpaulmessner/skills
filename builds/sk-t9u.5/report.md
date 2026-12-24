@@ -43,7 +43,7 @@ Remaining: coordinator publication, ticket closure and terminal removal. No buil
 ## Try it
 
 ```bash
-cd /home/rpmessner/dev/utils/skills
+cd ~/dev/utils/skills
 python3 ../skills-emptyboard/skills/dispatch/scripts/go-state.py; echo exit=$?
 ```
 

@@ -2,25 +2,25 @@
 
 ## Standing rules
 - You are a build session. Your coordinator is the Claude Code session in Herdr terminal t75. Read `hc --skill` before driving terminals.
-- Work only in /home/rpmessner/dev/utils/skills-gostate on chore/sk-hvo-trim-go-state. One writer per worktree. Start no child agents unless this brief explicitly authorizes them.
+- Work only in ~/dev/utils/skills-gostate on chore/sk-hvo-trim-go-state. One writer per worktree. Start no child agents unless this brief explicitly authorizes them.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.
-- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout /home/rpmessner/dev/utils/skills. Never run a tracker's service verbs or start its units.
+- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout ~/dev/utils/skills. Never run a tracker's service verbs or start its units.
 - Never run `hc` with `XDG_RUNTIME_DIR` changed.
 - Never stop or restart herdr-core or quit Herdr. Never interrupt or kill a terminal you did not start. Terminal removal belongs to the coordinator. Send only to your coordinator or your own authorized children.
 - A question for Ryan goes to the coordinator: `hc send t75 "[sk-hvo question] <question, options and recommendation>"`. Then wait for the answer in your own terminal; do not guess on anything that changes what gets built. If delivery fails, retain the question and report the blocker; silence is not an answer.
-- Write your report to /home/rpmessner/dev/utils/skills/builds/sk-hvo/report.md, not inside this worktree. Then run `hc send t75 "[sk-hvo report] /home/rpmessner/dev/utils/skills/builds/sk-hvo/report.md"`. A failed send does not erase the report: retain its path for recovery.
+- Write your report to ~/dev/utils/skills/builds/sk-hvo/report.md, not inside this worktree. Then run `hc send t75 "[sk-hvo report] ~/dev/utils/skills/builds/sk-hvo/report.md"`. A failed send does not erase the report: retain its path for recovery.
 - If the coordinator re-announces its address, use that address for subsequent questions and reports.
 
 ## Goal
 The skills rely on docket itself for stale claims, and keep only what docket deliberately does not do: reporting a go mark that sits on a blocked or deferred ticket.
 
 ## Read first
-- `docket show sk-hvo` and `docket show sk-ol2` in /home/rpmessner/dev/utils/skills
+- `docket show sk-hvo` and `docket show sk-ol2` in ~/dev/utils/skills
 - skills/dispatch/scripts/go-state.py and test_go_state.py; the 'Marks the queue hides' paragraph in skills/dispatch/SKILL.md; step 3 (Frontier) in skills/orient/SKILL.md
 - `docket --skill`, `docket ready --help`, `docket check --help`, `docket go --help`: the installed docket is newer than when go-state.py was written
 
 ## Tickets
-sk-hvo. Start with `docket update sk-hvo --status in_progress` in /home/rpmessner/dev/utils/skills.
+sk-hvo. Start with `docket update sk-hvo --status in_progress` in ~/dev/utils/skills.
 The coordinator creates new tickets in the main checkout and closes them after verification. Report discovered work rather than creating tickets here.
 
 ## Skills
@@ -49,7 +49,7 @@ Send material blockers to the coordinator with `hc send`. Work until every done 
 ## Done when
 - The report states the result of probes (a), (b), (c) with command output.
 - `python3 -m unittest discover -s skills/dispatch/scripts` passes; the incident case from sk-ol2 is still caught, now by docket (show `docket ready --go --json` output from the scratch repo) or by the script if (a) failed.
-- A go mark on a blocked ticket is still reported: `python3 skills/dispatch/scripts/go-state.py` run in /home/rpmessner/dev/utils/skills lists sk-9ro.3 under go_outside_queue (read-only run).
+- A go mark on a blocked ticket is still reported: `python3 skills/dispatch/scripts/go-state.py` run in ~/dev/utils/skills lists sk-9ro.3 under go_outside_queue (read-only run).
 - `python3 scripts/check.py` and `docket check` pass.
 
 ## Report back

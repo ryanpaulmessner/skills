@@ -1,0 +1,21 @@
+# Loop: sk-4wr.5
+
+- Build name: instructions
+- Tickets: sk-4wr.5
+- Worktree: ~/dev/utils/instructions
+- Branch: feat/sk-4wr.5-instructions
+- Base SHA: 16e5bd69290f576c9dddfe93195929a92f6220df
+- Model: openai-codex/gpt-6.3-astra
+- Design: None: nothing a user sees changes.
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Coordinator: t75
+- Brief: ~/dev/utils/skills/builds/sk-4wr.5/brief-r2.md
+- Report: ~/dev/utils/skills/builds/sk-4wr.5/report-r2.md
+- Fix rounds: 1
+- Round HEAD: 6e880645e93fe1aeb050b74c129f73026a8d59bd
+- Previous terminal: t27w
+- Launch: attempted
+- Terminal: t27w
+- Startup: state=live status=working turn=1

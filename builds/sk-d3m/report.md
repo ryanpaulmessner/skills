@@ -20,7 +20,7 @@ Expect `started at t…`, a focused repo-named Herdr space with Claude Code, the
 After approval and integration into the main checkout, install with:
 
 ```sh
-ln -s /home/rpmessner/dev/utils/skills/skills/dispatch/scripts/coordinator-start ~/.local/bin/coordinator-start
+ln -s ~/dev/utils/skills/skills/dispatch/scripts/coordinator-start ~/.local/bin/coordinator-start
 ```
 
 ## Evidence

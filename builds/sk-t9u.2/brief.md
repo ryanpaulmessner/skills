@@ -2,26 +2,26 @@
 
 ## Standing rules
 - You are a build session. Your coordinator is the Claude Code session in Herdr terminal t75. Read `hc --skill` before driving terminals.
-- Work only in /home/rpmessner/dev/utils/skills-launch on feat/sk-t9u.2-launch-command. One writer per worktree. Start no child agents.
+- Work only in ~/dev/utils/skills-launch on feat/sk-t9u.2-launch-command. One writer per worktree. Start no child agents.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.
-- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout /home/rpmessner/dev/utils/skills (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question new`, `docket hold`, `docket release` or `docket go` on this repo: use a scratch docket repo for any probe.
+- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout ~/dev/utils/skills (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question new`, `docket hold`, `docket release` or `docket go` on this repo: use a scratch docket repo for any probe.
 - Never run `hc` with `XDG_RUNTIME_DIR` changed.
 - Never stop or restart herdr-core or quit Herdr. Never interrupt or kill a terminal you did not start. Terminal removal belongs to the coordinator: stop any test session of yours with `hc kill`, one plain command per line, and list addresses in the report.
 - If a guard refuses a command, do not route around it in any form; report the exact command and refusal.
 - A question for Ryan goes to the coordinator: `hc send t75 "[sk-t9u.2 question] <question, options and recommendation>"`. Then wait for the answer in your own terminal; do not guess on anything that changes what gets built. If delivery fails, retain the question and report the blocker; silence is not an answer.
-- Write your report to /home/rpmessner/dev/utils/skills/builds/sk-t9u.2/report.md, not inside this worktree. Then run `hc send t75 "[sk-t9u.2 report] /home/rpmessner/dev/utils/skills/builds/sk-t9u.2/report.md"`. A failed send does not erase the report: retain its path for recovery.
+- Write your report to ~/dev/utils/skills/builds/sk-t9u.2/report.md, not inside this worktree. Then run `hc send t75 "[sk-t9u.2 report] ~/dev/utils/skills/builds/sk-t9u.2/report.md"`. A failed send does not erase the report: retain its path for recovery.
 - If the coordinator re-announces its address, use that address for subsequent questions and reports.
 
 ## Goal
 A coordinator launches a build with one command that cannot forget a standing rule, a label, the capacity check or the startup check, and cannot start a build whose brief still has blanks.
 
 ## Read first
-- AGENTS.md; `docket show sk-t9u.2` in /home/rpmessner/dev/utils/skills
+- AGENTS.md; `docket show sk-t9u.2` in ~/dev/utils/skills
 - skills/dispatch/SKILL.md: Prepare and brief (the template and its Standing rules block), Launch, Go queue; skills/dispatch/scripts/coordinator-start and its test (style)
-- Real briefs from today as examples of filled slots: /home/rpmessner/dev/utils/skills/builds/sk-nda.5/brief.md, /home/rpmessner/dev/utils/skills/builds/sk-8d0.1/brief.md (two tickets), /home/rpmessner/dev/utils/skills/builds/sk-9ro.3/brief.md (worktree in another repo)
+- Real briefs from today as examples of filled slots: ~/dev/utils/skills/builds/sk-nda.5/brief.md, ~/dev/utils/skills/builds/sk-8d0.1/brief.md (two tickets), ~/dev/utils/skills/builds/sk-9ro.3/brief.md (worktree in another repo)
 
 ## Tickets
-sk-t9u.2. Start with `docket update sk-t9u.2 --status in_progress` in /home/rpmessner/dev/utils/skills.
+sk-t9u.2. Start with `docket update sk-t9u.2 --status in_progress` in ~/dev/utils/skills.
 The coordinator creates new tickets in the main checkout and closes them after verification. Report discovered work rather than creating tickets here.
 
 ## Skills
@@ -45,7 +45,7 @@ The coordinator creates new tickets in the main checkout and closes them after v
 ## Done when
 - Tests cover each refusal and the happy path, including the two-ticket hold and the unconfirmed-startup exit. Each seen failing first.
 - The real scratch check's `hc get` output (name, labels, cwd, die_with_parent false) is quoted in the report.
-- `python3 -m unittest discover -s skills/dispatch/scripts`, `python3 scripts/check.py` (token budget unchanged), `docket check` in /home/rpmessner/dev/utils/skills pass.
+- `python3 -m unittest discover -s skills/dispatch/scripts`, `python3 scripts/check.py` (token budget unchanged), `docket check` in ~/dev/utils/skills pass.
 
 ## Browser checks
 None.

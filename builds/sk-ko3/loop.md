@@ -1,0 +1,21 @@
+# Loop: sk-ko3
+
+- Build name: map-pickup
+- Tickets: sk-ko3
+- Worktree: ~/dev/utils/map-pickup
+- Branch: fix/sk-ko3-map-pickup
+- Base SHA: 77a13752a4cc6427ff75512d0d9bd78b0d8266c7
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-ko3/brief.md
+- Report: ~/dev/utils/skills/builds/sk-ko3/report.md
+- Fix rounds: 0
+- Model policy: default
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2vq
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Reviewed: ~/dev/utils/skills/builds/sk-ko3/report.md at 2026-12-18T20:15:05Z

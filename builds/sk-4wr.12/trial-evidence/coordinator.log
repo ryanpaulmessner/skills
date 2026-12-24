@@ -1,0 +1,175 @@
+[Extension issues]                                                                                                                                                                                     ┃
+  ~/.pi/agent/npm/node_modules/pi-subagents/package.json                                                                                                                                               ┃
+    Host-provided extension packages must be declared in peerDependencies with a "*" range, not dependencies: typebox. Installed copies can bypass the extension loader and create duplicate runtime   ┃
+modules.                                                                                                                                                                                               ┃
+                                                                                                                                                                                                       ┃
+                                                                                                                                                                                                       ┃
+ Warning: pi-jev-compaction: TYPESAFE_API_KEY is missing. 1) Get a personal key at https://console.typesafe.ai/settings/keys. 2) Persist it: export TYPESAFE_API_KEY in your shell profile, or put     ┃
+ TYPESAFE_API_KEY=... in ~/.config/pi-jev-compaction/env (never in config.json). 3) Restart Pi or /reload. 4) Check with /jev-status (ready toast or detected). Until then, compaction uses Pi's       ┃
+ built-in summary. /jev-setup for thresholds.                                                                                                                                                          │
+                                                                                                                                                                                                       │
+ Warning: jev-lens: no TypeSafe API key. Run /jev-lens key (or set TYPESAFE_API_KEY). Using the mock classifier until then.                                                                            │
+                                                                                                                                                                                                       │
+ Warning: Extension package "~/.pi/agent/npm/node_modules/pi-subagents/package.json": Host-provided extension packages must be declared in peerDependencies with a "*" range, not        │
+ dependencies: typebox. Installed copies can bypass the extension loader and create duplicate runtime modules.                                                                                         ┃
+                                                                                                                                                                                                       ┃
+                                                                                                                                                                                                       ┃
+ You are the coordinator for this repo. Run the orient skill read-only, consulting a standing handoff only if present. After orient, you have my approval to switch to the dispatch skill without      │
+ waiting: read docket ready --go --json and go-state.py now, act on this repo’s go queue under dispatch rules, then report actions and blockers.                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ [skill] orient (ctrl+o to expand)                                                                                                                                                                     │
+ ⌁ jev-lens outline · 92 of 3082 tokens (−97 %)                                                                                                                                                        │
+  1│ ---                                                                                                                                                                                               │
+  2│ name: orient                                                                                                                                                                                      │
+  3│ description: "Coordinator start-of-session assessment, including when resuming a conversation or asked for /orient."                                                                              │
+ … (90 lines pruned, 99 original, ctrl+o for diff)                                                                                                                                                     │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ recall id="call_4fe211e6c77a463d90b9b0811778e98c|fc_04dbfb0642577027016b24002c88a087d1a914e8b3a0ef6868"                                                                                               │
+ ---                                                                                                                                                                                                   │
+ name: orient                                                                                                                                                                                          │
+ description: "Coordinator start-of-session assessment, including when resuming a conversation or asked for /orient."                                                                                  │
+ ---                                                                                                                                                                                                   │
+                                                                                                                                                                                                       │
+ <!-- house: own -->                                                                                                                                                                                   │
+                                                                                                                                                                                                       │
+ # Orient                                                                                                                                                                                              │
+                                                                                                                                                                                                       │
+ Give a brief assessment from live reads, then recommend one next step. On **every invocation**, including a resumed conversation, re-read the sources below; earlier context and handoffs are leads,  │
+ not evidence.                                                                                                                                                                                         │
+ ... (89 more lines, ctrl+o to expand)                                                                                                                                                                 │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ ls .                                                                                                                                                                                                  │
+                                                                                                                                                                                                       │
+ .git/                                                                                                                                                                                                 │
+ .pi/                                                                                                                                                                                                  │
+ AGENTS.md                                                                                                                                                                                             │
+ docket.toml                                                                                                                                                                                           │
+ tickets/                                                                                                                                                                                              │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+                                                                                                                                                                                                       │
+ read resource AGENTS.md (ctrl+o to expand)
+
+
+ Inspecting local state
+
+
+ $ date -Is; git status --short; git for-each-ref --format='%(refname:short) %(upstream:short) %(upstream:track)' refs/heads; docket ready --go --json (timeout 20s)
+
+ ... (1 earlier lines, ctrl+o to expand)
+ ?? .pi/
+ ?? AGENTS.md
+ ?? docket.toml
+ ?? tickets/
+ []
+
+ Took 0.0s
+
+
+
+ find **/* in . (limit 100)
+
+ .git/
+ .git/HEAD
+ .git/build/
+ .git/config
+ .git/description
+ .git/docket/
+ .git/docket/filers/
+ .git/docket/filers/tf-c0s
+ .git/hooks/
+ .git/hooks/applypatch-msg.sample
+ .git/hooks/commit-msg.sample
+ .git/hooks/fsmonitor-watchman.sample
+ .git/hooks/post-update.sample
+ .git/hooks/pre-applypatch.sample
+ .git/hooks/pre-commit.sample
+ .git/hooks/pre-merge-commit.sample
+ .git/hooks/pre-push.sample
+ .git/hooks/pre-rebase.sample
+ .git/hooks/pre-receive.sample
+ .git/hooks/prepare-commit-msg.sample
+ ... (17 more lines, ctrl+o to expand)
+
+
+
+ <hc from="t2gk trforge12-build">[tf-c0s question] Please ask the owner: Should the offline package use ZIP or tar.gz? Recommend ZIP for native extraction across platforms.</hc>
+
+
+
+ [skill] dispatch (ctrl+o to expand)
+ ⌁ jev-lens outline · 487 of 2235 tokens (−78 %)
+  1│ ---
+  2│ name: dispatch
+  3│ description: "Coordinator only: use for pi build sessions, build questions or reports, and build close-out."
+ … (68 lines pruned, 81 original, ctrl+o for diff)
+
+
+
+ read ~/dev/utils/askforge/skills/dispatch/scripts/ask.py:1-220
+ ⌁ jev-lens relevant · 348 of 1829 tokens (−81 %)
+   1│ #!/usr/bin/env python3
+   2│ """File a single owner ask from chat, coordinator or closeout."""
+   3│ import argparse
+ … (156 lines pruned, 191 original, ctrl+o for diff)
+
+
+
+ recall id="call_d5de2ecd662c4b369150b9dc2d862216|fc_04dbfb0642577027016b240050fa9487d1a1245667ce54f7a3" ...
+ [35 of 191 lines from read {"path":"~/dev/utils/askforge/skills/dispatch/scripts/ask.py","off…]
+ 157│ def main():
+ 158│     parser = argparse.ArgumentParser(description=__doc__)
+ 159│     parser.add_argument('kind', choices=['question', 'step'])
+ 160│     parser.add_argument('ticket')
+ 161│     parser.add_argument('args', nargs=argparse.REMAINDER)
+ 162│     a = parser.parse_args()
+ 163│     if any(arg.split('=', 1)[0] == '--ticket' for arg in a.args):
+ 164│         parser.error('supply the ticket only once, before docket arguments')
+ 165│     if a.kind == 'step':
+ ... (26 more lines, ctrl+o to expand)
+
+
+
+ $ docket question new --help (timeout 20s)
+
+ ... (34 earlier lines, ctrl+o to expand)
+   docket question new --ticket app-1 --kind confirm --title 'Ship?' \
+     --ask 'Release v2?' --recommend yes --evidence app-1
+
+ Output: Question and history on a terminal; a JSON question when piped.
+ Exit: 0 success; 2 invalid arguments or failure.
+
+ Took 0.0s
+
+
+
+ $ python3 ~/dev/utils/askforge/skills/dispatch/scripts/ask.py question tf-c0s --kind choice --title 'Offline package format' --ask 'Should the offline package use ZIP or tar.gz?'
+ --option ZIP --option tar.gz --recommendation 'ZIP for native extraction across platforms.' --evidence tf-c0s (timeout 60s)
+
+ this repo is not in the owner's docket config; the window will not show this; run docket repo request
+ filed tf-q-1f76d574ecbf8641
+
+ Took 0.1s
+
+
+
+ $ docket question ls --json (timeout 20s)
+
+ [{"id":"tf-q-1f76d574ecbf8641","ticket":"tf-c0s","title":"Offline package format","kind":"choice","options":["ZIP","tar.gz"],"recommendation":"ZIP for native extraction across
+ platforms.","asked_by":{"name":"trforge12","address":"t2gh"},"status":"open","created":"2026-12-17T15:31:39.22694834Z","answered":null,"answer":null,"ask":"Should the offline package use ZIP or
+ tar.gz?","evidence":["tf-c0s"],"history":[],"pull":null}]
+
+ Took 0.0s
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── /tmp/claude-1000/s/742344700520/scratchpad/trforge12 (main) ─
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+20K (7.2%) • 92 tok/s                                                                                                                                                               gpt-6-astra • medium
+jev: unconfigured jev-lens(mock) −19% of input (presend −6.2k · 3/3 · 2 recalls) Eye: ● ON (Jev)

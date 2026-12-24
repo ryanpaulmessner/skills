@@ -1,0 +1,17 @@
+{
+  "base": "318341652a9f5a3464fe7b9c1c7870d0eca7cc1f",
+  "tip": "735b77b71e7a7636ede3948a04bcd7def122f276",
+  "gates": [
+    {
+      "command": "python3 -m unittest discover -s evals/code-review",
+      "exit": 0,
+      "time": "2026-12-19T20:12:01.481659+00:00"
+    },
+    {
+      "command": "python3 scripts/check.py",
+      "exit": 0,
+      "time": "2026-12-19T20:12:01.538537+00:00"
+    }
+  ],
+  "tested": "a6e1198b00164ada87e43a5ce1d1f5c91ba05c2f"
+}

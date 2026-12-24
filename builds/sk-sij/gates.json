@@ -1,0 +1,26 @@
+{
+  "base": "1c7ec7221cec90491481da71182218e929293ec1",
+  "tip": "1515f30bbda18c62c943790477c7c4624fd78cfd",
+  "gates": [
+    {
+      "command": "python3 .claude/skills/verify-factory-stage-log/check.py",
+      "exit": 0,
+      "time": "2026-12-19T07:36:09.832172+00:00"
+    },
+    {
+      "command": "python3 scripts/check.py",
+      "exit": 0,
+      "time": "2026-12-19T07:36:09.905757+00:00"
+    },
+    {
+      "command": "nice -n 19 python3 -m unittest discover -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-19T07:45:25.528052+00:00"
+    },
+    {
+      "command": "uv run --python 3.9 --no-project python -m unittest discover -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-19T07:53:38.377058+00:00"
+    }
+  ]
+}

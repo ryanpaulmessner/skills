@@ -12,13 +12,12 @@ from uuid import UUID
 SESSION = 'ba384330-39d1-4d86-a514-955f0ba36851'
 
 SCRIPT = Path(__file__).resolve().with_name('coordinator-start')
+# Herdr's own environment may carry a build's harness choice; claude and pi launches clear it.
+CLEAR = ['/usr/bin/env', '-u', 'COORDINATOR_HARNESS']
 
 
 class CoordinatorStartTest(unittest.TestCase):
     def setUp(self):
-        harness = os.environ.pop('COORDINATOR_HARNESS', None)
-        if harness is not None:
-            self.addCleanup(os.environ.__setitem__, 'COORDINATOR_HARNESS', harness)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
@@ -49,6 +48,8 @@ if name == 'docket' and args[0] == 'show' and args[2:] == ['--json']:
                           parent='demo-a' if args[1]=='demo-child' else None)))
 elif name == 'docket' and args == ['coordinator', '--json']:
     print(os.environ['DOCKET_REPLY'])
+elif name == 'hc' and args == ['--version']:
+    print(os.environ['HC_VERSION'])
 elif name == 'hc' and args == ['ls', '--json']:
     print(os.environ['LIST'])
 elif name == 'hc' and args[0] == 'get':
@@ -65,8 +66,12 @@ elif name == 'hc' and args[0] == 'get':
     if row.get('role') != 'shell':
         row.setdefault('labels', {}).setdefault('role', row.get('role', 'coordinator'))
     if row['state'] == 'live':
+        row.setdefault('status', {'app': 'claude-code', 'state': 'idle'})
+        row.setdefault('foreground', {'name': 'claude'})
         row.update(json.loads(os.environ['VERIFY']))
     print(json.dumps(row))
+elif name == 'hc' and args[0] in ('label', 'kill'):
+    print('{}')
 elif name == 'hc' and args[0] == 'read':
     row = next(t for t in json.loads(os.environ['LIST'])['terminals'] if t['address'] == args[1])
     print(json.dumps({'complete': True, 'text': row['screen']}))
@@ -103,7 +108,7 @@ elif name == 'hc' and args[0] == 'run':
         number += 1
     address = 't' + str(number)
     records[address] = dict(address=address, state='live', cwd=args[args.index('--cwd') + 1],
-                            role=labels['role'], labels=labels, name=term_name)
+                            role=labels['role'], labels=labels, name=args[args.index('--name') + 1])
     launched.write_text(json.dumps(records))
     print(json.dumps({'address': address, 'state': 'live'}))
 elif name == 'herdr-app' and os.environ['APP'] == 'off':
@@ -137,18 +142,19 @@ else:
             stub.chmod(0o755)
 
     def launch(self, *args, listing='{"terminals":[]}', app='on', caller=None,
-               help_text='  --session-id <uuid>', verify=None, run_error='', spaces=None, concurrent=False):
+               help_text='  --session-id <uuid>', verify=None, run_error='', concurrent=False,
+               hc_version='hc 0.1.23', spaces=None):
         (self.root / 'launched').unlink(missing_ok=True)
-        if spaces is None:
-            spaces = [
-                {'id': 'sp1', 'name': 'demo', 'tabs': [{'terminals': [{'terminal': 't1'}]}]},
-                {'id': 'sp2', 'name': 'other', 'tabs': [{'terminals': [{'terminal': 't2'}]}]},
-                {'id': 'sp3', 'name': 'demo', 'tabs': [{'terminals': [{'terminal': 't3'}]}]},
-            ]
+        spaces = spaces or [
+            {'id': 'sp1', 'name': 'demo', 'tabs': [{'terminals': [{'terminal': 't1'}]}]},
+            {'id': 'sp2', 'name': 'other', 'tabs': [{'terminals': [{'terminal': 't2'}]}]},
+            {'id': 'sp3', 'name': 'demo', 'tabs': [{'terminals': [{'terminal': 't3'}]}]},
+        ]
         env = dict(os.environ, PATH=str(self.root), DOCKET_REPLY=self.docket,
                    HOME=str(self.root), HELP=help_text, TZ='UTC',
                    VERIFY=json.dumps(verify or {}), RUN_ERROR=run_error,
-                   LIST=listing, LOG=str(self.log), APP=app, LAYOUT=json.dumps({'spaces': spaces}))
+                   LIST=listing, LOG=str(self.log), APP=app, LAYOUT=json.dumps({'spaces': spaces}),
+                   HC_VERSION=hc_version)
         env.pop('HC_TERMINAL_ID', None)
         if caller:
             env['HC_TERMINAL_ID'] = caller
@@ -165,7 +171,10 @@ else:
             self.assertEqual(out, result.stdout)
         self.calls = [json.loads(line) for line in self.log.read_text().splitlines()]
         if '--headless' in args:
-            self.assertFalse(any(c[0] == 'herdr-app' for c in self.calls))
+            for call in self.calls:
+                if call[0] == 'herdr-app':
+                    self.assertIn('--pair', args)
+                    self.assertIn(call[1:3], [['ls'], ['do', 'tab.rename']])
         if '--expect' in args and '--pair' not in args:
             self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
         return result
@@ -176,15 +185,23 @@ else:
         run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
         return result.stdout, run
 
-    def non_codex_command(self, run):
-        argv = run[run.index('--') + 1:]
-        self.assertEqual(argv[:3], ['/usr/bin/env', '-u', 'COORDINATOR_HARNESS'])
-        return argv[3:]
-
     def assert_resume(self, run):
-        self.assertEqual(self.non_codex_command(run)[:-1], ['claude', '--resume', SESSION])
+        self.assertEqual(run[run.index('--') + 1:-1], CLEAR + ['claude', '--resume', SESSION])
         self.assertRegex(run[-1], r'closed.*resumed.*new terminal.*\$HC_TERMINAL_ID.*dispatch/recovery\.md'
                          r'.*docket ready --go --json.*go-state\.py.*find your builds.*each live build.*new address')
+
+    def test_untested_hc_warns_once_without_refusing_coordinator_start(self):
+        result = self.launch('--headless', '--json', hc_version='hc 0.1.24')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {'address': 't9'})
+        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        self.assertIn('untested hc 0.1.24', result.stderr)
+        self.assertIn(f'python3 {SCRIPT.with_name("hc-contract.py")}', result.stderr)
+
+    def test_pinned_hc_starts_coordinator_without_warning(self):
+        result = self.launch('--headless', '--json', hc_version='hc 0.1.23')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, '')
 
     def test_issue_start_and_reuse(self):
         coord = self.live('coordinator', 't4')
@@ -196,9 +213,7 @@ else:
         self.assertIn('herdr.space=custom', run)
         self.assertIn('ticket=demo-task', run)
         self.assertIn('role=issue-chat', run)
-        # This repo's agent launches clear COORDINATOR_HARNESS first (upstream ran pi directly).
-        self.assertEqual(run[run.index('--')+1:][:6],
-                         ['/usr/bin/env', '-u', 'COORDINATOR_HARNESS', 'pi', '--model', 'm'])
+        self.assertEqual(run[run.index('--')+1:][:6], CLEAR + ['pi', '--model', 'm'])
         for word in ('demo-task', 'issue-chat.md', 'docket', 'notes', 'questions', 'steps', 'pull requests', 'build documents'):
             self.assertIn(word, run[-1])
         self.assertNotIn('demo-other', run[-1])
@@ -383,9 +398,17 @@ else:
                               args=('--pair',), caller='t3')
         self.assertIn('herdr.space=custom', run)
         self.assertIn('demo-chat: resumed t4', out)
-        self.assertEqual(self.non_codex_command(run)[:-1], ['claude', '--resume', SESSION])
+        self.assertEqual(run[run.index('--') + 1:-1], CLEAR + ['claude', '--resume', SESSION])
         self.assertIn('dispatch/chat.md', run[-1])
         self.assertNotIn('dispatch/recovery.md', run[-1])
+
+    def test_owner_chat_reports_failed_reads_as_unknown(self):
+        chat = (SCRIPT.parent.parent / 'chat.md').read_text()
+        rule = next(line for line in chat.splitlines() if line.startswith('- **Answer from records.**'))
+        self.assertIn('fails or says unavailable', rule)
+        self.assertIn('unknown', rule)
+        self.assertIn('which read failed and why', rule)
+        self.assertIn('never report it as a no', rule)
 
     def test_pair_refuses_changed_role_in_finished_record(self):
         chat = dict(self.finished, role='owner-chat', labels={'role': 'coordinator', 'session': SESSION})
@@ -411,11 +434,11 @@ else:
             session = run[run.index('--session-id') + 1]
             self.assertEqual(UUID(session).version, 4)
             self.assertIn('session=' + session, run)
-            self.assertEqual(self.non_codex_command(run)[:-1], ['pi', '--model', model, '--session-id', session])
+            self.assertEqual(run[run.index('--') + 1:-1], CLEAR + ['pi', '--model', model, '--session-id', session])
         rows = json.loads((self.root / 'launched').read_text())
         chat = dict(self.finished, role='owner-chat', labels=rows['t10']['labels'])
         _, resumed = self.after(rows['t9'], chat, args=('--pair',))
-        self.assertEqual(self.non_codex_command(resumed)[:-1], ['pi', '--session-id', session])
+        self.assertEqual(resumed[resumed.index('--') + 1:-1], CLEAR + ['pi', '--session-id', session])
         self.assertIn('dispatch/chat.md', resumed[-1])
 
     def test_pair_headless_start_and_reuse(self):
@@ -425,12 +448,25 @@ else:
         result = self.launch(*args)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, expected)
+        self.assertCountEqual([c for c in self.calls if 'tab.rename' in c], [
+            ['herdr-app', 'do', 'tab.rename', '--id', 'tab-t9', '--name', 'coordinator'],
+            ['herdr-app', 'do', 'tab.rename', '--id', 'tab-t10', '--name', 'chat'],
+        ])
         rows = json.loads((self.root / 'launched').read_text())
         self.assertEqual([r['labels']['herdr.space'] for r in rows.values()], ['demo', 'demo'])
         result = self.launch(*args, listing=json.dumps({'terminals': list(rows.values())}))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, expected)
         self.assertFalse(any('run' in c for c in self.calls))
+        self.assertFalse(any(c[0] == 'herdr-app' for c in self.calls))
+
+    def test_pair_headless_naming_failure_is_silent(self):
+        for app in ('off', 'reject-rename'):
+            with self.subTest(app=app):
+                result = self.launch('--pair', '--headless', '--json', app=app)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr, '')
+                self.assertEqual(json.loads(result.stdout)['chat']['address'], 't10')
 
     def test_pair_headless_expected_coordinator_starts_then_reuses_chat(self):
         args = (str(self.repo), '--pair', '--headless', '--json', '--expect', 't4')
@@ -439,6 +475,9 @@ else:
         coordinator = self.live('coordinator', 't4')
         stdout, run = self.after(coordinator, args=args)
         self.assertEqual(stdout, expected)
+        self.assertEqual([c for c in self.calls if 'tab.rename' in c], [
+            ['herdr-app', 'do', 'tab.rename', '--id', 'tab-t9', '--name', 'chat'],
+        ])
         self.assertIn('role=owner-chat', run)
         self.assertIn('herdr.space=custom', run)
         rows = [coordinator, self.live('owner-chat', 't9')]
@@ -519,7 +558,7 @@ else:
                         self.assertIn('--session-id', run)
                         self.assertNotIn(SESSION, run)
                     else:
-                        self.assertEqual(self.non_codex_command(run)[:-1], ['claude', '--resume', SESSION])
+                        self.assertEqual(run[run.index('--') + 1:-1], CLEAR + ['claude', '--resume', SESSION])
                         self.assertIn(f'session={SESSION}', run)
 
     def test_headless_resume_refuses_stale_or_unresumable_target(self):
@@ -581,108 +620,6 @@ else:
                 self.assertEqual('hang-up' in out, bool(args))
                 self.assertTrue(out.endswith('demo: started at t9\n'))
 
-    def test_explicit_claude_overrides_both_entry_points(self):
-        # Exercise the real wrapper and the exact child argv, never a live terminal.
-        agent = self.root / 'claude'
-        agent.write_text(f'#!{sys.executable}\nimport os,sys,json\n'
-                         'print(json.dumps([os.getenv("COORDINATOR_HARNESS"), *sys.argv[1:]]))\n')
-        agent.chmod(0o755)
-        (self.root / 'codex').symlink_to(agent)
-        os.environ['COORDINATOR_HARNESS'] = 'codex'
-        self.addCleanup(os.environ.pop, 'COORDINATOR_HARNESS')
-
-        def child(run):
-            command = run[run.index('--') + 1:]
-            output = subprocess.check_output(command, text=True,
-                                             env=dict(os.environ, PATH=str(self.root)))
-            harness, *args = json.loads(output)
-            self.assertIsNone(harness)
-            return args
-
-        for entry in (SCRIPT, SCRIPT.with_name('coordinator-start-codex')):
-            with self.subTest(entry=entry.name):
-                self.entry = entry
-                pair = ('--pair', '--agent', 'claude', '--chat-agent', 'claude')
-                result = self.launch(*pair)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
-                self.assertIn('orient', child(coord)[-1])
-                self.assertIn('dispatch/chat.md', child(chat)[-1])
-                roles = [self.live('coordinator', 't1'), self.live('owner-chat', 't2')]
-                result = self.launch(*pair, listing=json.dumps({'terminals': roles}))
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
-
-                ended_chat = dict(self.finished, role='owner-chat')
-                _, resumed = self.after(roles[0], ended_chat, args=pair)
-                self.assertEqual(child(resumed)[:-1], ['--resume', SESSION])
-                self.assertIn('dispatch/chat.md', resumed[-1])
-
-                result = self.launch('--pair', '--agent', 'codex', '--chat-agent', 'claude')
-                self.assertEqual(result.returncode, 0, result.stderr)
-                coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
-                self.assertIn('session-agent=codex', coord)
-                output = subprocess.check_output(coord[coord.index('--') + 1:], text=True,
-                                                 env={'PATH': str(self.root), 'HOME': str(self.root)})
-                self.assertEqual(json.loads(output)[:2], ['codex', '--no-daemon'])
-                self.assertIn('dispatch/chat.md', child(chat)[-1])
-
-                ended = dict(self.finished, labels=dict(session=SESSION, scope='demo-a'))
-                _, run = self.after(ended, args=('--scope', 'demo-a', '--agent', 'claude',
-                                                '--headless', '--json', '--resume-from', 't4'))
-                args = child(run)
-                self.assertEqual(args[:-1], ['--resume', SESSION])
-                self.assertIn('--scope demo-a', args[-1])
-                self.assertIn('scope=demo-a', run)
-
-                ended = dict(self.finished, labels={'session-agent': 'codex'})
-                _, run = self.after(ended, args=('--agent', 'claude'))
-                self.assertEqual(child(run)[0], '--session-id')
-
-    def test_generic_defaults_to_claude_even_inside_codex(self):
-        os.environ['COORDINATOR_HARNESS'] = 'codex'
-        self.addCleanup(os.environ.pop, 'COORDINATOR_HARNESS')
-        ended = dict(self.finished, labels={'session-agent': 'codex'})
-        result = self.launch('--pair', listing=json.dumps({'terminals': [ended]}))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
-        for run in (coord, chat):
-            self.assertEqual(self.non_codex_command(run)[0], 'claude')
-            self.assertNotIn('--resume', run)
-        result = self.launch('--pair', '--chat-agent', 'codex')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
-        self.assertEqual(self.non_codex_command(coord)[0], 'claude')
-        self.assertIn('session-agent=codex', chat)
-
-    def test_codex_pair_uses_relative_wrapper_for_both_roles(self):
-        self.entry = SCRIPT.with_name('coordinator-start-codex')
-        result = self.launch('--pair', '--headless', '--json')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        runs = [c for c in self.calls if c[:2] == ['hc', 'run']]
-        self.assertEqual(len(runs), 2)
-        for call in runs:
-            self.assertIn('session-agent=codex', call)
-            self.assertEqual(call[call.index('--') + 1], str(SCRIPT.with_name('codex-docket')))
-            self.assertNotIn('--session-id', call)
-        self.assertIn(str(SCRIPT.parents[1]/'chat.md'), runs[1][-1])
-        self.assertEqual(json.loads(result.stdout)['chat']['address'], 't10')
-
-    def test_codex_harness_starts_fresh_codex(self):
-        self.entry = SCRIPT.with_name('coordinator-start-codex')
-        out, run = self.after(self.finished)
-        command = run[run.index('--') + 1:]
-        self.assertEqual(command[0], str(SCRIPT.with_name('codex-docket')))
-        self.assertRegex(command[1], r'orient.*dispatch')
-        self.assertEqual(len(command), 2)
-        self.assertFalse(any(part.startswith('session=') for part in run))
-        self.assertTrue(out.endswith('demo: started at t9\n'))
-
-    def test_other_machines_coordinator_does_not_cover_this_one(self):
-        remote = dict(state='live', address='box/t1', cwd=str(self.root), role='global-coordinator')
-        out, run = self.after(remote, args=['--global'])
-        self.assertIn('role=global-coordinator', run)
-
     def test_legacy_requires_final_footer_and_checkout_file(self):
         footer = f'claude --resume {SESSION}'
         row = dict(self.finished, labels={}, screen=footer)
@@ -719,6 +656,160 @@ else:
             self.assertNotIn('--session-id', run)
             self.assertFalse(any(arg.startswith('session=') for arg in run))
             self.assertTrue(any(c[:2] == ['hc', 'exec'] for c in self.calls))
+
+    def test_shell_left_by_restart_is_replaced_and_resumed(self):
+        # hc reopens kept terminals as plain shells that keep their labels.
+        zsh = dict(argv=['/usr/bin/zsh'], foreground={'name': 'zsh', 'argv': ['/usr/bin/zsh']})
+        for shell in [dict(zsh, status=None),
+                      dict(zsh, status={'app': 'claude-code', 'state': 'idle'})]:
+            with self.subTest(shell=shell):
+                stale = dict(self.finished, state='live', finished_ms=None, **shell)
+                listing = json.dumps({'terminals': [stale]})
+                refused = self.launch('--focus', '--expect', 't4', listing=listing)
+                self.assertNotEqual(refused.returncode, 0)
+                self.assertFalse(any(c[:2] == ['hc', 'label'] for c in self.calls))
+                result = self.launch('--focus', listing=listing)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, 'demo: started at t9\n')
+                self.assertIn('t4 has no agent', result.stderr)
+                runs = [i for i, c in enumerate(self.calls) if c[:2] == ['hc', 'run']]
+                self.assertEqual(len(runs), 1)
+                before = self.calls[:runs[0]]
+                self.assertLess(before.index(['hc', 'label', 't4', 'role=']),
+                                before.index(['hc', 'kill', 't4']))
+                self.assert_resume(self.calls[runs[0]])
+                self.assertIn(['herdr-app', 'do', 'agent.focus', '--terminal', 't9'], self.calls)
+                _, run = self.after(stale, args=['--fresh'])
+                self.assertNotIn('--resume', run)
+                self.assertIn(['hc', 'label', 't4', 'role='], self.calls)
+
+    def test_busy_shell_is_never_closed(self):
+        busy = dict(self.finished, state='live', status=None, argv=['/usr/bin/zsh'],
+                    foreground={'name': 'nvim', 'argv': ['nvim']})
+        result = self.launch(listing=json.dumps({'terminals': [busy]}))
+        self.assertIn('t4 has no agent but is in use', result.stderr)
+        self.assertFalse(any(c[1] in ('run', 'label', 'kill') for c in self.calls))
+
+    def test_blocked_agent_is_still_live(self):
+        busy = dict(self.finished, state='live', status={'app': 'claude-code', 'state': 'blocked'})
+        result = self.launch(listing=json.dumps({'terminals': [busy]}))
+        self.assertEqual(result.stdout, 'demo: already running at t4\n')
+        self.assertFalse(any(c[1] in ('run', 'label') for c in self.calls))
+
+    def test_pair_owner_chat_bare_shell_is_replaced_and_resumed(self):
+        zsh = dict(argv=['/usr/bin/zsh'], foreground={'name': 'zsh', 'argv': ['/usr/bin/zsh']})
+        coord = self.live('coordinator', 't1')
+        for shell in [dict(zsh, status=None),
+                      dict(zsh, status={'app': 'claude-code', 'state': 'idle'})]:
+            with self.subTest(shell=shell):
+                stale_chat = dict(
+                    self.finished, address='t2fx', state='live', finished_ms=None,
+                    role='owner-chat',
+                    labels={'role': 'owner-chat', 'session': SESSION, 'herdr.space': 'custom'},
+                    **shell,
+                )
+                listing = json.dumps({'terminals': [coord, stale_chat]})
+                result = self.launch('--pair', listing=listing)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, 'demo: already running at t1\ndemo-chat: started at t9\n')
+                self.assertIn('t2fx has no agent', result.stderr)
+                self.assertIn("resuming t2fx's session", result.stderr)
+                runs = [i for i, c in enumerate(self.calls) if c[:2] == ['hc', 'run']]
+                self.assertEqual(len(runs), 1)
+                before = self.calls[:runs[0]]
+                self.assertLess(before.index(['hc', 'label', 't2fx', 'role=']),
+                                before.index(['hc', 'kill', 't2fx']))
+                run = self.calls[runs[0]]
+                self.assertIn('role=owner-chat', run)
+                self.assertIn('herdr.space=custom', run)
+                self.assertEqual(run[run.index('--') + 1:-1], CLEAR + ['claude', '--resume', SESSION])
+                self.assertIn(['herdr-app', 'do', 'agent.focus', '--terminal', 't9'], self.calls)
+
+                # Headless --pair (docket pair button) replaces the bare shell cleanly.
+                headless = self.launch('--pair', '--headless', '--json', listing=listing)
+                self.assertEqual(headless.returncode, 0, headless.stderr)
+                self.assertEqual(headless.stderr, '')
+                self.assertEqual(
+                    json.loads(headless.stdout),
+                    {'coordinator': {'address': 't1', 'role': 'coordinator'},
+                     'chat': {'address': 't9', 'role': 'owner-chat'}},
+                )
+
+                # --fresh still retires the bare shell and starts a new chat without --resume.
+                _, fresh_run = self.after(coord, stale_chat, args=('--pair', '--fresh'))
+                self.assertNotIn('--resume', fresh_run)
+                self.assertIn(['hc', 'label', 't2fx', 'role='], self.calls)
+                self.assertIn(['hc', 'kill', 't2fx'], self.calls)
+
+    def test_pair_owner_chat_bare_shell_without_valid_session_starts_fresh(self):
+        zsh = dict(argv=['/usr/bin/zsh'], foreground={'name': 'zsh', 'argv': ['/usr/bin/zsh']}, status=None)
+        coord = self.live('coordinator', 't1')
+        for labels in [{'role': 'owner-chat', 'herdr.space': 'custom'},
+                       {'role': 'owner-chat', 'session': 'not-a-uuid', 'herdr.space': 'custom'}]:
+            with self.subTest(labels=labels):
+                stale_chat = dict(self.finished, address='t2fx', state='live', finished_ms=None,
+                                  role='owner-chat', labels=labels, **zsh)
+                _, run = self.after(coord, stale_chat, args=('--pair',))
+                self.assertIn('role=owner-chat', run)
+                self.assertNotIn('--resume', run)
+                self.assertIn('--session-id', run)
+                self.assertIn(['hc', 'label', 't2fx', 'role='], self.calls)
+                self.assertIn(['hc', 'kill', 't2fx'], self.calls)
+
+    def test_pair_owner_chat_live_agent_stays_already_running(self):
+        rows = [self.live('coordinator', 't1'), self.live('owner-chat', 't2fx')]
+        result = self.launch('--pair', listing=json.dumps({'terminals': rows}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, 'demo: already running at t1\ndemo-chat: already running at t2fx\n')
+        self.assertFalse(any(c[1] in ('run', 'label', 'kill') for c in self.calls))
+        self.assertIn(['herdr-app', 'do', 'agent.focus', '--terminal', 't2fx'], self.calls)
+
+    def test_pair_both_bare_shells_are_replaced_and_resumed(self):
+        zsh = dict(argv=['/usr/bin/zsh'], foreground={'name': 'zsh', 'argv': ['/usr/bin/zsh']}, status=None)
+        chat_session = 'e1829b60-7203-4980-ade7-9f4ad162850a'
+        stale_coord = dict(self.finished, address='t4', state='live', finished_ms=None,
+                           role='coordinator', labels={'role': 'coordinator', 'session': SESSION}, **zsh)
+        stale_chat = dict(self.finished, address='t2fx', state='live', finished_ms=None,
+                          role='owner-chat',
+                          labels={'role': 'owner-chat', 'session': chat_session, 'session-agent': 'pi'},
+                          **zsh)
+        result = self.launch('--pair', listing=json.dumps({'terminals': [stale_coord, stale_chat]}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, 'demo: started at t9\ndemo-chat: started at t10\n')
+        runs = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(len(runs), 2)
+        self.assertEqual(runs[0][runs[0].index('--') + 1:-1], CLEAR + ['claude', '--resume', SESSION])
+        self.assertEqual(runs[1][runs[1].index('--') + 1:-1], CLEAR + ['pi', '--session-id', chat_session])
+        self.assertIn(['hc', 'label', 't4', 'role='], self.calls)
+        self.assertIn(['hc', 'kill', 't4'], self.calls)
+        self.assertIn(['hc', 'label', 't2fx', 'role='], self.calls)
+        self.assertIn(['hc', 'kill', 't2fx'], self.calls)
+
+    def test_pair_owner_chat_busy_or_unverified_shell_is_never_closed(self):
+        coord = self.live('coordinator', 't1')
+        cases = [
+            dict(argv=['/usr/bin/zsh'], foreground={'name': 'nvim', 'argv': ['nvim']}),
+            dict(argv=None, foreground=None),
+        ]
+        for shell in cases:
+            with self.subTest(shell=shell):
+                busy = dict(self.finished, address='t2fx', state='live', finished_ms=None,
+                            role='owner-chat', status=None,
+                            labels={'role': 'owner-chat', 'session': SESSION}, **shell)
+                result = self.launch('--pair', listing=json.dumps({'terminals': [coord, busy]}))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('t2fx has no agent but is in use', result.stderr)
+                self.assertFalse(any(c[1] in ('run', 'label', 'kill') for c in self.calls))
+
+    def test_retire_refuses_all_when_any_stale_shell_is_busy(self):
+        idle = dict(self.finished, address='t4', state='live', finished_ms=None, status=None,
+                    argv=['/usr/bin/zsh'], foreground={'name': 'zsh', 'argv': ['/usr/bin/zsh']})
+        busy = dict(self.finished, address='t5', state='live', finished_ms=None, status=None,
+                    argv=['/usr/bin/zsh'], foreground={'name': 'nvim', 'argv': ['nvim']})
+        result = self.launch(listing=json.dumps({'terminals': [idle, busy]}))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('t5 has no agent but is in use', result.stderr)
+        self.assertFalse(any(c[1] in ('run', 'label', 'kill') for c in self.calls))
 
     def test_live_wins_and_expect_never_consults_history(self):
         live = dict(self.finished, state='live', address='t9')
@@ -828,7 +919,7 @@ else:
         out, run = self.after(last, args=['--global'])
         self.assertEqual(out, 'global: last coordinator t4 ended by hang-up at 2023-11-14T22:13:20+00:00\n'
                          'global: resumed t4 at t9\n')
-        self.assertEqual(self.non_codex_command(run)[:-1], ['claude', '--resume', SESSION])
+        self.assertEqual(run[run.index('--') + 1:-1], CLEAR + ['claude', '--resume', SESSION])
         self.assertIn(f'session={SESSION}', run)
         self.assertRegex(run[-1], r'resumed.*\$HC_TERMINAL_ID.*dispatch/global\.md')
         self.assertNotIn('find your builds', run[-1])
@@ -928,12 +1019,14 @@ else:
     def test_unreadable_core_never_means_empty(self):
         result = self.launch(listing='error')
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.calls, [['hc', '--version'],
+                                      ['hc', 'ls', '--all', '--label', 'role=coordinator', '--json']])
 
     def test_incomplete_listing_is_not_empty(self):
         result = self.launch(listing='{"terminals":[{"state":"live","cwd":"","address":"t5"}]}')
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.calls, [['hc', '--version'],
+                                      ['hc', 'ls', '--all', '--label', 'role=coordinator', '--json']])
 
     def test_closed_window_on_reuse_still_names_the_terminal(self):
         row = {'state': 'live', 'cwd': str(self.repo), 'address': 't4'}
@@ -1005,10 +1098,107 @@ else:
         self.assertIn(['herdr-app', 'do', 'agent.focus', '--terminal', 't4'], self.calls)
         self.assertFalse(any(call[:2] == ['hc', 'run'] for call in self.calls))
 
-    def init_repo(self, folder_name):
-        repo = self.root / folder_name
-        subprocess.run(['git', 'init', '-q', repo], check=True)
-        return repo
+    def test_explicit_claude_overrides_both_entry_points(self):
+        # Exercise the real wrapper and the exact child argv, never a live terminal.
+        agent = self.root / 'claude'
+        agent.write_text(f'#!{sys.executable}\nimport os,sys,json\n'
+                         'print(json.dumps([os.getenv("COORDINATOR_HARNESS"), *sys.argv[1:]]))\n')
+        agent.chmod(0o755)
+        (self.root / 'codex').symlink_to(agent)
+        os.environ['COORDINATOR_HARNESS'] = 'codex'
+        self.addCleanup(os.environ.pop, 'COORDINATOR_HARNESS')
+
+        def child(run):
+            command = run[run.index('--') + 1:]
+            output = subprocess.check_output(command, text=True,
+                                             env=dict(os.environ, PATH=str(self.root)))
+            harness, *args = json.loads(output)
+            self.assertIsNone(harness)
+            return args
+
+        for entry in (SCRIPT, SCRIPT.with_name('coordinator-start-codex')):
+            with self.subTest(entry=entry.name):
+                self.entry = entry
+                pair = ('--pair', '--agent', 'claude', '--chat-agent', 'claude')
+                result = self.launch(*pair)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
+                self.assertIn('orient', child(coord)[-1])
+                self.assertIn('dispatch/chat.md', child(chat)[-1])
+                roles = [self.live('coordinator', 't1'), self.live('owner-chat', 't2')]
+                result = self.launch(*pair, listing=json.dumps({'terminals': roles}))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+                ended_chat = dict(self.finished, role='owner-chat')
+                _, resumed = self.after(roles[0], ended_chat, args=pair)
+                self.assertEqual(child(resumed)[:-1], ['--resume', SESSION])
+                self.assertIn('dispatch/chat.md', resumed[-1])
+
+                result = self.launch('--pair', '--agent', 'codex', '--chat-agent', 'claude')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
+                self.assertIn('session-agent=codex', coord)
+                output = subprocess.check_output(coord[coord.index('--') + 1:], text=True,
+                                                 env={'PATH': str(self.root), 'HOME': str(self.root)})
+                self.assertEqual(json.loads(output)[:2], ['codex', '--no-daemon'])
+                self.assertIn('dispatch/chat.md', child(chat)[-1])
+
+                ended = dict(self.finished, labels=dict(session=SESSION, scope='demo-a'))
+                _, run = self.after(ended, args=('--scope', 'demo-a', '--agent', 'claude',
+                                                '--headless', '--json', '--resume-from', 't4'))
+                args = child(run)
+                self.assertEqual(args[:-1], ['--resume', SESSION])
+                self.assertIn('--scope demo-a', args[-1])
+                self.assertIn('scope=demo-a', run)
+
+                ended = dict(self.finished, labels={'session-agent': 'codex'})
+                _, run = self.after(ended, args=('--agent', 'claude'))
+                self.assertEqual(child(run)[0], '--session-id')
+
+    def test_generic_defaults_to_claude_even_inside_codex(self):
+        os.environ['COORDINATOR_HARNESS'] = 'codex'
+        self.addCleanup(os.environ.pop, 'COORDINATOR_HARNESS')
+        ended = dict(self.finished, labels={'session-agent': 'codex'})
+        result = self.launch('--pair', listing=json.dumps({'terminals': [ended]}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        for run in (coord, chat):
+            self.assertEqual(self.non_codex_command(run)[0], 'claude')
+            self.assertNotIn('--resume', run)
+        result = self.launch('--pair', '--chat-agent', 'codex')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        coord, chat = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(self.non_codex_command(coord)[0], 'claude')
+        self.assertIn('session-agent=codex', chat)
+
+    def test_codex_pair_uses_relative_wrapper_for_both_roles(self):
+        self.entry = SCRIPT.with_name('coordinator-start-codex')
+        result = self.launch('--pair', '--headless', '--json')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        runs = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(len(runs), 2)
+        for call in runs:
+            self.assertIn('session-agent=codex', call)
+            self.assertEqual(call[call.index('--') + 1], str(SCRIPT.with_name('codex-docket')))
+            self.assertNotIn('--session-id', call)
+        self.assertIn(str(SCRIPT.parents[1]/'chat.md'), runs[1][-1])
+        self.assertEqual(json.loads(result.stdout)['chat']['address'], 't10')
+
+    def test_codex_harness_starts_fresh_codex(self):
+        self.entry = SCRIPT.with_name('coordinator-start-codex')
+        out, run = self.after(self.finished)
+        command = run[run.index('--') + 1:]
+        self.assertEqual(command[0], str(SCRIPT.with_name('codex-docket')))
+        self.assertRegex(command[1], r'orient.*dispatch')
+        self.assertEqual(len(command), 2)
+        self.assertFalse(any(part.startswith('session=') for part in run))
+        self.assertTrue(out.endswith('demo: started at t9\n'))
+
+    def test_other_machines_coordinator_does_not_cover_this_one(self):
+        remote = dict(state='live', address='box/t1', cwd=str(self.root), role='global-coordinator')
+        out, run = self.after(remote, args=['--global'])
+        self.assertIn('role=global-coordinator', run)
 
     def test_mixed_case_repo_name_derives_hc_name_and_keeps_space_name(self):
         repo = self.init_repo('MyApp')
@@ -1057,3 +1247,13 @@ else:
         run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
         self.assertEqual(run[run.index('--name') + 1], 'my_app-1.0')
         self.assertIn('herdr.space=my_app-1.0', run)
+
+    def non_codex_command(self, run):
+        argv = run[run.index('--') + 1:]
+        self.assertEqual(argv[:3], ['/usr/bin/env', '-u', 'COORDINATOR_HARNESS'])
+        return argv[3:]
+
+    def init_repo(self, folder_name):
+        repo = self.root / folder_name
+        subprocess.run(['git', 'init', '-q', repo], check=True)
+        return repo

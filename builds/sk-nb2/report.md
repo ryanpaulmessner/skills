@@ -1,6 +1,6 @@
 # sk-nb2 build report
 
-Branch `docs/sk-nb2-readme` in `/home/rpmessner/dev/utils/skills-readme`, base `051c0dcf1c5ed84e2359d8b9238bdc5bc649efcb`.
+Branch `docs/sk-nb2-readme` in `~/dev/utils/skills-readme`, base `051c0dcf1c5ed84e2359d8b9238bdc5bc649efcb`.
 
 - `e75980b7abcf6c34d203f9f637fe892a81cfbd22` adds README.md and the catalog check in scripts/check.py. The introduction and workflow explain how the skills fit together before the task index. The index links directly to all 68 skills, grouped by purpose. The remaining sections follow the order a new maintainer needs: install, change and check, review upstream, find build records. The top links skip the index for returning readers.
 - `044ac3af83b48e290b9a1a93b27b7cd702e09140` adds the rule once, in skills/dispatch/SKILL.md, Close out step 7. This is where the coordinator supplies the close reason. The front matter didn't change.

@@ -1,0 +1,29 @@
+# Loop: sk-i4k.2
+
+- Build name: i4k2-skillopt-spec
+- Tickets: sk-i4k.2
+- Worktree: ~/dev/utils/i4k2-skillopt-spec
+- Branch: docs/sk-i4k.2-skillopt-spec
+- Base SHA: 206fc0d7bed431632d413761089d6b5f85b01d26
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-i4k.2/brief.md
+- Report: ~/dev/utils/skills/builds/sk-i4k.2/report.md
+- Fix rounds: 0
+- Stage log: {"at": "2026-12-19T06:09:58Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k2-skillopt-spec --branch docs/sk-i4k.2-skillopt-spec", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T06:09:58Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k2-skillopt-spec --branch docs/sk-i4k.2-skillopt-spec", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2x8
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T06:15:59Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2x8", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-i4k.2/report.md at 2026-12-19T07:13:09Z
+- Stage log: {"at": "2026-12-19T07:33:50Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head caef339a7f8ae5b5bf381dcd41f4180a06fdb130", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:33:50Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head caef339a7f8ae5b5bf381dcd41f4180a06fdb130", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:34:04Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/206 at 4f19167e7ad34f6dabed641da5ee1be691288047", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:53:49Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/206 at 4f19167e7ad34f6dabed641da5ee1be691288047", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:54:33Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/206", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:54:35Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 206: approved spec docs/specs/skillopt-first-experiment.md with design pack (owner answer sk-q-afb9acc3ce26fd1e, all ten recommendations). Phase 0a tickets: sk-i4k.3, .4, .5.", "foreman": "t2j7"}

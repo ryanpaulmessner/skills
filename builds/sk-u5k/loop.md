@@ -1,0 +1,29 @@
+# Loop: sk-u5k
+
+- Build name: u5k-fork-spec
+- Tickets: sk-u5k
+- Worktree: ~/dev/utils/u5k-fork-spec
+- Branch: docs/sk-u5k-fork-spec
+- Base SHA: a11e6c2abd20ede26b9fb51e6b3e1d810fb9b04d
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-u5k/brief.md
+- Report: ~/dev/utils/skills/builds/sk-u5k/report.md
+- Fix rounds: 0
+- Model policy: default
+- Stage log: {"at": "2026-12-19T18:23:20Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name u5k-fork-spec --branch docs/sk-u5k-fork-spec", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:23:21Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name u5k-fork-spec --branch docs/sk-u5k-fork-spec", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t307
+- Startup: state=live status=None turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T18:44:50Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t307", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-u5k/report.md at 2026-12-19T18:47:14Z
+- Stage log: {"at": "2026-12-19T18:47:14Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head aa79a6a9760ad39a43f7779aea031985b4933794", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:47:14Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head aa79a6a9760ad39a43f7779aea031985b4933794", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:47:20Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/228 at aa79a6a9760ad39a43f7779aea031985b4933794", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:03:09Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/228 at aa79a6a9760ad39a43f7779aea031985b4933794", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:03:41Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/228", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:03:43Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 228: the foreman fork's factory spec, design pack and Herdr comparison copied to docs/specs/foreman-fork/ from daf21da, scrubbed for the public repo (private repo name and link, paths, owner's name, work IDs). TLA+ model files were never committed in the fork.", "foreman": "t2j7"}

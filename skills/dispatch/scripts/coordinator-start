@@ -8,11 +8,14 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import signal
 import subprocess
 import sys
 import time
 from uuid import uuid4
+
+from hc_version import TESTED_HC_VERSION, hc_version
 
 SCRIPTS = Path(__file__).resolve().parent
 GLOBAL_RULES = SCRIPTS.parent / 'global.md'
@@ -128,7 +131,16 @@ def matches_scope(labels, scope):
     return 'scope' not in labels if scope is None else labels.get('scope') == scope
 
 
+def agent_running(row):
+    # Docket's reachability rule: a Herdr agent status whose app is in the foreground.
+    # hc reopens kept terminals as plain shells that keep their labels.
+    app = (row.get('status') or {}).get('app')
+    program = (row.get('foreground') or {}).get('name')
+    return bool(app) and program in (app, 'claude' if app == 'claude-code' else app)
+
+
 def existing(repo, role, expected, headless, scope=None, *, ticket=None, stderr=None):
+    """Return the live terminal, finished history, and live-labelled shells with no agent."""
     history = ['--all'] if expected is None and ticket is None else []
     result = subprocess.check_output(['hc', 'ls', *history, '--label', f'role={role}', '--json'],
                                      stderr=subprocess.PIPE if expected is not None else stderr)
@@ -136,6 +148,7 @@ def existing(repo, role, expected, headless, scope=None, *, ticket=None, stderr=
     if not isinstance(terminals, list):
         raise ValueError('invalid hc terminal list')
     finished = []
+    stale = []
     live = None
     for terminal in terminals:
         if '/' in terminal['address']:
@@ -152,7 +165,11 @@ def existing(repo, role, expected, headless, scope=None, *, ticket=None, stderr=
         if terminal['state'] != 'live' or not terminal['address']:
             raise ValueError('incomplete hc terminal record')
         if role == 'global-coordinator':
-            return terminal['address'], []
+            row = json.loads(subprocess.check_output(['hc', 'get', terminal['address'], '--json'], stderr=stderr))
+            if not agent_running(row):
+                stale.append(row)
+                continue
+            return terminal['address'], [], []
         cwd = Path(terminal['cwd'])
         if not cwd.is_absolute():
             raise ValueError('incomplete hc terminal record')
@@ -161,17 +178,38 @@ def existing(repo, role, expected, headless, scope=None, *, ticket=None, stderr=
                 labels = verified_terminal(terminal['address'], repo, role, stderr=stderr)['labels']
                 if labels.get('ticket') != ticket:
                     continue
-            if role == 'coordinator':
-                # Read labels only to sort by scope; the callers verify the terminal
-                # (pair_space, focus) with their own refusal messages.
-                row = json.loads(subprocess.check_output(['hc', 'get', terminal['address'], '--json'],
-                                                         stderr=stderr))
-                if not matches_scope(row.get('labels') or {}, scope):
-                    continue
+            # Read labels only to sort by scope; the callers verify the terminal
+            # (pair_space, focus) with their own refusal messages.
+            row = json.loads(subprocess.check_output(['hc', 'get', terminal['address'], '--json'], stderr=stderr))
+            if role == 'coordinator' and not matches_scope(row.get('labels') or {}, scope):
+                continue
+            if not agent_running(row):
+                stale.append(row)
+                continue
             if live:
                 raise ValueError(f"duplicate live {role} in {repo}: {live}, {terminal['address']}")
             live = terminal['address']
-    return live, finished
+    return live, finished, stale
+
+
+def retire(stale, name, *, headless, stderr=None):
+    """Free the role from shells left by a restart; return the session to resume, if any."""
+    # Check every stale shell before closing any. The shell keeps the role's terminal name,
+    # and hc cannot rename it; end it only when nothing but its own shell runs there.
+    for row in stale:
+        argv = row.get('argv')
+        if not argv or (row.get('foreground') or {}).get('argv') != argv:
+            raise ValueError(f"{row['address']} has no agent but is in use; close it, then start again")
+    session = None
+    for row in sorted(stale, key=lambda r: r.get('created_ms') or 0):
+        subprocess.check_output(['hc', 'label', row['address'], 'role='], stderr=stderr)
+        subprocess.check_output(['hc', 'kill', row['address']], stderr=stderr)
+        label = (row.get('labels') or {}).get('session')
+        if label and re.fullmatch(SESSION, label):
+            session = (label, row['address'], row['labels'].get('session-agent', 'claude'))
+        if not headless:
+            print(f"{name}: {row['address']} has no agent; closed it", file=sys.stderr)
+    return session
 
 
 def verified_terminal(address, repo, role, *, pinned=False, stderr=None):
@@ -357,10 +395,23 @@ def start(repo, name, role, space, session, agent, model, headless, scope, *, ti
     return json.loads(result)['address']
 
 
+def warn_untested_hc():
+    try:
+        version = hc_version()
+    except (OSError, subprocess.SubprocessError, ValueError):
+        warning = 'could not read hc --version'
+    else:
+        if version == TESTED_HC_VERSION:
+            return
+        warning = f'untested {version} (tested: {TESTED_HC_VERSION})'
+    check = shlex.quote(str(Path(__file__).resolve().with_name('hc-contract.py')))
+    print(f'coordinator-start: warning: {warning}; run python3 {check}', file=sys.stderr)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('repo', nargs='?')
-    parser.add_argument('--issue', metavar='TICKET', help='start or reuse one chat about one ticket')
+    parser.add_argument('--issue', metavar='TICKET', help='start or reuse a chat about one ticket')
     parser.add_argument('--codex-default', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--scope', metavar='EPIC', help='coordinate one top-level epic')
     parser.add_argument('--global', dest='global_role', action='store_true',
@@ -412,7 +463,29 @@ def main():
         parser.error('--global cannot be used with a repo')
     if args.issue and args.headless:
         return headless_issue(args)
+    if not args.issue:
+        warn_untested_hc()
     launch(args)
+
+
+def headless_issue(args):
+    # Docket gives the whole command ten seconds, including git, flock and hc.
+    def expired(signum, frame):
+        raise TimeoutError('issue chat timed out')
+
+    signal.signal(signal.SIGALRM, expired)
+    signal.alarm(9)
+    try:
+        reply = launch(args, stderr=subprocess.PIPE)
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        detail = str(exc)
+        if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
+            detail = exc.stderr.decode(errors='replace')
+        # At most four UTF-8 bytes per character; leave room for the prefix.
+        sys.exit('coordinator-start: ' + ' '.join(detail.splitlines())[:900])
+    finally:
+        signal.alarm(0)
+    print(reply)
 
 
 def launch(args, *, stderr=None):
@@ -439,35 +512,16 @@ def launch(args, *, stderr=None):
         os.close(lock)
 
 
-def headless_issue(args):
-    # Docket gives the whole command ten seconds, including git, flock and hc.
-    def expired(signum, frame):
-        raise TimeoutError('issue chat timed out')
-
-    signal.signal(signal.SIGALRM, expired)
-    signal.alarm(9)
-    try:
-        reply = launch(args, stderr=subprocess.PIPE)
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        detail = str(exc)
-        if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
-            detail = exc.stderr.decode(errors='replace')
-        # At most four UTF-8 bytes per character; leave room for the prefix.
-        sys.exit('coordinator-start: ' + ' '.join(detail.splitlines())[:900])
-    finally:
-        signal.alarm(0)
-    print(reply)
-
-
 def ensure_issue(args, repo, *, stderr):
     ticket, role = args.issue, 'issue-chat'
     record = json.loads(subprocess.check_output(['docket', 'show', ticket, '--json'], cwd=repo, stderr=stderr))
     if record['id'] != ticket or not record['status'] or record['status'] == 'closed':
         raise ValueError(f'{ticket} is not an active ticket in {repo}')
-    address, _ = existing(repo, role, None, args.headless, ticket=ticket, stderr=stderr)
+    address, _, stale = existing(repo, role, None, args.headless, ticket=ticket, stderr=stderr)
     space = None
     if not address:
-        coordinator, _ = existing(repo, 'coordinator', None, args.headless, stderr=stderr)
+        retire(stale, f'chat {ticket}', headless=args.headless, stderr=stderr)
+        coordinator, _, _ = existing(repo, 'coordinator', None, args.headless, stderr=stderr)
         space = repo.name
         if coordinator:
             labels = verified_terminal(coordinator, repo, 'coordinator', pinned=True, stderr=stderr)['labels']
@@ -498,7 +552,7 @@ def ensure_issue(args, repo, *, stderr):
 
 def ensure(args, repo, name, role):
     # Pairing must detect duplicates even when the caller pinned an address.
-    address, finished = existing(repo, role, None if args.pair else args.expect, args.headless, args.scope)
+    address, finished, stale = existing(repo, role, None if args.pair else args.expect, args.headless, args.scope)
     if address is not None and args.resume_from is not None:
         raise ValueError(f'cannot resume {args.resume_from}: {name} already running at {address}')
 
@@ -522,11 +576,12 @@ def ensure(args, repo, name, role):
     should_focus = args.pair or args.focus or address is not None
     focus_role = 'owner-chat' if args.pair else role
     names = {role: name, 'owner-chat': name + '-chat'}
-    live, history = {role: address}, {role: finished}
+    live, history, shells = {role: address}, {role: finished}, {role: stale}
     starts = () if address else (role,)
     space = name if args.global_role and not args.headless else None
     if args.pair:
-        live['owner-chat'], history['owner-chat'] = existing(repo, 'owner-chat', None, args.headless)
+        live['owner-chat'], history['owner-chat'], shells['owner-chat'] = existing(
+            repo, 'owner-chat', None, args.headless)
         space, starts = pair_plan({
             kind: pair_space(addr, repo, kind, pinned=args.headless and addr == args.expect)
             for kind, addr in live.items() if addr})
@@ -540,8 +595,16 @@ def ensure(args, repo, name, role):
                         else (args.agent, args.model))
         if agent is None and args.codex_default:
             agent = 'codex'
-        session, previous, agent = recovery(repo, names[kind], kind, history[kind], args.fresh,
-                                            agent, headless=args.headless, scope=args.scope)
+        restored = retire(shells[kind], names[kind], headless=args.headless)
+        if restored and not args.fresh and agent in (None, restored[2]):
+            # A shell left by a restart is newer than any finished record. Docket reads
+            # only "started at" on one line, so the resume shows on stderr.
+            session, previous, agent = restored[0], None, restored[2]
+            if not args.headless:
+                print(f"{names[kind]}: resuming {restored[1]}'s session", file=sys.stderr)
+        else:
+            session, previous, agent = recovery(repo, names[kind], kind, history[kind], args.fresh,
+                                                agent, headless=args.headless, scope=args.scope)
         if kind == role and args.resume_from is not None and (previous != args.resume_from or not session):
             raise ValueError(f'{args.resume_from} is not the resumable coordinator for {name}')
         addr = start(repo, names[kind], kind, space, session, agent, model, args.headless, args.scope)
@@ -549,7 +612,7 @@ def ensure(args, repo, name, role):
             raise ValueError(f'{addr} started in the wrong space')
         live[kind] = addr
         if not args.headless:
-            action = f'resumed {previous}' if session else 'started'
+            action = f'resumed {previous}' if previous and session else 'started'
             print(f'{names[kind]}: {action} at {addr}')
 
     if args.headless:
@@ -561,7 +624,11 @@ def ensure(args, repo, name, role):
             if not matches_scope(row['labels'], args.scope):
                 raise ValueError(f"wrong scope for {live[role]}")
             reply = {'address': live[role]}
-        print(json.dumps(reply, separators=(',', ':')))
+        # The window needs the reply before any best-effort tab lookup.
+        print(json.dumps(reply, separators=(',', ':')), flush=True)
+        if args.pair and space and starts:
+            rename_tabs(space, {row['address']: title for title, row in reply.items()
+                                if row['role'] in starts})
         return
 
     if layout is None:

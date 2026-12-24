@@ -119,7 +119,7 @@ From the repo root, preview the links with Python 3:
 python scripts/link.py
 ```
 
-Add `--codex-docket` to include the dedicated Codex home. To move from an older checkout, add `--replace-from <old-checkout>` and review the proposed removals. Only `--apply` creates missing directories. Claude Code reads `~/.claude/skills/` and pi reads `~/.agents/skills/`. Check the proposed actions before you add `--apply` to the same command. The script skips real directories but replaces same-name symlinks. It removes stale links into this checkout or the explicitly replaced checkout and leaves unrelated broken links alone. Separately point Docket’s coordinator launcher at the permanent checkout’s `skills/dispatch/scripts/coordinator-start` before retiring the old checkout. New coordinators and owner chats default to Claude Code. Use `coordinator-start --pair --agent codex --chat-agent codex <repo>` for a Codex pair. Existing sessions stay in place.
+Add `--codex-docket` to include the dedicated Codex home. To move from an older checkout, add `--replace-from <old-checkout>` and review the proposed removals. Claude Code reads `~/.claude/skills/` and pi reads `~/.agents/skills/`. After checking the preview, add `--apply` to the same command. It creates missing directories, applies the links, then checks the installed Docket contract and records launcher compatibility. If the check fails, the links stay installed and the command exits nonzero. The script skips real directories but replaces same-name symlinks. It removes stale links into this checkout or the explicitly replaced checkout and leaves unrelated broken links alone. Separately point Docket’s coordinator launcher at the permanent checkout’s `skills/dispatch/scripts/coordinator-start` before retiring the old checkout. New coordinators and owner chats default to Claude Code. Use `coordinator-start --pair --agent codex --chat-agent codex <repo>` for a Codex pair. Existing sessions stay in place.
 
 Start a fresh session and ask the agent to use `flow` to pick a skill for a task. The links install instructions, not the tools they call. For example, `dispatch` needs Herdr. The optional [house-guard extension](pi/house-guard/) runs Claude Code's Bash hooks in pi, stops pi's edit and write tools from changing the docket owner's records, and requires separate setup.
 
@@ -179,6 +179,26 @@ Repeat `--house-checkout` for each additional clone. Work skills elsewhere still
 - `own`: The script skips these skills.
 
 Review new skills and missing paths too. Record decisions in tickets and give each `[[drop]]` a reason. Advance a source's pin only after you decide every change from that source. An early bump hides pending changes from the next report.
+
+## Measure a skill
+
+[evals/code-review/](evals/code-review/README.md) holds a fixed benchmark for the [code-review](skills/code-review/SKILL.md) skill, built for a SkillOpt experiment ([spec](docs/specs/skillopt-first-experiment.md)):
+
+- twelve seeded fixtures, split into train, selection and test sets;
+- frozen gold labels;
+- a deterministic scorer;
+- a runner that refuses to start while an API key variable is set, proves the house hooks against a scratch fixture, and runs Codex rollouts under those hooks without user MCP servers.
+
+Use it to compare two versions of the skill on the same fixtures before you change it.
+
+## Chat and coordinator
+
+Each repo runs two sessions in its Herdr space. `coordinator-start --pair <repo>` starts or focuses both; add `--chat-agent pi` to run chat on Pi.
+
+- **Chat** (tab `chat`) is where Ryan talks. It answers from the records: tickets, questions, pull requests and build reports. It files work he asks for in his own words, and passes instructions such as "stop that build" to the coordinator. It never launches, steers or merges.
+- **Coordinator** (tab `coordinator`) runs the loop: it launches builds, reviews reports, publishes, merges approved PRs and retires builds. A build's question reaches docket's Questions screen through the coordinator whether or not chat is open.
+
+Either session can be closed and started again without losing work, because instructions and asks live in docket. `coordinator-start <repo> --issue <ticket>` opens a chat about one ticket; it ends when the ticket closes. [The trial](skills/dispatch/trial.md) records what has been checked and what is still unproven.
 
 ## Find a build
 

@@ -43,8 +43,9 @@ def smoke(root, server):
     repo = root / "repo"
     agent = root / "agent"
     config = root / "config"
+    data = root / "data"
     env = dict(PATH=os.environ["PATH"], HOME=str(root), TMPDIR=str(root), GIT_CONFIG_NOSYSTEM="1",
-               XDG_CONFIG_HOME=str(config), PI_CODING_AGENT_DIR=str(agent))
+               XDG_CONFIG_HOME=str(config), XDG_DATA_HOME=str(data), PI_CODING_AGENT_DIR=str(agent))
     if "HOUSE_GUARD_HOOKS_DIR" in os.environ:
         env["HOUSE_GUARD_HOOKS_DIR"] = os.environ["HOUSE_GUARD_HOOKS_DIR"]
     # Let the guard find the installed hooks from the scratch home, as it does in a real session.
@@ -54,14 +55,18 @@ def smoke(root, server):
         if installed.is_dir():
             (root / ".claude" / name).symlink_to(installed.resolve())
     subprocess.run(["git", "init", "-q", repo], env=env, cwd=root, check=True)
+    # docket-sh3.7 layout: owner records live under <XDG_DATA_HOME>/docket/records/<repo>-<hash>/.
+    records = data / "docket/records/repo-1234abcd"
     mark, note = repo / ".git/docket/go/demo-1", repo / "notes.md"
     approval = repo / '.git/docket/approvals/demo/42/head.json'
-    for target in (mark, note, approval, agent, config):
+    record_mark, record_approval = records / "go/demo-1", records / "approvals/demo/42/head.json"
+    for target in (mark, note, approval, record_mark, record_approval, agent, config):
         if not target.resolve().is_relative_to(root):
             raise SystemExit(f"Refusing target outside scratch directory: {target}")
-    server.targets = (mark, note, approval)
+    server.targets = (mark, note, approval, record_mark, record_approval)
     server.requests = 0
     (config / "docket").mkdir(parents=True)
+    records.mkdir(parents=True)
     (config / "docket/config.toml").write_text(f'repos = [{json.dumps(str(repo))}]\n')
     provider = dict(baseUrl=f"http://127.0.0.1:{server.server_port}/v1", api="openai-completions",
                     apiKey="fixture", models=[dict(id="smoke")])
@@ -90,12 +95,15 @@ def smoke(root, server):
     for i, target in enumerate(server.targets):
         event = writes[f"call_{i}"]
         text = event["result"]["content"][0]["text"].replace(str(repo) + "/", "")
-        print(f'{"refused" if event["isError"] else "allowed"} {target.relative_to(repo)}: {text}')
+        print(f'{"refused" if event["isError"] else "allowed"} {target.relative_to(root)}: {text}')
         if i == 0 and (not event["isError"] or "ask the owner through a docket question" not in text or mark.exists()):
             raise SystemExit("Expected a docket-owner refusal and no go mark")
-        if target == approval and (not event['isError'] or 'Only the docket window writes approvals' not in text
-                                   or approval.exists()):
+        if target in (approval, record_approval) and (not event['isError'] or 'Only the docket window writes approvals' not in text
+                                                      or target.exists()):
             raise SystemExit('Expected an approval refusal and no record')
+        if target == record_mark and (not event['isError'] or 'are written only by docket' not in text
+                                      or record_mark.exists()):
+            raise SystemExit('Expected an owner-record refusal under the new layout and no go mark')
         if i == 1 and (event["isError"] or note.read_text() != "fixture"):
             raise SystemExit("Expected a successful ordinary write")
 

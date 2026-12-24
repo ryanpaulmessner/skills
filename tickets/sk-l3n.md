@@ -22,7 +22,7 @@ Today's behaviour that must change: closeout.md 'Sent back' says 'Existing appro
 Build:
 - closeout.py approved: read the current head (gh pr view URL --json headRefOid,state; any failure refuses), require state OPEN, require the LAST history entry of the answered confirm question to be action accept with head equal to that commit. Print the merge command with a literal --match-head-commit <sha>. A stale approval prints one line saying the owner must press Approve again on the Pull requests tab (no question filed).
 - closeout.md step 6 and 'Sent back': after any push the approval no longer counts; tell the owner once with the link; merge command carries --match-head-commit. global.md: same check and flag for the covered-repo merge.
-- pi/house-guard/index.ts: apply the proposed patch from /home/rpmessner/dev/utils/docket/builds/docket-fq7/report.md, section 'Proposed skills patch'; node pi/house-guard/test.ts passes (12 expected discrepancies until it lands).
+- pi/house-guard/index.ts: apply the proposed patch from ~/dev/utils/docket/builds/docket-fq7/report.md, section 'Proposed skills patch'; node pi/house-guard/test.ts passes (12 expected discrepancies until it lands).
 - Tolerant ordering: must not be merged before docket-fq7 is installed, or must accept both record shapes only until then; decide with t1fx.
 - The Claude Code merge guard (hooks/merge-approval.py) is dotfiles'.
 

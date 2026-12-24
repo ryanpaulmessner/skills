@@ -47,13 +47,13 @@ exit 2
         self.git(self.origin, 'add', '.')
         self.git(self.origin, 'commit', '-qm', 'change')
 
-    def sync(self, *args, code=0):
+    def sync(self, *args, code=0, target=None):
         result = subprocess.run([sys.executable, SCRIPT, self.repo, *args], env=self.env,
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         if not code and '--dry-run' not in args:
             self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD'),
-                             self.git(self.origin, 'rev-parse', 'HEAD'))
+                             target or self.git(self.origin, 'rev-parse', 'HEAD'))
         return result.stdout + result.stderr
 
     def snapshot(self):
@@ -80,22 +80,78 @@ exit 2
         self.assertEqual(ticket.read_text(), 'closed at ~/checkout')
         self.assertEqual(report.read_text(), f'{self.repo} plus local notes')
 
-    def test_work_branch(self):
+    def test_linked_code_paths_are_not_coordinator_records(self):
+        tickets = self.repo.parent/'tickets'
+        self.git(self.repo, 'init', '-qb', 'main', tickets)
+        self.env['BRANCHES'] = ('{"work_branch":"main","default_branch":"main",'
+                                f'"code_repo":"{self.repo}"}}')
+        (self.repo/'questions/q').write_text('local code')
+        self.publish({'questions/q': 'incoming code'})
+        result = subprocess.run([sys.executable, SCRIPT, tickets], env=self.env,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn('local change blocks update', result.stderr)
+        self.assertEqual((self.repo/'questions/q').read_text(), 'local code')
+
+    def test_linked_checkout(self):
+        tickets = self.repo.parent/'tickets'
+        self.git(self.repo, 'init', '-qb', 'main', tickets)
+        self.publish({'code': 'new'})
+        for path in ('../checkout', str(self.repo/'questions'), str(self.repo)):
+            self.env['BRANCHES'] = ('{"work_branch":"main","default_branch":"main",'
+                                    f'"code_repo":"{path}"}}')
+            result = subprocess.run([sys.executable, SCRIPT, tickets], env=self.env,
+                                    capture_output=True, text=True)
+            if path != str(self.repo):
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('code_repo', result.stderr)
+            else:
+                self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.repo/'code').read_text(), 'new')
+        self.assertFalse((tickets/'code').exists())
+
+    def test_work_branch_needs_work_checkout(self):
         self.env['BRANCHES'] = '{"work_branch":"work","default_branch":"main"}'
         self.git(self.origin, 'switch', '-qc', 'work')
         self.publish({'questions/q': 'answered', 'code': 'new'})
-        target = self.git(self.origin, 'rev-parse', 'HEAD')
         self.git(self.origin, 'switch', '-q', 'main')
+        self.refused('expected work branch work')
+        self.git(self.repo, 'switch', '-q', '-c', 'feature')
+        self.refused('expected work branch work')
+
+    def test_work_branch_fast_forwards_checkout(self):
+        # Default production, work staging: the main checkout follows staging.
+        self.git(self.origin, 'branch', 'production')
+        base = self.git(self.repo, 'rev-parse', 'HEAD')
+        self.git(self.origin, 'switch', '-qc', 'staging')
+        self.publish({'questions/q': 'answered', 'code': 'new'})
+        target = self.git(self.origin, 'rev-parse', 'HEAD')
+        self.git(self.origin, 'symbolic-ref', 'HEAD', 'refs/heads/production')
+        self.env['BRANCHES'] = '{"work_branch":"staging","default_branch":"production"}'
+        self.git(self.repo, 'switch', '-q', '-c', 'staging', base)
         (self.repo/'questions/q').write_text('answered')
-        before = self.snapshot()
-        output = self.sync()
-        self.assertIn(target, output)
-        self.assertIn('skipped by records: questions/q', output)
-        self.assertEqual(self.git(self.repo, 'rev-parse', 'origin/work'), target)
-        self.assertEqual(self.snapshot(), before)
-        self.git(self.repo, 'config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main')
-        self.git(self.origin, 'branch', '-D', 'work')
-        self.refused('origin/work')
+        output = self.sync(target=target)
+        self.assertIn('dropped questions/q', output)
+        self.assertEqual(self.git(self.repo, 'branch', '--show-current'), 'staging')
+        self.assertEqual(self.git(self.repo, 'rev-parse', 'origin/staging'), target)
+        self.assertEqual((self.repo/'code').read_text(), 'new')
+        self.assertEqual(self.git(self.repo, 'status', '--porcelain'), '')
+
+    def test_work_branch_refuses_default_checkout(self):
+        self.git(self.origin, 'branch', 'production')
+        self.git(self.origin, 'switch', '-qc', 'staging')
+        self.publish({'code': 'new'})
+        self.git(self.origin, 'symbolic-ref', 'HEAD', 'refs/heads/production')
+        self.env['BRANCHES'] = '{"work_branch":"staging","default_branch":"production"}'
+        self.git(self.repo, 'switch', '-q', 'main')
+        self.refused('expected work branch staging; main checkout is on main')
+        self.git(self.repo, 'switch', '-q', '--detach')
+        self.refused('expected work branch staging; main checkout is on a detached HEAD')
+
+    def test_default_work_branch_keeps_default_checkout(self):
+        self.env['BRANCHES'] = '{"work_branch":"main","default_branch":"main"}'
+        self.git(self.repo, 'switch', '-qc', 'feature')
+        self.refused('expected default branch main')
 
     def test_branch_read(self):
         self.publish({'code': 'changed'})
@@ -253,23 +309,6 @@ exec {shutil.which('git')} "$@"
         self.assertIn('dropped tickets/t', self.sync())
         self.assertEqual(self.git(self.repo, 'status', '--porcelain'), '')
 
-    def make_production_and_staging(self):
-        """Set up a repo with default branch 'production' and work branch 'staging'."""
-        self.git(self.origin, 'branch', '-m', 'main', 'production')
-        self.git(self.origin, 'symbolic-ref', 'HEAD', 'refs/heads/production')
-        self.git(self.origin, 'switch', '-qc', 'staging')
-        self.publish({'code': 'staging-v1'})
-        self.git(self.origin, 'switch', '-q', 'production')
-        shutil.rmtree(self.repo)
-        self.git(self.repo.parent, 'clone', '-q', self.origin, self.repo)
-        self.env['BRANCHES'] = '{"default_branch":"production","work_branch":"staging"}'
-
-    def run_sync_raw(self, *args, code=0):
-        result = subprocess.run([sys.executable, SCRIPT, self.repo, *args], env=self.env,
-                                capture_output=True, text=True)
-        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
-        return result.stdout + result.stderr
-
     def test_work_branch_checkout_syncs_work_branch(self):
         self.make_production_and_staging()
         self.git(self.repo, 'switch', '-q', 'staging')
@@ -294,24 +333,6 @@ exec {shutil.which('git')} "$@"
         self.assertEqual(self.git(self.repo, 'rev-parse', 'production'), local_prod)
         self.assertEqual(self.git(self.origin, 'rev-parse', 'production'), origin_prod)
 
-    def test_default_branch_checkout_with_separate_work_branch_unchanged(self):
-        self.make_production_and_staging()
-        local_prod = self.git(self.repo, 'rev-parse', 'production')
-        self.git(self.origin, 'switch', '-q', 'staging')
-        self.publish({'code': 'staging-v2', 'questions/q': 'answered'})
-        target = self.git(self.origin, 'rev-parse', 'staging')
-        self.git(self.origin, 'switch', '-q', 'production')
-        out = self.run_sync_raw()
-        self.assertIn(f'origin/staging {target}; main checkout and local records unchanged', out)
-        self.assertEqual(self.git(self.repo, 'branch', '--show-current'), 'production')
-        self.assertEqual(self.git(self.repo, 'rev-parse', 'production'), local_prod)
-
-    def test_separate_work_branch_refuses_third_branch(self):
-        self.make_production_and_staging()
-        self.git(self.repo, 'switch', '-qc', 'other')
-        msg = self.sync(code=2)
-        self.assertIn('expected default branch production or work branch staging', msg)
-
     def test_no_separate_work_branch_unchanged(self):
         self.make_production_and_staging()
         self.env['BRANCHES'] = '{"default_branch":"production","work_branch":"production"}'
@@ -323,3 +344,20 @@ exec {shutil.which('git')} "$@"
         self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD'), target)
         self.git(self.repo, 'switch', '-q', 'staging')
         self.refused('expected default branch production')
+
+    def make_production_and_staging(self):
+        """Set up a repo with default branch 'production' and work branch 'staging'."""
+        self.git(self.origin, 'branch', '-m', 'main', 'production')
+        self.git(self.origin, 'symbolic-ref', 'HEAD', 'refs/heads/production')
+        self.git(self.origin, 'switch', '-qc', 'staging')
+        self.publish({'code': 'staging-v1'})
+        self.git(self.origin, 'switch', '-q', 'production')
+        shutil.rmtree(self.repo)
+        self.git(self.repo.parent, 'clone', '-q', self.origin, self.repo)
+        self.env['BRANCHES'] = '{"default_branch":"production","work_branch":"staging"}'
+
+    def run_sync_raw(self, *args, code=0):
+        result = subprocess.run([sys.executable, SCRIPT, self.repo, *args], env=self.env,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        return result.stdout + result.stderr

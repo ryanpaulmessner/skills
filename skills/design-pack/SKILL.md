@@ -9,7 +9,7 @@ description: Use before spec approval to draw data, state, flow and UI views.
 
 A design pack lets the user see a feature before approving the spec: which tables change, which state
 machines change, and how the main flows move through them. Save its Markdown file and mockups using
-the `tickets` skill's Documents section, with the spec's slug; for a labelled ticket’s mockup round use `builds/<ticket>/` per `dispatch` before the pictured question, owner pick and real build.
+the `tickets` skill's Documents section, with the spec's slug; for a labelled ticket’s mockup round save the pack at `builds/<ticket>/evidence/design-pack.md` (and any extra views under `builds/<ticket>/evidence/`) per `dispatch` before the pictured question, owner pick and real build.
 
 Every project-size spec needs a pack before approval. A part is skipped only when its test below holds;
 write the test under its heading ("Skipped: the spec changes no table or column"). A pack with every
@@ -62,9 +62,10 @@ Spec: <spec path> · Drawn at: <repo> <short sha> · Legend: green = added, ambe
 
 ## State
 <per touched machine, and per app flow with rules that a user moves through over several steps:
- "Now" stateDiagram-v2 from code; "Proposed" from the `statechart` skill (model-checked against the
- spec's rules), changes marked. Under each: events added/changed, guards, which code or user action
- fires each new event, and the rules checked (or each rule that breaks, with its path).
+ "Now" stateDiagram-v2 from code; "Proposed" checked directly by running `../statechart/scripts/statechart`
+ against the spec's rules (no owner `/statechart` step), changes marked. Under each: events added/changed,
+ guards, which code or user action fires each new event, the rules checked (or each rule that breaks, with
+ its path), and the scratch path and rerun command.
  If the machine guards something costly (money, metric numbers, permissions, data two jobs write),
  add "Formal check: recommended" and the property in one sentence; to-tickets turns it into a ticket.>
 
@@ -84,18 +85,25 @@ Spec: <spec path> · Drawn at: <repo> <short sha> · Legend: green = added, ambe
 1. Read the spec's Decisions (and its state table, if any). List the tables, machines and flows it
    touches. If a part passes its skip test (above), write that test under its heading now.
 2. Read the current schema and machines from the code; draw "Now". Then draw "Proposed" with the marks.
-   For each new or changed machine, and each stateful app flow, follow `../statechart/SKILL.md`: the
-   spec's state table and rules become the model, and its chart is the Proposed diagram. A rule that
-   breaks is a spec gap: fix the spec, or ask the user, before approval. A missing toolchain is not a
-   reason to draw by hand: ask the user in chat to install it (see `../statechart/SKILL.md`) and wait.
+   For each new or changed machine, and each stateful app flow, run `../statechart/scripts/statechart`
+   directly yourself using `../statechart/SKILL.md` for how to write the `.tla`, `.cfg`, and view and
+   read the report. Do not ask the owner to run `/statechart` or file an owner step for the model check:
+   `/statechart` is user-invoked only for standalone use, while `design-pack` runs the script directly
+   and puts its `chart.mmd`, rules checked, and any broken-rule paths in the pack for the owner to
+   review. A rule that breaks is a spec gap: fix the spec, or ask the user, before approval. If the
+   toolchain is missing (neither `mise` nor `JAVA` + `TLA2TOOLS` works), ask the user to install it
+   (see `../statechart/SKILL.md`) and wait rather than drawing by hand.
 3. Draw the flows. Every state event named in the spec appears in at least one flow; every new table
    is written or read in at least one flow. A gap here is usually a gap in the spec: fix the spec too.
 4. UI part: if the spec changes a page, build or link mockups (repo rules on mockups apply).
+   - For new pages, new navigation sections, or renamed areas, map the affected hierarchy and labels
+     yourself before drawing. Build a separate rough mockup for every structure or navigation option
+     the owner needs to choose between. Show the structural difference in each mockup.
    - List each changed screen's states and their copy, using the `ui-patterns` skill.
    - Run the `ux-critique` skill on the rendered mockups (all its visual lenses; `heuristic-evaluation`
      for a multi-step flow). Fix what the mockup can fix; list the rest in the pack.
-   - New pages, a new section of the navigation, or renamed areas: ask the user in chat to run
-     `/information-architecture`* (user-invoked; see the `flow` skill) before the mockups.
+   - When presenting the pack, put each option's mockup alongside its label in the owner's choice.
+     Ask for the pick only once every option is pictured.
 5. Save the file at the resolved pack path and give the user that path.
 6. Present it with the spec: one line per part on what changes, and any spec fix the pack forced.
 

@@ -2,13 +2,13 @@
 
 ## Standing rules
 - You are a build session. Your coordinator is the Claude Code session in Herdr terminal t75. Read `hc --skill` before driving terminals.
-- Work only in /home/rpmessner/dev/utils/skills-weekly on docs/sk-eqk-report-on-request. One writer per worktree. Start no child agents unless this brief explicitly authorizes them.
+- Work only in ~/dev/utils/skills-weekly on docs/sk-eqk-report-on-request. One writer per worktree. Start no child agents unless this brief explicitly authorizes them.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.
-- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout /home/rpmessner/dev/utils/skills. Never run a tracker's service verbs or start its units.
+- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout ~/dev/utils/skills. Never run a tracker's service verbs or start its units.
 - Never run `hc` with `XDG_RUNTIME_DIR` changed.
 - Never stop or restart herdr-core or quit Herdr. Never interrupt or kill a terminal you did not start. Terminal removal belongs to the coordinator. Send only to your coordinator or your own authorized children.
 - A question for Ryan goes to the coordinator: `hc send t75 "[sk-eqk question] <question, options and recommendation>"`. Then wait for the answer in your own terminal; do not guess on anything that changes what gets built. If delivery fails, retain the question and report the blocker; silence is not an answer.
-- Write your report to /home/rpmessner/dev/utils/skills/builds/sk-eqk/report.md, not inside this worktree. Then run `hc send t75 "[sk-eqk report] /home/rpmessner/dev/utils/skills/builds/sk-eqk/report.md"`. A failed send does not erase the report: retain its path for recovery.
+- Write your report to ~/dev/utils/skills/builds/sk-eqk/report.md, not inside this worktree. Then run `hc send t75 "[sk-eqk report] ~/dev/utils/skills/builds/sk-eqk/report.md"`. A failed send does not erase the report: retain its path for recovery.
 - If the coordinator re-announces its address, use that address for subsequent questions and reports.
 
 ## Goal
@@ -16,10 +16,10 @@ When the owner runs the weekly skills upkeep, he is asked once whether to run th
 
 ## Read first
 - skills/skills-sync/SKILL.md (the weekly upkeep), skills/analyze-sessions/SKILL.md (the weekly intervention-report workflow), skills/writing-for-agents/SKILL.md
-- `docket show sk-eqk` in /home/rpmessner/dev/utils/skills
+- `docket show sk-eqk` in ~/dev/utils/skills
 
 ## Tickets
-sk-eqk. Start with `docket update sk-eqk --status in_progress` in /home/rpmessner/dev/utils/skills.
+sk-eqk. Start with `docket update sk-eqk --status in_progress` in ~/dev/utils/skills.
 The coordinator creates new tickets in the main checkout and closes them after verification. Report discovered work rather than creating tickets here.
 
 ## Skills

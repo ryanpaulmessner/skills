@@ -1,0 +1,18 @@
+2026-12-17T15:20:47Z
+$ pwd 
+/tmp/claude-1000/s/742344700520/scratchpad/trial-sk-4wr8/trtrial
+exit=0
+2026-12-17T15:20:47Z
+$ docket ready --go --json 
+[]
+exit=0
+2026-12-17T15:20:47Z
+$ docket hold tr-uc3 --reason Stopped\ on\ the\ owner\'s\ instruction\ 2d3219b05311 --waits-on owner 
+error: /tmp/claude-1000/s/742344700520/scratchpad/trial-sk-4wr8/trtrial/.git/docket: hold requires a ready approved ticket
+Usage: docket hold <id> --reason <text> [--waits-on owner|<ticket-id>|<question-id>|<step-id>|<pull-request-url>] | --list
+Try: docket hold --help
+exit=2
+2026-12-17T15:20:47Z
+$ docket hold --list --json 
+{}
+exit=0

@@ -14,26 +14,32 @@ PICKUP_VALUES = {
     'build_blocked', 'build_error', 'building', 'granted', 'held', 'in_review', 'map',
     'needs_design', 'turn_ended', 'unclaimed', 'waiting_for_slot', 'waiting_for_undo', 'waiting_on_you',
 }
-# What this checkout's go-state.py, launch.py and recheck.py read, plus the fields
-# recorded in consumer_contract.json. test_docket_contract.py holds it to both.
 LAUNCHER_FIELDS = {
     'ready --go': {'hold', 'id', 'labels', 'pickup', 'stale_claim', 'status', 'title', 'why'},
-    'capacity': {'granted', 'ids', 'next', 'remaining', 'running', 'status', 'waiting'},
-    'capacity.granted[]': {'expires', 'job', 'ticket'},
+    'capacity': {'granted', 'ids', 'launching', 'next', 'remaining', 'running', 'status', 'waiting'},
+    'capacity.granted[]': {'admission', 'expires', 'id', 'job', 'ticket'},
+    'capacity.granted[].admission': {'target', 'tip'},
+    'capacity.launching[]': {'id', 'ticket'},
     'capacity.waiting[]': {'job', 'ticket'},
     'slot ask': {'state'},
+    'slot redeem': {'launch', 'state'},
+    'slot redeem.launch': {'admission', 'id', 'job', 'ticket'},
+    'slot redeem.launch.admission': {'id', 'target', 'tip'},
+    'slot redeem --self': {'admission', 'id', 'job', 'state', 'ticket'},
+    'slot redeem --self.admission': {'id', 'target', 'tip'},
     'stalled': {'board', 'finished_epics', 'go_outside_queue', 'needs_attention', 'needs_design',
-                'skipped', 'skipped_builds', 'stale_holds', 'tickets', 'unreported',
+                'parked_holds', 'skipped', 'skipped_builds', 'stale_holds', 'tickets', 'unreported',
                 'unreported_reason'},
     'stalled.finished_epics[]': {'id'},
     'stalled.go_outside_queue[]': {'id'},
     'stalled.needs_attention[]': {'id'},
     'stalled.needs_design[]': {'id'},
+    'stalled.parked_holds.*': {'parked_repo', 'ready_to_resume'},
     'stalled.skipped_builds[]': {'id'},
     'stalled.stale_holds[]': {'id', 'other_open_ask', 'pull_request_is_the_ask', 'reason'},
     'stalled.tickets[]': {'accounted', 'id'},
     'stalled.tickets[].accounted': {'kind', 'reason', 'root', 'terminal', 'why'},
-    'stalled.unreported[]': {'id'},
+    'stalled.unreported[]': {'id', 'report'},
 }
 
 

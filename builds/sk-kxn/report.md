@@ -54,9 +54,9 @@ Separate implementation worth coordinator awareness: `pi/foreman-wait/README.md`
 
 Outside this repo (coordinator removes/replaces; not touched):
 
-- `/Users/ryanmessner/dev/foreman/handoffs/foreman-board.md`, billing facts block.
-- `/Users/ryanmessner/.claude/projects/-Users-ryanmessner-dev-work/memory/feedback-pi-astra-only.md`.
-- `/Users/ryanmessner/dev/work/.claude/skills/slice-loop`.
+- `~/dev/foreman/handoffs/foreman-board.md`, billing facts block.
+- `~/.claude/projects/-Users-ryanmessner-dev-work/memory/feedback-pi-astra-only.md`.
+- `~/dev/work/.claude/skills/slice-loop`.
 
 Point those to dispatch's `#billing-and-fallback`; do not copy its rules again.
 
@@ -75,7 +75,7 @@ Not verified: real provider quota/billing or an inference continuation (no paid 
 Use a canonical scratch directory plus a Git ceiling: the default macOS TMPDIR produced nine assertion failures from `/var` versus `/private/var` path spelling in pi-window/ready-repos tests. Scratch under the build directory alone then made the non-git test discover the enclosing repo; the Git ceiling isolates it. One subsequent run hit the existing timing-sensitive IDLE test (`PiPaneWaitTest.test_screen_unchanged_for_the_idle_limit_exits_idle_with_last_lines`, bare IDLE before fixture text). Full rerun passed without code changes.
 
 ```sh
-export TMPDIR=/Users/ryanmessner/dev/utils/skills/builds/sk-kxn/evidence/scratch
+export TMPDIR=~/dev/utils/skills/builds/sk-kxn/evidence/scratch
 export GIT_CEILING_DIRECTORIES="$TMPDIR"
 python3 -m unittest discover -s skills/dispatch/scripts
 ```

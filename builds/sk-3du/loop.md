@@ -1,0 +1,30 @@
+# Loop: sk-3du
+
+- Build name: 3du-home-path
+- Tickets: sk-3du
+- Worktree: ~/dev/utils/3du-home-path
+- Branch: chore/sk-3du-home-path
+- Base SHA: c8feca1a7d808629949a6a9a408d85054d4c730b
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-3du/brief.md
+- Report: ~/dev/utils/skills/builds/sk-3du/report.md
+- Fix rounds: 0
+- Model policy: default
+- Stage log: {"at": "2026-12-19T18:36:43Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name 3du-home-path --branch chore/sk-3du-home-path", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:36:43Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name 3du-home-path --branch chore/sk-3du-home-path", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t30b
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T18:59:31Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t30b", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-3du/report.md at 2026-12-19T19:01:26Z
+- Stage log: {"at": "2026-12-19T19:01:27Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 69d85d80cea283ecd6f8edae91c9cc6e2c43d973", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:01:27Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 69d85d80cea283ecd6f8edae91c9cc6e2c43d973", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:01:33Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/229 at 69d85d80cea283ecd6f8edae91c9cc6e2c43d973", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:03:12Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/229 at 69d85d80cea283ecd6f8edae91c9cc6e2c43d973", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:03:46Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/229", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T19:03:48Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 229: home prefix rewritten to ~ in 227 tracked records (227 \u2192 0); check.py fails on the home path in tracked records; closeout.md notes the rewrite for other repos. History not rewritten.", "foreman": "t2j7"}

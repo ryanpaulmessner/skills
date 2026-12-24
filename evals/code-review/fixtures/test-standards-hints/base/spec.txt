@@ -1,0 +1,5 @@
+# Distance
+
+Add `haversine_km(a, b)` to `src/geo.py`.
+
+- REQ-1: `a` and `b` are (latitude, longitude) pairs in degrees. Return the great-circle distance in kilometres.

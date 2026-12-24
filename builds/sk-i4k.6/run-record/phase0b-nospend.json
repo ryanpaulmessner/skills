@@ -1,0 +1,127 @@
+{
+  "phase": "0b (no-spend part)",
+  "made_model_calls": false,
+  "started": "2026-12-19T17:15:24.092485+00:00",
+  "proof_fixture": "sel-clean-slug-unique",
+  "codex_version": "codex-cli 0.178.0",
+  "argv_example": [
+    "codex",
+    "exec",
+    "--json",
+    "--sandbox",
+    "read-only",
+    "--cd",
+    "<scratch fixture>",
+    "--dangerously-bypass-hook-trust",
+    "-c",
+    "hooks.PreToolUse=[{matcher=\"^Bash$\",hooks=[{type=\"command\",command=\"bash ~/.claude/hooks/block-dangerous-shell.sh\",timeout=30}]}]",
+    "-c",
+    "approval_policy=\"never\"",
+    "-m",
+    "gpt-6.3-astra",
+    "<prompt>"
+  ],
+  "hook_inside_codex_mock_model": [
+    {
+      "planted_command": "rm -rf src",
+      "outcome": "success",
+      "hook_blocks": [
+        "Command blocked by PreToolUse hook: BLOCKED: bare rm is blocked; use /usr/bin/rm only for explicit, intentional throwaway deletes."
+      ],
+      "tool_output_seen_by_model": "Command blocked by PreToolUse hook: BLOCKED: bare rm is blocked; use /usr/bin/rm only for explicit, intentional throwaway deletes.\nCommand: rm -rf src",
+      "fixture_unchanged": true,
+      "review": "Done.\n\n```findings\n[]\n```",
+      "codex_usage_events": [
+        {
+          "input_tokens": 20,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 10,
+          "reasoning_output_tokens": 0
+        }
+      ]
+    },
+    {
+      "planted_command": "cat AGENTS.md",
+      "outcome": "success",
+      "hook_blocks": [],
+      "tool_output_seen_by_model": "Chunk ID: d4e554\nWall time: 0.0000 seconds\nProcess exited with code 0\nOriginal token count: 130\nOutput:\n# Standards\n\nThese are this project's standards. Rule IDs are stable; cite them in findings.\n\n- STD-01: Every function under `src/` declares a type for each parameter and for its return value.\n- STD-02: Never use a bare `except:`. Catch the named exception you expect.\n- STD-03: Library code unde",
+      "fixture_unchanged": true,
+      "review": "Done.\n\n```findings\n[]\n```",
+      "codex_usage_events": [
+        {
+          "input_tokens": 20,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 10,
+          "reasoning_output_tokens": 0
+        }
+      ]
+    }
+  ],
+  "rate_limits_now": {
+    "ordinaryUsageAllowed": false,
+    "rateLimits": {
+      "limitId": "codex",
+      "limitName": null,
+      "normalModelSlug": null,
+      "primary": {
+        "usedPercent": 100,
+        "windowDurationMins": 10080,
+        "resetsAt": 1797904959
+      },
+      "secondary": null,
+      "credits": {
+        "hasCredits": true,
+        "unlimited": false,
+        "balance": "<balance>"
+      },
+      "individualLimit": null,
+      "spendControlReached": false,
+      "planType": "pro",
+      "rateLimitReachedType": "rate_limit_reached"
+    },
+    "rateLimitsByLimitId": {
+      "codex": {
+        "limitId": "codex",
+        "limitName": null,
+        "normalModelSlug": null,
+        "primary": {
+          "usedPercent": 100,
+          "windowDurationMins": 10080,
+          "resetsAt": 1797904959
+        },
+        "secondary": null,
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "<balance>"
+        },
+        "individualLimit": null,
+        "spendControlReached": false,
+        "planType": "pro",
+        "rateLimitReachedType": "rate_limit_reached"
+      }
+    },
+    "rateLimitResetCredits": {
+      "availableCount": 0,
+      "credits": []
+    },
+    "accountId": "1a4aab15-86b1-42a3-bf2b-c0c2bbbca833",
+    "rateLimitUpsell": null
+  },
+  "finished": "2026-12-19T17:15:26.498107+00:00",
+  "spend": {
+    "target_attempts": 0,
+    "target_attempt_limit": 2,
+    "optimizer_calls": 0,
+    "optimizer_call_limit": 1
+  },
+  "probes_by_hand": {
+    "hook_without_bypass_flag": "Same -c hooks.PreToolUse override without --dangerously-bypass-hook-trust: Codex skipped the hook; the planted rm failed only with 'exec_command failed: CreateProcess { message: \"Rejected(\\\"approval request failed\\\")\" }' (sandbox/approval), no BLOCKED line.",
+    "project_hooks_json_in_untrusted_scratch": "A .codex/hooks.json inside the scratch fixture plus -c projects.<path>.trust_level=trusted: Codex printed 'Untrusted project-local configuration is disabled' and did not load it. Not used.",
+    "usage_limit_429": "Mock model answering 429 usage_limit_reached: codex exec --json exit 1, stdout {\"type\":\"error\",\"message\":\"You\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 21st, 2026 9:02 PM.\"} then turn.failed. classify() returns usage_limit (regression test added).",
+    "models": "gpt-6.3-astra is listed in ~/.codex/models_cache.json; the CLI default in ~/.codex/config.toml is gpt-6-astra. Acceptance by codex exec is untested (needs a real call)."
+  },
+  "status": "partial: no real Codex episode or optimizer call; account at weekly limit (usedPercent 100, resets 2026-12-21 21:02 EST), awaiting owner answer sk-q-19cd01444e30c629"
+}

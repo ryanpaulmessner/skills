@@ -1,0 +1,29 @@
+# Loop: sk-i4k.1
+
+- Build name: i4k1-skillopt
+- Tickets: sk-i4k.1
+- Worktree: ~/dev/utils/i4k1-skillopt
+- Branch: docs/sk-i4k.1-skillopt-refresh
+- Base SHA: d814e638e776f3a4b73aca303efb847614d4303d
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-i4k.1/brief.md
+- Report: ~/dev/utils/skills/builds/sk-i4k.1/report.md
+- Fix rounds: 0
+- Stage log: {"at": "2026-12-19T04:53:18Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k1-skillopt --branch docs/sk-i4k.1-skillopt-refresh", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T04:53:18Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name i4k1-skillopt --branch docs/sk-i4k.1-skillopt-refresh", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2wv
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T05:01:38Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2wv", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-i4k.1/report.md at 2026-12-19T05:58:01Z
+- Stage log: {"at": "2026-12-19T05:58:02Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 1f509741e1113994f7ac932336b963f5358dae79", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:58:02Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 1f509741e1113994f7ac932336b963f5358dae79", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:58:08Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/201 at 1f509741e1113994f7ac932336b963f5358dae79", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:59:19Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/201 at 1f509741e1113994f7ac932336b963f5358dae79", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:59:39Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/201", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T05:59:42Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 201: research/skillopt.md refresh 2026-12-19. Verdict: paid run stays deferred; first experiment is code-review on 12 seeded fixtures via codex_exec on Codex quota, after scorer/fixtures, a Codex hook proof and a measured quota.", "foreman": "t2j7"}

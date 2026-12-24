@@ -7,7 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = """[budget]
-always_on_tokens = 3
+always_on_tokens = 100
 
 [[skill]]
 name = "dispatch"
@@ -31,11 +31,13 @@ class CatalogHookTest(unittest.TestCase):
         self.git("init", "--quiet")
         self.git("config", "user.name", "Test")
         self.git("config", "user.email", "test@example.invalid")
-        for name in ("scripts/check.py", "scripts/house_toml.py",
+        for name in ("scripts/check.py", "scripts/check_factory.py", ".factory/imports/house.yaml",
+                     "scripts/house_toml.py",
                      "skills/dispatch/scripts/house_toml.py", "hooks/pre-commit"):
             path = self.repo / name
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, path, follow_symlinks=False)
+        shutil.copytree(ROOT / "factory", self.repo / "factory", ignore=shutil.ignore_patterns("__pycache__"))
         self.hook = self.repo / ".git/hooks/pre-commit"
         self.hook.symlink_to(self.repo / "hooks/pre-commit")
         self.catalog = self.repo / "catalog.toml"
@@ -54,7 +56,7 @@ class CatalogHookTest(unittest.TestCase):
 
     def assert_gate_passed(self, result):
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("1 skills, always-on ~3/3 tokens, 0 errors", result.stdout)
+        self.assertRegex(result.stdout, r"1 skills, always-on \d+ chars = ~\d+/100 tokens .*, 0 errors")
 
     def test_unstaged_repair_cannot_hide_staged_gap(self):
         self.catalog.write_text("")
@@ -74,11 +76,11 @@ class CatalogHookTest(unittest.TestCase):
         self.assertFalse(self.skill.exists())
 
     def test_excessive_description_blocks_commit(self):
-        self.skill.write_text(SKILL.replace("Test", "Too long"))
+        self.skill.write_text(SKILL.replace("Test", "Too long " * 40))
         self.git("add", "skills")
         result = self.commit()
         self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertIn("budget: always-on ~4 tokens exceeds 3", result.stdout)
+        self.assertRegex(result.stdout, r"budget: always-on ~\d+ tokens exceeds 100")
 
     def test_missing_source_blocks_commit(self):
         self.catalog.write_text(CATALOG + """

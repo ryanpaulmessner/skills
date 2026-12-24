@@ -17,7 +17,7 @@ For the live test I put `skills-apps/skills/devserve/scripts` first on PATH (the
 FOREMAN_SESSION=skills-apps devserve up
 http://127.0.0.1:4120
 devserve ls --json
-{"main_units": [], "previews": [{"app": "we_go_next", "branch": "feat/sk-9ro.5-devserve", "database": "we_go_next_preview_we_go_next_e0a5cbd7d0d7", "missing": false, "owner": "skills-apps", "port": 4120, "state": "running", "unit": "devserve-we_go_next-we_go_next-e0a5cbd7d0d7.service", "url": "http://127.0.0.1:4120", "worktree": "/home/rpmessner/dev/games/wow-addons/wgn-devserve/we_go_next"}]}
+{"main_units": [], "previews": [{"app": "we_go_next", "branch": "feat/sk-9ro.5-devserve", "database": "we_go_next_preview_we_go_next_e0a5cbd7d0d7", "missing": false, "owner": "skills-apps", "port": 4120, "state": "running", "unit": "devserve-we_go_next-we_go_next-e0a5cbd7d0d7.service", "url": "http://127.0.0.1:4120", "worktree": "~/dev/games/wow-addons/wgn-devserve/we_go_next"}]}
 GET / → 200 OK, WoW Raid Diagnostic Tool — No Encounter Documents
 devserve down devserve-we_go_next-we_go_next-e0a5cbd7d0d7.service --drop-db
 devserve-we_go_next-we_go_next-e0a5cbd7d0d7.service removed

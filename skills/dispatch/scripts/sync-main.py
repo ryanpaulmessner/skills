@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fast-forward the main checkout without displacing local coordinator records."""
 import argparse
+from contextlib import ExitStack, contextmanager
 import filecmp
 import json
 import os
@@ -34,12 +35,12 @@ def unique_keys(pairs):
     return data
 
 
-def branches(checkout='.'):
-    """Return (default, work) in the coordinator checkout, or None for legacy docket."""
+def project(checkout='.'):
+    """Read the optional code checkout and branch pair together from the ticket checkout."""
     result = subprocess.run(['docket', 'branch', '--json'], cwd=checkout, capture_output=True, text=True)
     if result.returncode:
         if result.returncode == 2 and result.stderr.startswith("error: unknown command 'branch'."):
-            return None
+            return None, None
         raise Refused(result.stderr.strip() or result.stdout.strip() or 'docket branch --json failed')
     try:
         data = json.loads(result.stdout, object_pairs_hook=unique_keys)
@@ -50,7 +51,17 @@ def branches(checkout='.'):
             git('check-ref-format', 'refs/heads/' + name)
     except (KeyError, TypeError, ValueError, subprocess.CalledProcessError):
         raise Refused('invalid docket branch --json: expected default_branch and work_branch names')
-    return names
+    if 'code_repo' not in data:
+        return None, names
+    raw = data['code_repo']
+    if isinstance(raw, str) and Path(raw).is_absolute():
+        try:
+            code = Path(raw).resolve(strict=True)
+            if (code/'.git').is_dir() and line('-C', code, 'rev-parse', '--show-toplevel') == str(code):
+                return code, names
+        except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError):
+            pass
+    raise Refused('invalid docket code_repo: expected an absolute path to a main Git checkout')
 
 
 def remote_tip(branch, checkout='.'):
@@ -61,7 +72,43 @@ def remote_tip(branch, checkout='.'):
         raise Refused(f'missing origin/{branch}; fetch origin and check the work branch')
 
 
-def checkout_base(*, dry_run=False):
+@contextmanager
+def in_checkout(code):
+    previous = Path.cwd()
+    try:
+        if code:
+            os.chdir(code)
+        yield
+    finally:
+        os.chdir(previous)
+
+
+@contextmanager
+def locked_project(*, records=False, expected=None, git_lock_timeout=ask.GIT_LOCK_TIMEOUT):
+    """Lock tickets first, then the linked checkout, without moving ticket operations."""
+    with ExitStack() as locks:
+        locks.enter_context(ask.git_lock(git_lock_timeout))
+        current = project() if expected is None else expected
+        code, _ = current
+        if code and not records and code != Path.cwd():
+            with in_checkout(code):
+                locks.enter_context(ask.git_lock(git_lock_timeout))
+        yield current
+
+
+def require_checkout(branch, names):
+    # The main checkout holds the work branch when it differs from the default; never switch silently.
+    default, work = names or (branch, branch)
+    if work == default:
+        if line('branch', '--show-current') != branch:
+            raise Refused(f'expected default branch {branch}')
+        return
+    current = line('branch', '--show-current')
+    if current != work:
+        raise Refused(f'expected work branch {work}; main checkout is on {current or "a detached HEAD"}')
+
+
+def checkout_base(names, *, linked, dry_run=False):
     if any(os.environ.get(key) for key in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE')):
         raise Refused('explicit Git directory, worktree or index override')
     if line('rev-parse', '--show-toplevel') != str(Path.cwd()) or not Path('.git').is_dir():
@@ -72,16 +119,18 @@ def checkout_base(*, dry_run=False):
     if not head.startswith('ref: refs/heads/'):
         raise Refused('cannot determine origin default branch')
     branch = head.split('/', 2)[2].split('\t')[0]
-    default, work = branches() or (branch, branch)
-    if default != branch:
-        raise Refused('docket default branch differs from origin HEAD')
-    allowed = (default, work) if work != default else (default,)
-    if line('branch', '--show-current') not in allowed:
-        if work != default:
-            raise Refused(f'expected default branch {default} or work branch {work}')
-        raise Refused(f'expected default branch {default}')
+    require_checkout(branch, names)
     if not dry_run:
         git('fetch', '-q', '--prune', 'origin')
+        if not linked and names:
+            # Unlinked docket reads work_branch from the freshly fetched default.
+            code, names = project()
+            if code:
+                raise Refused('code_repo changed during fetch; retry')
+            require_checkout(branch, names)
+    default, work = names or (branch, branch)
+    if default != branch:
+        raise Refused('docket default branch differs from origin HEAD')
     target = advertised.partition('\t')[0]
     if work != default:
         ref = 'refs/heads/' + work
@@ -161,7 +210,7 @@ def fresh_receipt(path, target):
         return False
 
 
-def plan(target):
+def plan(target, manage_records):
     changes = git('diff', '--raw', '--no-abbrev', '--no-renames', '-z', 'HEAD', target).split(b'\0')
     staged = set(git('diff', '--cached', '--no-renames', '--name-only', '-z').split(b'\0'))
     dirty = set(git('diff', '--no-renames', '--name-only', '-z').split(b'\0'))
@@ -182,14 +231,14 @@ def plan(target):
             raise Refused(f'cannot safely update {path}')
         if raw not in dirty and not (status == b'A' and os.path.lexists(path)):
             continue
-        if not managed(path) or not path.is_file() or path.is_symlink() or not new.startswith(b'100'):
+        if not manage_records or not managed(path) or not path.is_file() or path.is_symlink() or not new.startswith(b'100'):
             raise Refused(f'local change blocks update: {path}')
         same = published_copy(path, path.read_bytes(), git('cat-file', 'blob', blob))
         records[path] = new + b' ' + blob + b'\t' + raw + b'\0'
         if same or not fresh_receipt(path, target):
             messages.append(('dropped ' if same else 'kept ') + str(path))
     for path in sorted(local.difference(records)):
-        if managed(path) and not fresh_receipt(path, target):
+        if manage_records and managed(path) and not fresh_receipt(path, target):
             messages.append(f'kept {path}')
     return records, paths, messages
 
@@ -255,21 +304,12 @@ def main():
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
     os.chdir(args.repo)
-    with ask.git_lock():
-        sync_checkout(args)
+    with locked_project() as (code, names), in_checkout(code):
+        sync_checkout(args, names, code)
 
 
-def sync_checkout(args):
-    default, branch, target = checkout_base(dry_run=args.dry_run)
-    if branch != default and line('branch', '--show-current') != branch:
-        # Dropping a copy normally means advancing the index underneath it.
-        # Leave both intact here; records excludes copies already on this tip.
-        if not args.dry_run:
-            _, identical = local_records(target)
-            for path in identical:
-                print(f'already on origin/{branch}; skipped by records: {path}')
-        print(f'origin/{branch} {target}; main checkout and local records unchanged')
-        return
+def sync_checkout(args, names, code):
+    _, branch, target = checkout_base(names, linked=bool(code), dry_run=args.dry_run)
     scratch = Path(tempfile.mkdtemp(prefix='sync-main-')).resolve()
     try:
         if scratch.is_relative_to(Path.cwd()):
@@ -279,7 +319,7 @@ def sync_checkout(args):
             os.environ['GIT_OBJECT_DIRECTORY'] = str(scratch)
             git('fetch', '-q', '--no-write-fetch-head', '--no-tags', '--refmap=',
                 '--no-auto-maintenance', '--no-recurse-submodules', 'origin', branch)
-        sync(target, args.dry_run, scratch)
+        sync(target, args.dry_run, scratch, manage_records=not code)
     except RecoveryFailed as error:
         sys.exit(f'rollback failed: {error}; backups retained in {scratch}')
     except BaseException:
@@ -352,14 +392,14 @@ def apply(records, paths, scratch, head, target):
         sys.exit(f'failed; restored checkout: {failure}')
 
 
-def sync(target, dry_run, scratch):
+def sync(target, dry_run, scratch, *, manage_records):
     head = line('rev-parse', 'HEAD')
     if head == target:
         print('already level', head)
         return
     if line('merge-base', head, target) != head:
         raise Refused('not a fast-forward')
-    records, paths, messages = plan(target)
+    records, paths, messages = plan(target, manage_records)
     if not dry_run:
         apply(records, paths, scratch, head, target)
     for message in messages:

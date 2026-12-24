@@ -1,0 +1,21 @@
+# Loop: sk-69t
+
+- Build name: round-clean
+- Tickets: sk-69t
+- Worktree: ~/dev/utils/round-clean
+- Branch: fix/sk-69t-round-clean
+- Base SHA: 02993eb88a407291af433534ac4a133152317138
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-69t/brief.md
+- Report: ~/dev/utils/skills/builds/sk-69t/report.md
+- Fix rounds: 0
+- Model policy: default
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2vr
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Reviewed: ~/dev/utils/skills/builds/sk-69t/report.md at 2026-12-18T20:52:06Z

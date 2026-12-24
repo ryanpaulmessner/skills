@@ -2,16 +2,16 @@
 
 ## Standing rules
 - You are a build session. Your coordinator is the Claude Code session in Herdr terminal t75. Read `hc --skill` before driving terminals.
-- Work only in /home/rpmessner/dev/utils/skills-headapproval on feat/sk-l3n-approval-per-commit. One writer per worktree. Start no child agents unless this brief explicitly authorizes them.
+- Work only in ~/dev/utils/skills-headapproval on feat/sk-l3n-approval-per-commit. One writer per worktree. Start no child agents unless this brief explicitly authorizes them.
 - Run one heavy command at a time (full suites, compiles, bundlers) under `nice -n 19`. Cap parallel jobs at about a quarter of the machine’s cores using the stack’s settings (e.g. `CARGO_BUILD_JOBS`, `RUST_TEST_THREADS`, `mix test --max-cases`, `-j`). Run focused tests while working, then the full gate once at the end.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.
-- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout /home/rpmessner/dev/utils/skills (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question`, `docket hold`, `docket release` or `docket go` on the real repo from a build. Use a scratch repo for probes.
+- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout ~/dev/utils/skills (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question`, `docket hold`, `docket release` or `docket go` on the real repo from a build. Use a scratch repo for probes.
 - Never run `hc` with `XDG_RUNTIME_DIR` changed.
 - Start every terminal with `hc run --label ticket=sk-l3n --label scratch=1` so retire can find it in any space.
 - Never stop or restart herdr-core or quit Herdr. Never interrupt or kill a terminal you did not start. Terminal removal belongs to the coordinator: stop your own test sessions with `hc kill`, one plain command per line, and list their addresses in the report. Send only to your coordinator or your own authorized children.
 - If a guard refuses a command, read the refusal. If it states the accepted form, use that form; otherwise do not route around it in any form, and report the exact command and refusal. Run `git commit` as its own command with `git -C <literal path>`, never chained after `cd` or other commands.
 - A question for Ryan goes to the coordinator: `hc send t75 "[sk-l3n question] <question, options and recommendation>"`. Then wait for the answer in your own terminal; do not guess on anything that changes what gets built. Silence is not an answer.
-- Write your report to /home/rpmessner/dev/utils/skills/builds/sk-l3n/report.md, not inside this worktree. Then run `hc send t75 "[sk-l3n report] /home/rpmessner/dev/utils/skills/builds/sk-l3n/report.md"`.
+- Write your report to ~/dev/utils/skills/builds/sk-l3n/report.md, not inside this worktree. Then run `hc send t75 "[sk-l3n report] ~/dev/utils/skills/builds/sk-l3n/report.md"`.
 - If a report or question send is refused or fails, stay in this turn. Retry the same plain `hc send` every 3 minutes until delivered or 20 retries (one hour). Check `hc read` first if delivery is uncertain. Never use `--force`: it can answer the coordinator's dialog.
 - After an hour of failed retries, stop and report the blocker locally with the retained report path or question.
 - If the coordinator re-announces its address, use that address for subsequent questions and reports.
@@ -22,7 +22,7 @@ A coordinator merges only the commit the owner approved. After any push to an ap
 
 ## Read first
 - AGENTS.md; `docket show sk-l3n` in the main checkout
-- /home/rpmessner/dev/utils/docket/builds/docket-fq7/report.md (read only): the record shape (history entries with action and head), the guard rule, and the section "Proposed skills patch" for pi/house-guard. Follow its field names; if they differ from the ticket, say so.
+- ~/dev/utils/docket/builds/docket-fq7/report.md (read only): the record shape (history entries with action and head), the guard rule, and the section "Proposed skills patch" for pi/house-guard. Follow its field names; if they differ from the ticket, say so.
 - skills/dispatch/scripts/closeout.py (`require_approval`, `approved`, `check_retire`, `publish`) and test_closeout.py
 - skills/dispatch/closeout.md "Sent back" and step 6; skills/dispatch/global.md (the covered-repo merge and its verification); skills/dispatch/SKILL.md wake-up table rows about merges (file is 9,790 of 9,800 bytes)
 - pi/house-guard/index.ts and test.ts; `node pi/house-guard/test.ts`
@@ -31,7 +31,7 @@ A coordinator merges only the commit the owner approved. After any push to an ap
 
 
 ## Tickets
-sk-l3n. Start with `docket update <id> --status in_progress` for each unclaimed ticket in /home/rpmessner/dev/utils/skills.
+sk-l3n. Start with `docket update <id> --status in_progress` for each unclaimed ticket in ~/dev/utils/skills.
 The coordinator creates new tickets in the main checkout and closes them after verification. Report discovered work rather than creating tickets here.
 
 ## Skills

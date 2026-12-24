@@ -1,6 +1,6 @@
 # sk-8d0.1 / sk-9rl — build complete, ready for coordinator review
 
-Branch `feat/sk-8d0.1-pi-owner-guard` in `/home/rpmessner/dev/utils/skills-ownerguard`. Both tickets in progress in the main checkout. No push, PR, merge or closure. Tracked tree clean; pre-existing untracked `.pi/` left alone.
+Branch `feat/sk-8d0.1-pi-owner-guard` in `~/dev/utils/skills-ownerguard`. Both tickets in progress in the main checkout. No push, PR, merge or closure. Tracked tree clean; pre-existing untracked `.pi/` left alone.
 
 - e7c41ffe04023d923e0a9bd835b1a7eff0e0dc90 — check edit/write; owner tests
 - 78b387a659bd057bb3b82d09b6a7b2af48c6dc98 — staged lint approval tests
@@ -15,7 +15,7 @@ Pi 1.8.0's installed `tool_call` docs, protected-paths example and built-in `res
 
 Lint fixtures cover the docket-dnc.1 required list including staged vs unstaged, TOML semantics, tool paths/modes, dependency-only changes, inheritance and bootstrap fingerprint confirmation through an external fixture docket. Separately ran docket's actual `scripts/guard_text.py` against an isolated fixture with its current baseline and a reasoned pixel expectation: exit 1 `expectations 1 exceed baseline 0`, while the commit hook permits that source edit.
 
-Run `python3 pi/house-guard/live.py` from this worktree. A local deterministic model fixture issues two real built-in writes to `pi -e /home/rpmessner/dev/utils/skills-ownerguard/pi/house-guard` in a temporary configured repo. The script checks Pi events and resulting disk state. Final exit 0:
+Run `python3 pi/house-guard/live.py` from this worktree. A local deterministic model fixture issues two real built-in writes to `pi -e ~/dev/utils/skills-ownerguard/pi/house-guard` in a temporary configured repo. The script checks Pi events and resulting disk state. Final exit 0:
 
 ```
 refused .git/docket/go/demo-1: BLOCKED: docket-owner.py: Docket: ask the owner through a docket question.

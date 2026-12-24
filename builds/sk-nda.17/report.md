@@ -8,7 +8,7 @@ Branch `feat/sk-nda.17-focus-expect`, commits `3bca904` and `3397b85`. Only `ski
 
 Red first: usage failed with unknown option; absent, finished, wrong repo and wrong role triggered fake launches; a replacement was accepted; matching second address was initially refused. App errors produced 2/3 lines, core failure/null row 2/10 lines. All now pass, with no hc run allowed in any --expect invocation. Legacy behavior was already green; a temporary mutation of the base launch/reuse messages failed all three strengthened output checks.
 
-Real `skills/dispatch/scripts/coordinator-start --focus --expect t0zzz /home/rpmessner/dev/utils/skills`: exit 1, empty stdout, one stderr line `coordinator-start: t0zzz is not a live coordinator for skills`. `hc ls --label role=coordinator` addresses before and after: `[t16s, t17q, t75]` both times.
+Real `skills/dispatch/scripts/coordinator-start --focus --expect t0zzz ~/dev/utils/skills`: exit 1, empty stdout, one stderr line `coordinator-start: t0zzz is not a live coordinator for skills`. `hc ls --label role=coordinator` addresses before and after: `[t16s, t17q, t75]` both times.
 
 ## Standards
 
@@ -31,4 +31,4 @@ Important, fixed: `existing()` initially leaked hc diagnostics and `.get` on nul
 
 ## Try it
 
-Coordinator only, from the build worktree: `skills/dispatch/scripts/coordinator-start --focus --expect t75 /home/rpmessner/dev/utils/skills` should focus t75 and print `skills: focused t75`. CLI only, no preview or walkthrough. Coordinator owns ticket close, publication and telling docket coordinator t1 the ticket id and when merged/main synced.
+Coordinator only, from the build worktree: `skills/dispatch/scripts/coordinator-start --focus --expect t75 ~/dev/utils/skills` should focus t75 and print `skills: focused t75`. CLI only, no preview or walkthrough. Coordinator owns ticket close, publication and telling docket coordinator t1 the ticket id and when merged/main synced.

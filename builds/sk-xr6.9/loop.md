@@ -1,0 +1,29 @@
+# Loop: sk-xr6.9
+
+- Build name: xr69-publish-round
+- Tickets: sk-xr6.9
+- Worktree: ~/dev/utils/xr69-publish-round
+- Branch: fix/sk-xr6.9-publish-round
+- Base SHA: 38b8fc826948ada933af2ac6305ab3b5ca1c3d27
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-xr6.9/brief.md
+- Report: ~/dev/utils/skills/builds/sk-xr6.9/report.md
+- Fix rounds: 0
+- Stage log: {"at": "2026-12-19T06:45:01Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name xr69-publish-round --branch fix/sk-xr6.9-publish-round", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T06:45:01Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name xr69-publish-round --branch fix/sk-xr6.9-publish-round", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2xk
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T06:51:25Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2xk", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-xr6.9/report.md at 2026-12-19T07:53:28Z
+- Stage log: {"at": "2026-12-19T07:53:29Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 3a4955e7abc232244d9e8ff4e2868e8c928ff937", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:53:29Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 3a4955e7abc232244d9e8ff4e2868e8c928ff937", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:53:34Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/207 at 3a4955e7abc232244d9e8ff4e2868e8c928ff937", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:54:02Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/207 at 3a4955e7abc232244d9e8ff4e2868e8c928ff937", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:54:38Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/207", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T07:54:40Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 207: factory publish -> review edge and ('round','publish') row, so a fix round before the PR is posted logs review -> correct; Finding B gone.", "foreman": "t2j7"}

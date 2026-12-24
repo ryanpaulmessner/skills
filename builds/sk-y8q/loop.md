@@ -1,0 +1,36 @@
+# Loop: sk-y8q
+
+- Build name: recheck-fail-exit
+- Tickets: sk-y8q
+- Worktree: ~/dev/utils/recheck-fail-exit
+- Branch: fix/sk-y8q-recheck-fail-exit
+- Base SHA: 64ec97aa4b06b3e391d9f0d2790046447806960e
+- Coordinator: t2j7
+- Harness: agy
+- Model: gemini-4-carbon-medium
+- Brief: ~/dev/utils/skills/builds/sk-y8q/brief.md
+- Report: ~/dev/utils/skills/builds/sk-y8q/report.md
+- Fix rounds: 0
+- Model policy: default
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2v1
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Switch harness: agy
+- Switch model: gemini-4-carbon-medium
+- Recovery: hc native error t2v1: Individual quota reached. Resets in 1h54m0s (3:32 PM). Marked limited by hand: launch.py fallback missed it (lesson ticket).
+- Restart: 2026-12-18T18:41:10Z previous terminal t2v1, reason startup failed
+- Restart terminal: t2v5
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Restart: 2026-12-18T18:41:31Z previous terminal t2v5, reason startup failed
+- Restart harness: pi
+- Restart model: anthropic/claude-sonnet-5-5
+- Restart terminal: t2v6
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Reviewed: ~/dev/utils/skills/builds/sk-y8q/report.md at 2026-12-18T19:13:02Z

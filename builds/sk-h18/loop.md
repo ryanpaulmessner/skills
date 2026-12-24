@@ -1,0 +1,21 @@
+# Loop: sk-h18
+
+- Build name: limit-hold
+- Tickets: sk-h18
+- Worktree: ~/dev/utils/limit-hold
+- Branch: feat/sk-h18-limit-hold
+- Base SHA: 80906cdb2ddfadc767c9d33bc2a0f21a68ee7d59
+- Coordinator: t2j7
+- Harness: agy
+- Model: gemini-4-neon-medium
+- Brief: ~/dev/utils/skills/builds/sk-h18/brief.md
+- Report: ~/dev/utils/skills/builds/sk-h18/report.md
+- Fix rounds: 0
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2pj
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Recovery: agy Gemini five-hour quota 0%: 'Individual quota reached ... Resets in 16m17s' (reset 2026-12-18T04:45Z). Waiting for the reset, then continuing the same session.
+- Reviewed: ~/dev/utils/skills/builds/sk-h18/report.md at 2026-12-18T05:01:28Z

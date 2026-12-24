@@ -1,0 +1,27 @@
+{
+  "base": "1c7ec7221cec90491481da71182218e929293ec1",
+  "tip": "3a4955e7abc232244d9e8ff4e2868e8c928ff937",
+  "gates": [
+    {
+      "command": "python3 .claude/skills/verify-factory-stage-log/check.py",
+      "exit": 0,
+      "time": "2026-12-19T07:35:20.805133+00:00"
+    },
+    {
+      "command": "python3 scripts/check.py",
+      "exit": 0,
+      "time": "2026-12-19T07:35:20.864973+00:00"
+    },
+    {
+      "command": "nice -n 19 python3 -m unittest discover -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-19T07:44:31.687039+00:00"
+    },
+    {
+      "command": "nice -n 19 uv run --python 3.9 --no-project python -m unittest discover -s skills/dispatch/scripts",
+      "exit": 0,
+      "time": "2026-12-19T07:53:02.272793+00:00"
+    }
+  ],
+  "tested": "ae5d4c452cda322c6604a9fc3fc50470ebe573e8"
+}

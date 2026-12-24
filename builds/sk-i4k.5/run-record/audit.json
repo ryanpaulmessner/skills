@@ -1,0 +1,85 @@
+{
+  "ticket": "sk-i4k.5",
+  "date": "2026-12-19",
+  "upstream": "https://github.com/microsoft/SkillOpt",
+  "pin": "1bbd79713ced71f8e1e82a8ece8b55f57f7dcfdc",
+  "pin_committed": "2026-12-19 02:11:33 +0000",
+  "result": "pass",
+  "source_clone": "scratch clone outside the repo (removed after install check)",
+  "checks": {
+    "gate_strict_gt": {
+      "pass": true,
+      "evidence": "skillopt/evaluation/gate.py:205 `if cand_score > current_score:`; else reject at gate.py:223-230 (ties reject). trainer.py:1715-1717 chooses hard/soft score label only."
+    },
+    "slow_update_off_by_config": {
+      "pass": true,
+      "config_key": "optimizer.use_slow_update",
+      "flat_key": "use_slow_update",
+      "evidence": "trainer.py:1833 `use_slow = cfg.get(\"use_slow_update\", False)`; block at trainer.py:1832-2211 runs only when true. config.py:161. Base default is true (configs/_base_/default.yaml:99), so the house config must set false explicitly."
+    },
+    "meta_update_off_by_config": {
+      "pass": true,
+      "config_key": "optimizer.use_meta_skill",
+      "flat_key": "use_meta_skill",
+      "evidence": "trainer.py:1229 (load) and trainer.py:2214 `use_meta_skill = cfg.get(\"use_meta_skill\", False)`; config.py:167. Base default true (configs/_base_/default.yaml:105); set false explicitly."
+    },
+    "one_epoch": {
+      "pass": true,
+      "config_key": "train.num_epochs",
+      "evidence": "trainer.py:930 `num_epochs = cfg[\"num_epochs\"]`; loop trainer.py:1207; config.py:145; base default 4 (default.yaml:81)."
+    },
+    "one_batch_of_four": {
+      "pass": true,
+      "config_keys": ["train.batch_size", "train.train_size", "train.accumulation"],
+      "evidence": "steps_per_epoch = ceil(train_size / (batch_size * accumulation)) at trainer.py:953; train_size from _resolve_train_size (trainer.py:436-446). With train_size 4, batch_size 4, accumulation 1: one step. config.py:146-149; base default batch_size 40 (default.yaml:83). Train-split items come from the dataloader (datasets/base.py:151-160 split names train/val/test)."
+    },
+    "failure_only_reflection": {
+      "pass": true,
+      "config_key": null,
+      "adapter_attribute": "failure_only",
+      "evidence": "reflect.py:594 `successes = [...] if not failure_only else []`; failure filter reflect.py:601 (hard < 1e-9). The flag is read from the adapter, envs/base.py:263 `failure_only=self.failure_only`, not from the YAML. config.py:154 maps gradient.failure_only into cfg, but no trainer.py code reads cfg[\"failure_only\"]. The house adapter must set failure_only=True in its constructor (pattern: envs/searchqa/adapter.py:28-40).",
+      "caveat": "YAML key gradient.failure_only is inert for reflection. Setting it alone does nothing."
+    },
+    "one_worker": {
+      "pass": true,
+      "config_key": "gradient.analyst_workers",
+      "evidence": "merge uses cfg[\"analyst_workers\"] (trainer.py:1425). Reflection uses self.analyst_workers on the adapter (envs/base.py:262). config.py:153; base default 16 (default.yaml:90). Set both to 1: the YAML key and the adapter constructor argument."
+    },
+    "one_patch": {
+      "pass": true,
+      "config_keys": ["optimizer.learning_rate", "optimizer.min_learning_rate", "optimizer.lr_scheduler", "optimizer.lr_control_mode"],
+      "evidence": "edit_budget from config.py:155 (default 4, default.yaml:94); trainer scheduler max_lr=cfg[\"edit_budget\"] (trainer.py:978); clip max_edits=edit_budget (trainer.py:1476). Use lr_scheduler constant (trainer.py:977; base default cosine, default.yaml:96) and lr_control_mode fixed (trainer.py:935; default.yaml:97). The adapter's edit_budget (envs/base.py:265) goes into the reflection prompt, so set it to 1 too."
+    },
+    "gate_on": {
+      "pass": true,
+      "config_key": "evaluation.use_gate",
+      "evidence": "trainer.py:1116 `use_gate = cfg.get(\"use_gate\", True) is not False`; evaluate_gate call at trainer.py:1649. With use_gate false, trainer.py:1672-1690 force-accepts every candidate. Keep true (default.yaml:111)."
+    },
+    "gate_metric": {
+      "pass": true,
+      "config_key": "evaluation.gate_metric",
+      "evidence": "trainer.py:1117 `cfg.get(\"gate_metric\", \"hard\")`; trainer.py:1118-1121 validates hard|soft|mixed. Default hard. config.py:172. House sets soft (spec decision 9 gates on split mean of soft)."
+    },
+    "selection_and_test_sizes": {
+      "pass": true,
+      "config_keys": ["evaluation.sel_env_num", "evaluation.test_env_num", "evaluation.eval_test"],
+      "evidence": "env_num 0 means the whole split: datasets/base.py:508 `if env_num and env_num < len(items)`. Selection split alias selection->val, test->test (datasets/base.py:154-160). Test runs once after training under eval_test (trainer.py:2347). config.py:177-179."
+    },
+    "merge_batch_size": {
+      "pass": true,
+      "config_key": "gradient.merge_batch_size",
+      "evidence": "trainer.py:950 requires merge_batch_size >= 2. Set 2 (smallest valid)."
+    }
+  },
+  "not_verified": [
+    "Runtime behaviour: nothing was run. No model call, no SkillOpt run (brief forbids it)."
+  ],
+  "install": {
+    "venv": "~/.local/share/skillopt/venv",
+    "python": "3.12.16 (uv venv --python 3.12)",
+    "command": "uv pip install --python venv/bin/python <scratch clone at pin>",
+    "package_version": "0.2.0",
+    "import_check": "venv/bin/python -c \"import skillopt; print(skillopt.__file__)\" -> ~/.local/share/skillopt/venv/lib/python3.12/site-packages/skillopt/__init__.py",
+    "source_diff": "installed package equals pinned skillopt/ except two non-Python data files not packaged by the wheel: skillopt/envs/alfworld/vendor/config_tw.yaml and skillopt/envs/_template/config_template.yaml. Neither is used by the house shape."
+  }
+}

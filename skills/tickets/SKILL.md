@@ -16,6 +16,12 @@ Choose in the repo that owns the tickets or documents, not necessarily the code 
 
 Across skills, `$TICKETS ready` lists unblocked work, not approval. Inspect warnings and run `$TICKETS check` after edits. The coordinator creates tickets in the main checkout and closes them after verification and any authorized commit. Builders report new work and send questions to the coordinator (`dispatch`), who raises them with the owner and waits for an answer.
 
+### Epic-first filing
+
+Before filing, check open epics with `docket ls --type epic --status open --json`. Use a fitting open epic and pass `--parent <epic-id>`.
+If no epic fits and the request produces several tickets, create the epic first (`docket new … --type epic`), then file its children.
+File standalone only for a one-off fix or work that neither splits into several tickets nor fits a current epic.
+
 ### Docket approval parts
 
 File every ticket, even chores and epic children, with `docket new "$title" --body "$proposal"` (see `docket new --help`). Write a specific answer below each exact heading in order, before any `## Notes`:
@@ -38,7 +44,9 @@ The coordinator may batch small chores in one area into one ticket and PR if the
 
 Describe visible changes under `## Touches`. Put supporting material under `## Details` after the answers, before Notes.
 
-`update` and `reopen` require the same parts. Before `docket update "$id" --body "$proposal"`, read `docket show "$id"`. Preserve Notes and existing labels: `--body` and `--labels` replace rather than append. On refusal fix every named gap together before retrying.
+For a bug about how the product looks, set `## Visual change` and capture the defect when possible. Repeat `--picture REF` on `docket new` in viewing order; a path in prose is not an attachment. If no capture is ready, file the bug and run `docket attach ID --picture REF` later. In local mode, use a relative PNG in the host checkout's git-ignored evidence; never upload it. In pr-assets mode, use a same-project PNG URL pinned to a full commit.
+
+`update` and `reopen` require the same parts. Before `docket update "$id" --body "$proposal"`, read `docket show "$id"`. Preserve `## Pictures`, Notes and existing labels: `--body` and `--labels` replace rather than append. On refusal fix every named gap together before retrying.
 
 ### Onboard a repo to docket
 
@@ -50,20 +58,24 @@ Never migrate as part of another task. Get Ryan’s approval first, by docket qu
 
 See `docket --skill` → Onboard a repo.
 
-### Owner asks (docket coordinators)
+### Owner asks (docket)
 
 If `docket question new`, `docket step create` or `docket hold` warns on stderr that the repo isn’t in Ryan’s config, the record won’t reach him. Request the repo as above or ask in chat.
 
-One ask, one record. In the main checkout, chat and coordinator use `ask.py` for questions and steps. For the step below, replace `docket step create` with `python3 ~/.agents/skills/dispatch/scripts/ask.py step <id>` and omit `--ticket <id>`. `reused` means an open pull request, question or step already counts. Never add another or an owner hold. In the title and question, step or owner hold, say what to open, do and expect in plain words, without ticket shorthand. Name the Herdr space and tab, never the terminal address.
+One ask, one record. In the main checkout, both owner chat and the coordinator file questions and steps through `ask.py` (bare `docket step create` stays blocked outside a coordinator). `reused` means the same ask or an open pull request already counts; a different open question or step is refused — withdraw it (`docket question|step withdraw <id>`) and file one ask covering both. Never add another or an owner hold. In the title and question, step or owner hold, say what to open, do and expect in plain words, without ticket shorthand. Name the Herdr space and tab, never the terminal address.
 
-- Decision: `python3 ~/.agents/skills/dispatch/scripts/ask.py question app-1 --kind choice --title 'Backup schedule' --ask 'How often should backups run?' --option Daily --option Weekly --recommend Daily`. For yes/no use `--kind confirm` without options.
+- Decision: `python3 ~/.agents/skills/dispatch/scripts/ask.py question app-1 --kind choice --title 'Backup schedule' --ask 'How often should backups run?' --option Daily --option Weekly --recommend Daily`. For yes/no use `--kind confirm` without options; for open-ended or multi-question rounds (including on a project spec ticket), use `--kind text`.
 - Inbox: for an answer to Ryan’s question or a finding to read later, file `docket message new --from <name> --ticket <id> [--asked '<his exact question>'] --title '<subject>' --body '<text>'`. Include `--asked` for answers. Link an existing message instead of copying it. Never use messages for decisions or required actions; nothing waits on them. Builds report to the coordinator instead.
-- Something only Ryan can try or run: from the asking Herdr terminal use `docket step create 'Run <command> and report <expected result>' --ticket <id> --then 'Resume <id>: <next action>'`. Use one line per field. With `--copy` or any `--run`, always add `--machine <name>` (for example `--machine work_mac`). For this machine, add `--copy '<command or path>'` when applicable. If `--machine` names another machine, Ryan has no shared clipboard. Instead, give each `--action` one `--run` he can type (at most 60 characters, no pipes or chains) and an `--expect`. Verify each command runs a script, task or make target already tracked in that checkout. If any is missing or unverified, withhold the whole step; ticket missing commands first and wait until they're available there. Keep paths from this machine out of notes and evidence. Ask for yes/no or a short typed `--report`.
+- Something only Ryan can do, try or run (for example, running `/tight-spec` on a spec ticket): never leave it as chat text only; from the asking Herdr terminal use `python3 ~/.agents/skills/dispatch/scripts/ask.py step <id> '<instruction>' --then 'Resume <id>: <next action>'`. Use one line per field. With `--copy` or any `--run`, always add `--machine <name>` (for example `--machine work_mac`). For this machine, add `--copy '<command or path>'` when applicable. If `--machine` names another machine, Ryan has no shared clipboard. Instead, give each `--action` one `--run` he can type (at most 60 characters, no pipes or chains) and an `--expect`. Verify each command runs a script, task or make target already tracked in that checkout. If any is missing or unverified, withhold the whole step; ticket missing commands first and wait until they're available there. Keep paths from this machine out of notes and evidence. Ask for yes/no or a short typed `--report`.
 - PR approval: use the Pull requests screen (see Boundaries). If the repo isn’t listed, request the repo. Never file a merge question; docket refuses it.
 
 On `[docket step <id>] done` or `cannot do`, read `docket step show <id> --json`. If done, independently check the result where possible before resuming the ticket in `then`. If the check fails, stop. For `cannot_do`, read `reason` and replan.
 
 Use `docket hold <id> --reason '<text>'` for approved work waiting on a fact. For just a fact from Ryan with no open pull request, question or step, add `--waits-on owner`. He sees the reason as an action: write his instruction, not a note to yourself. Beside an existing ask, use only `--waits-on <question-id|step-id>`. For a ticket dependency add `--waits-on <ticket-id>`. A hold ends on release, a linked owner step’s outcome or settled closure, not merely a queue refresh.
+
+### Research results (docket)
+
+A `wayfinder:research` ticket is finished with `docket review report <id> --note <path>…` (notes relative to the main checkout), not `docket close`. Docket refuses the close and any follow-up (`--discovered-from`, gap questions, briefs for its children) until the owner accepts in the window. Accept closes it. Follow-up tickets cite note sections as `note#section`; no `derived_from` or `cites` keys.
 
 ## Documents
 

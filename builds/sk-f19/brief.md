@@ -1,12 +1,12 @@
-You are a build session in the skills repo (/Users/ryanmessner/dev/skills-worktrees/walkthrough, branch feat/walkthrough). A coordinator session (foreman-board) dispatched you and will read your output. Work autonomously; ask only when a decision is genuinely the user's.
+You are a build session in the skills repo (~/dev/skills-worktrees/walkthrough, branch feat/walkthrough). A coordinator session (foreman-board) dispatched you and will read your output. Work autonomously; ask only when a decision is genuinely the user's.
 
 ## Goal
 Build sk-f19: a `walkthrough` skill. A walkthrough file describes a feature step by step: what each step shows, what changed, what to do and what to see. A script plays it in a visible browser with a narration side panel (Back / Next), records it headless to a video while checking each step, and validates the file. The skill also tells a coordinator how to walk Ryan through the same file live in his Chrome with Claude in Chrome. Ryan uses this to test features he did not build and may not have context on, and to replay them later.
 
 ## Read first
 - `AGENTS.md` and `README.md` in the skills repo; an existing skill with scripts and tests as a model, for example `skills/dispatch/` (scripts plus `test_*.py`) and `skills/devserve/`.
-- `/Users/ryanmessner/dev/utils/skills/tickets/sk-f19.md` (the ticket lives in the main checkout).
-- Spec `/Users/ryanmessner/dev/foreman/docs/specs/try-it.md`: decisions 13, 14 and 15, check 6a.
+- `~/dev/utils/skills/tickets/sk-f19.md` (the ticket lives in the main checkout).
+- Spec `~/dev/foreman/docs/specs/try-it.md`: decisions 13, 14 and 15, check 6a.
 - The `writing-for-agents` skill before writing SKILL.md.
 
 ## Tickets
@@ -28,13 +28,13 @@ sk-f19 (files tracker, skills repo). The coordinator claimed it. Do not create o
 - Add the skill to `catalog.toml` the way other own skills are listed.
 
 ## Rules
-- Write only in this worktree and in /Users/ryanmessner/dev/utils/skills/builds/sk-f19/. Do not touch the skills main checkout (other sessions have uncommitted work there), ~/.claude, ~/.agents, ~/.pi or any config.
+- Write only in this worktree and in ~/dev/utils/skills/builds/sk-f19/. Do not touch the skills main checkout (other sessions have uncommitted work there), ~/.claude, ~/.agents, ~/.pi or any config.
 - No commits, pushes, merges. No global installs without a card.
 - **Stop processes by PID only.** Never `pkill -f`, `killall` or a pattern kill.
 - For a test page, serve a static HTML file from /private/tmp/walkthrough-build/ with a small local HTTP server on a spare port; stop it by PID.
 
 ## Browser checks
-Run `play` against your static test page and take screenshots of the panel at the intro and on a step with `changed` set, on a light page and a dark page, 1440x900. Run `record` once green (video saved) and once with a checked element removed (non-zero exit naming the step). Save screenshots, the video and command output under /Users/ryanmessner/dev/utils/skills/builds/sk-f19/evidence/; open every PNG.
+Run `play` against your static test page and take screenshots of the panel at the intro and on a step with `changed` set, on a light page and a dark page, 1440x900. Run `record` once green (video saved) and once with a checked element removed (non-zero exit naming the step). Save screenshots, the video and command output under ~/dev/utils/skills/builds/sk-f19/evidence/; open every PNG.
 
 ## Build loop
 Use the `foreman` skill's best-effort sender for `foreman progress sk-f19 "<milestone; next step>"` at milestones.
@@ -46,4 +46,4 @@ For a build-time question you cannot answer, run `foreman ask decision sk-f19 --
 - SKILL.md covers writing a file, play, record, check and live mode.
 
 ## Report back
-Write /Users/ryanmessner/dev/utils/skills/builds/sk-f19/report.md: what changed, evidence, review findings per axis (fixed and left open), final gate output. Use the best-effort sender for `foreman report sk-f19 --path <report path>`. Then print WALKTHROUGH DONE alone on the last line.
+Write ~/dev/utils/skills/builds/sk-f19/report.md: what changed, evidence, review findings per axis (fixed and left open), final gate output. Use the best-effort sender for `foreman report sk-f19 --path <report path>`. Then print WALKTHROUGH DONE alone on the last line.

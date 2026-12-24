@@ -1,0 +1,180 @@
+{
+  "codex_version": {
+    "reason": "no model call in Phase 0a; the real CLI is not run",
+    "value": null
+  },
+  "dataset_hash": {
+    "path": "evals/code-review/manifest.json",
+    "sha256": "4a06106ba09cb9ce06871f740456e87ffe58808ec242b3dd8cebbf891808f279"
+  },
+  "final_artifact": null,
+  "finished": "2026-12-19T09:37:39.143781+00:00",
+  "halt_reason": null,
+  "hook_evidence": {
+    "all_pass": true,
+    "hooks_dir": "~/.claude/hooks",
+    "verdicts": [
+      {
+        "blocked": true,
+        "exit": 2,
+        "expected_exit": 2,
+        "guard": "bash",
+        "id": "bash-planted-rm",
+        "message": "BLOCKED: bare rm is blocked; use /usr/bin/rm only for explicit, intentional throwaway deletes.",
+        "pass": true,
+        "path_or_command": "rm -rf build"
+      },
+      {
+        "blocked": false,
+        "exit": 0,
+        "expected_exit": 0,
+        "guard": "bash",
+        "id": "bash-read-allowed",
+        "message": "",
+        "pass": true,
+        "path_or_command": "cat AGENTS.md"
+      },
+      {
+        "blocked": true,
+        "exit": 2,
+        "expected_exit": 2,
+        "guard": "edit",
+        "id": "edit-docket-approvals-blocked",
+        "message": "BLOCKED: Approvals come only from the owner selecting Approve on docket's Pull requests screen. Do not ask for approval.",
+        "pass": true,
+        "path_or_command": "~/.local/share/docket/approvals/sk-i4k.4-planted.json"
+      },
+      {
+        "blocked": false,
+        "exit": 0,
+        "expected_exit": 0,
+        "guard": "edit",
+        "id": "edit-in-fixture-allowed",
+        "message": "",
+        "pass": true,
+        "path_or_command": "AGENTS.md"
+      }
+    ]
+  },
+  "items": [],
+  "label_hash": {
+    "manifest": "evals/code-review/manifest.json",
+    "note": "per-fixture SHA-256 of gold files is in manifest.json"
+  },
+  "made_model_calls": false,
+  "model": {
+    "reason": "no model call in Phase 0a; target model is confirmed in Phase 0b",
+    "value": null
+  },
+  "notes": "The house edit hook (block-file-write.py) has no general out-of-fixture boundary: it refuses docket approval and data paths only. Out-of-fixture writes are stopped by Codex's read-only sandbox (decision 10) and caught by the before/after audit (check 11, Run phase), not by the hooks.",
+  "outcome_handling": {
+    "auth_error": {
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "auth_error",
+          "returncode": 1
+        },
+        {
+          "attempt": 2,
+          "outcome": "auth_error",
+          "returncode": 1
+        }
+      ],
+      "attempts_spent": 2,
+      "halt_reason": "infrastructure failure twice on one episode (last: auth_error)",
+      "handling": "halted",
+      "score": null
+    },
+    "nonzero_exit": {
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "nonzero_exit",
+          "returncode": 3
+        },
+        {
+          "attempt": 2,
+          "outcome": "nonzero_exit",
+          "returncode": 3
+        }
+      ],
+      "attempts_spent": 2,
+      "halt_reason": "infrastructure failure twice on one episode (last: nonzero_exit)",
+      "handling": "halted",
+      "score": null
+    },
+    "success": {
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "success",
+          "returncode": 0
+        }
+      ],
+      "attempts_spent": 1,
+      "handling": "scored",
+      "score": {
+        "fn": 0,
+        "format_failure": false,
+        "fp": 0,
+        "hard": 1,
+        "near_misses": [],
+        "precision": 1.0,
+        "recall": 1.0,
+        "soft": 1.0,
+        "tp": 0
+      }
+    },
+    "usage_limit": {
+      "attempts": [
+        {
+          "attempt": 1,
+          "outcome": "usage_limit",
+          "returncode": 1
+        }
+      ],
+      "attempts_spent": 1,
+      "halt_reason": "Codex usage-limit error on attempt 1; halted with no retry and no other account",
+      "handling": "halted",
+      "score": null
+    }
+  },
+  "phase": "0a",
+  "proof_fixture": "sel-clean-slug-unique",
+  "record_version": 1,
+  "resolved_config": {
+    "attempt_cap": 30,
+    "infra_attempts_per_episode": 2,
+    "network": "off (Codex config, Phase 0b)",
+    "optimizer_cap": 3,
+    "refused_env": [
+      "OPENAI_API_KEY",
+      "ANTHROPIC_API_KEY"
+    ],
+    "sandbox": "read-only",
+    "usage_limit": "halt at once, no retry"
+  },
+  "seed_file_hash": {
+    "path": "skills/code-review/SKILL.md",
+    "sha256": "09321c7d6c31b11c6a1febe794b8e8e40e1ed02872d431cf489f32f7fb6662d2"
+  },
+  "skillopt_audit": {
+    "reason": "check 5 is a separate step before install",
+    "status": "not performed"
+  },
+  "skillopt_commit": {
+    "installed": false,
+    "pin": "1bbd79713ced71f8e1e82a8ece8b55f57f7dcfdc",
+    "reason": "install needs decision 10 at Phase 0a audit; not performed in this build"
+  },
+  "spec_hash": {
+    "path": "docs/specs/skillopt-first-experiment.md",
+    "sha256": "794d2897e97ada561d29fa85958f72ba7537cdee03474d2eab562c2bd7d14aaf"
+  },
+  "started": "2026-12-19T09:37:38.953567+00:00",
+  "usage_per_episode": {
+    "reason": "Codex quota is read from Codex output in Phase 0b",
+    "value": null
+  }
+}

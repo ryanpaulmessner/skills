@@ -2,28 +2,28 @@
 
 ## Standing rules
 - You are a build session. Your coordinator is the Claude Code session in Herdr terminal t75. Read `hc --skill` before driving terminals.
-- Work only in /home/rpmessner/dev/utils/skills-closeout on feat/sk-t9u.3-closeout-commands. One writer per worktree. Start no child agents.
+- Work only in ~/dev/utils/skills-closeout on feat/sk-t9u.3-closeout-commands. One writer per worktree. Start no child agents.
 - Never push, open a PR or merge. Commit policy: granular commits authorized here. The coordinator owns publication.
-- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout /home/rpmessner/dev/utils/skills (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question new`, `docket hold`, `docket release` or `docket go` on this repo: use a scratch docket repo for any probe.
+- Use only the ticket repo's offline ticket and document commands: `docket`, run in the main checkout ~/dev/utils/skills (see the `tickets` skill's Ticket tool rule). Never run a tracker's service verbs or start its units. Never run `docket question new`, `docket hold`, `docket release` or `docket go` on this repo: use a scratch docket repo for any probe.
 - Never run `hc` with `XDG_RUNTIME_DIR` changed.
 - Never stop or restart herdr-core or quit Herdr. Never interrupt or kill a terminal you did not start. Terminal removal belongs to the coordinator: stop any test program of yours with `hc kill`, one plain command per line, and list addresses in the report.
 - If a guard refuses a command, read the refusal: if it states the accepted form (for example 'run the commit as a separate command with a literal path'), use that form; otherwise do not route around it, and report the exact command and refusal. Keep `git commit` in its own command with `git -C <literal path>`, never chained after `cd` or other commands.
 - A question for Ryan goes to the coordinator: `hc send t75 "[sk-t9u.3 question] <question, options and recommendation>"`. Then wait for the answer in your own terminal; do not guess on anything that changes what gets built. If delivery fails, retain the question and report the blocker; silence is not an answer.
-- Write your report to /home/rpmessner/dev/utils/skills/builds/sk-t9u.3/report.md, not inside this worktree. Then run `hc send t75 "[sk-t9u.3 report] /home/rpmessner/dev/utils/skills/builds/sk-t9u.3/report.md"`. A failed send does not erase the report: retain its path for recovery.
+- Write your report to ~/dev/utils/skills/builds/sk-t9u.3/report.md, not inside this worktree. Then run `hc send t75 "[sk-t9u.3 report] ~/dev/utils/skills/builds/sk-t9u.3/report.md"`. A failed send does not erase the report: retain its path for recovery.
 - If the coordinator re-announces its address, use that address for subsequent questions and reports.
 
 ## Goal
 A coordinator closes out a build with commands that cannot skip a check: one publishes the branch as a pull request, one retires the build after the merge, one publishes the coordinator's own records separately. The judgment steps (reading the report, code review, try-it) stay with the coordinator.
 
 ## Read first
-- AGENTS.md; `docket show sk-t9u.3` in /home/rpmessner/dev/utils/skills, including the note with the owner's records decision
+- AGENTS.md; `docket show sk-t9u.3` in ~/dev/utils/skills, including the note with the owner's records decision
 - skills/dispatch/SKILL.md Close out (all nine steps), Owner asks, and "never a question for a PR"; skills/pr/SKILL.md (template, Try it rule)
 - skills/dispatch/scripts/sync-main.py and its test (just merged; retire calls it), preview-cleanup.py, coordinator-start and its test (style: standard library, CLI seam, fake tools on PATH, real git in temporary repos)
-- The loop record format: /home/rpmessner/dev/utils/skills/builds/sk-t9u.1/loop.md (the commands read build name, worktree, branch, terminal and report path from it)
+- The loop record format: ~/dev/utils/skills/builds/sk-t9u.1/loop.md (the commands read build name, worktree, branch, terminal and report path from it)
 - What the coordinator typed by hand today, to replace: see `docket show sk-t9u.3` Incident
 
 ## Tickets
-sk-t9u.3. Start with `docket update sk-t9u.3 --status in_progress` in /home/rpmessner/dev/utils/skills.
+sk-t9u.3. Start with `docket update sk-t9u.3 --status in_progress` in ~/dev/utils/skills.
 The coordinator creates new tickets in the main checkout and closes them after verification. Report discovered work rather than creating tickets here.
 
 ## Skills
@@ -44,7 +44,7 @@ One script, skills/dispatch/scripts/closeout.py, standard library only, three su
 ## Scope and boundaries
 - Allowed: skills/dispatch/scripts/closeout.py and its test, skills/dispatch/SKILL.md (Close out steps 6 to 9), skills/tickets/SKILL.md or skills/flow/SKILL.md only if a sentence there contradicts the records rule.
 - A sibling build, skills-launch (sk-t9u.2), is changing skills/dispatch/SKILL.md (Prepare and brief, Launch), brief-template.md and test_try_it_brief.py: keep your edits to Close out.
-- Never run these commands against /home/rpmessner/dev/utils/skills, the real remote, or real terminals from your tests. The coordinator will close out this very build with them as the real check.
+- Never run these commands against ~/dev/utils/skills, the real remote, or real terminals from your tests. The coordinator will close out this very build with them as the real check.
 
 ## Browser checks
 None.
@@ -54,7 +54,7 @@ Send material blockers to the coordinator with `hc send`. Work until every done 
 
 ## Done when
 - Tests, each seen failing first: publish refuses on missing report, malformed body, dirty worktree, default branch, no gate, failing gate; publish happy path pushes to the bare remote and calls gh once; an existing pull request is reused. retire refuses on unmerged, on no matching accept, on a declined or reopened answer, on a wrong pull URL, on a live child terminal, on a dirty worktree; happy path leaves no worktree, branch or terminal and the ticket closed; a rerun after a mid-way failure finishes. records refuses on nothing to publish; happy path publishes only the three folders.
-- `python3 -m unittest discover -s skills/dispatch/scripts`, `python3 scripts/check.py`, `docket check` in /home/rpmessner/dev/utils/skills pass.
+- `python3 -m unittest discover -s skills/dispatch/scripts`, `python3 scripts/check.py`, `docket check` in ~/dev/utils/skills pass.
 
 ## Report back
 At the standing-rules report path: what changed, evidence, review findings per axis, remaining work, commit SHA(s), final gate output. Include a `## Try it` block: the exact three commands the coordinator should use to close out this build, with what each prints. Then send the report path as specified above.

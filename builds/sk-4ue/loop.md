@@ -1,0 +1,30 @@
+# Loop: sk-4ue
+
+- Build name: 4ue-work-branch
+- Tickets: sk-4ue
+- Worktree: ~/dev/utils/4ue-work-branch
+- Branch: fix/sk-4ue-work-branch
+- Base SHA: d0101409dffccd0ea0ea84312798d99ed6263105
+- Coordinator: t2j7
+- Harness: pi
+- Model: anthropic/claude-haiku-5-5
+- Brief: ~/dev/utils/skills/builds/sk-4ue/brief.md
+- Report: ~/dev/utils/skills/builds/sk-4ue/report.md
+- Fix rounds: 0
+- Model policy: default
+- Stage log: {"at": "2026-12-19T16:52:16Z", "kind": "stage", "from": "start", "to": "select", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name 4ue-work-branch --branch fix/sk-4ue-work-branch", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T16:52:16Z", "kind": "stage", "from": "select", "to": "prepare", "graph": "allowed", "reason": "Go ticket selected; worktree, branch and loop record prepared", "evidence": "launch.py go --name 4ue-work-branch --branch fix/sk-4ue-work-branch", "foreman": "t2j7"}
+- Design: None: nothing a user sees changes.
+- Launch: attempted
+- Terminal: t2z1
+- Startup: state=live status=None turn=0
+- Startup: state=live status=idle turn=0
+- Startup: state=live status=working turn=0
+- Stage log: {"at": "2026-12-19T16:52:28Z", "kind": "stage", "from": "prepare", "to": "build", "graph": "allowed", "reason": "pi build started on anthropic/claude-haiku-5-5", "evidence": "terminal t2z1", "foreman": "t2j7"}
+- Reviewed: ~/dev/utils/skills/builds/sk-4ue/report.md at 2026-12-19T18:00:12Z
+- Stage log: {"at": "2026-12-19T18:00:13Z", "kind": "stage", "from": "build", "to": "review", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 87cc7f1c9a4004388629fabccfd72cbb1b9e08ec", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:00:13Z", "kind": "stage", "from": "review", "to": "publish", "graph": "allowed", "reason": "review passed and the gates pass; publishing", "evidence": "head 87cc7f1c9a4004388629fabccfd72cbb1b9e08ec", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:00:22Z", "kind": "stage", "from": "publish", "to": "merge-approval", "graph": "allowed", "reason": "pull request open for the owner's Approve", "evidence": "https://github.com/rpmessner/skills/pull/224 at 87cc7f1c9a4004388629fabccfd72cbb1b9e08ec", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:24:10Z", "kind": "stage", "from": "merge-approval", "to": "integrate", "graph": "allowed", "reason": "owner approved this head", "evidence": "https://github.com/rpmessner/skills/pull/224 at 87cc7f1c9a4004388629fabccfd72cbb1b9e08ec", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:24:26Z", "kind": "stage", "from": "integrate", "to": "close-out", "graph": "allowed", "reason": "merge verified on the base branch", "evidence": "https://github.com/rpmessner/skills/pull/224", "foreman": "t2j7"}
+- Stage log: {"at": "2026-12-19T18:24:28Z", "kind": "stage", "from": "close-out", "to": "end", "graph": "allowed", "reason": "build retired", "evidence": "retire --close Merged in PR 224: sync-main keeps the main checkout on a separate work branch (refuses otherwise, never switches); retire always syncs. Docket moved its checkout to its work branch first (docket #412).", "foreman": "t2j7"}
