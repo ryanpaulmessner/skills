@@ -8,14 +8,14 @@ From the coordinator’s Herdr terminal in the main checkout, launch sequentiall
 # New build: --branch uses <kind>/<ticket-id>-<slug> (e.g. fix/x-1-demo), never the base
 python3 "$D/launch.py" go <ticket> --name <build> --branch <branch> --model <model> --from <fills file>
 # Fix round on a parked build
-python3 "$D/launch.py" round <ticket> --from <findings file> [--model <provider/model>]
+python3 "$D/launch.py" round <ticket> --from <findings file> [--model <provider/model|claude:model>]
 ```
 
 Run `python3 "$D/ready-repos.py"` to list main-checkout frontiers. Report incomplete scans and failed reads; do not treat them as empty frontiers or substitute another tracker. Propose ticket, repo, build name and why each can run now. Omit epics, decision-blocked tickets and work needing Ryan live (logins, in-game probes) from proposals, not from the Go queue. Launch only approved work.
 
 New builds start from the repo’s base (`docket branch`: the work branch, else the default branch). For a separate work branch, fetch origin before preparing. Neither branch can be a build branch.
 
-Pick a unique short kebab-case name. The new sibling worktree takes that name; Herdr uses the folder as the visible space title. For `--worktree <path>` (even in another repo), confirm sole ownership and supply its actual branch. Choose an available, authenticated model (`codex debug models` for Codex, `pi --list-models` for pi) per [Billing and fallback](models.md#billing-and-fallback). Use `--also` for tickets carried by this build.
+Pick a unique short kebab-case name. The new sibling worktree takes that name; Herdr uses the folder as the visible space title. For `--worktree <path>` (even in another repo), confirm sole ownership and supply its actual branch. Choose an available, authenticated model (`codex debug models` for Codex, `pi --list-models` for pi, `claude:<model>` for Claude Code) per [Billing and fallback](models.md#billing-and-fallback). Use `--also` for tickets carried by this build.
 
 For your own change, replace `--from <fills file>` with `--self` with repeated `--design 'TICKET QUESTION PROPOSAL OPTION'` or `--design none` using the Design rule below. Work in the printed worktree. Only a design round needs a self report (path in `loop.md`). Use the same review, gates and close-out. After retirement, a new build replaces `loop.md`. Rewrite `pr.md` for the new change; git keeps the history. Docket assigns the next brief and report paths separately.
 

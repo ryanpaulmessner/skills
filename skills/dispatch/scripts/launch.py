@@ -11,10 +11,12 @@ import os
 from pathlib import Path
 import re
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
+import uuid
 
 # Isolated Python omits the script directory from the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -358,16 +360,69 @@ def quoted_brief(text, tickets, design, approved):
                   text, flags=re.M | re.S)
 
 
+def claude_model(model):
+    """Return the Claude Code model named by a claude:<model> spec, else None."""
+    harness, name = model_fallback.parse(model)
+    if harness != 'claude':
+        return None
+    if codex():
+        raise ValueError(f'{model} runs in Claude Code; unset COORDINATOR_HARNESS for this command')
+    if not model_fallback.valid(model):
+        raise ValueError(f'invalid Claude Code model: {model}')
+    return name
+
+
+def claude_config():
+    base = os.environ.get('CLAUDE_CONFIG_DIR')
+    return (Path(base) if base else Path.home()) / '.claude.json'
+
+
+def trust_claude_worktree(tree):
+    """Record Claude Code's folder trust for a build worktree dispatch created (the owner's choice), so the build
+    does not stop on "Trust this folder?". Only this folder's key changes; a main checkout is refused."""
+    tree = Path(tree).resolve()
+    if tree == main_checkout(tree):
+        raise ValueError(f'refusing to record Claude Code trust for a main checkout: {tree}')
+    config = claude_config().resolve()  # Replace a linked file's target, not the link.
+    try:
+        data = json.loads(config.read_text()) if config.exists() else {}
+    except (OSError, ValueError) as exc:
+        raise ValueError(f'cannot read {config}: {exc}') from exc
+    projects = data.setdefault('projects', {}) if isinstance(data, dict) else None
+    if not isinstance(projects, dict) or not isinstance(projects.setdefault(str(tree), {}), dict):
+        raise ValueError(f'unexpected shape in {config}; not recording trust')
+    if projects[str(tree)].get('hasTrustDialogAccepted') is True:
+        return
+    projects[str(tree)]['hasTrustDialogAccepted'] = True
+    with tempfile.NamedTemporaryFile('w', dir=config.parent, prefix='.claude.json.', delete=False) as staged:
+        json.dump(data, staged, indent=2)
+    if config.exists():
+        os.chmod(staged.name, config.stat().st_mode & 0o777)
+    os.replace(staged.name, config)
+
+
+def claude_command(model, *args):
+    # Auto mode (the owner's choice): Claude Code's classifier reviews each action, and the house hooks
+    # in the user's settings still run. A blocked action stops the build like any other question.
+    return ['claude', '--model', model, '--permission-mode', 'auto', *args]
+
+
 def codex():
     return os.environ.get('COORDINATOR_HARNESS') == 'codex'
 
 
 def check_pi_model(model):
+    if claude_model(model) is not None:
+        return
     if not re.fullmatch(r'[\w][\w.-]*/\S+', model):
-        raise ValueError(f'Pi model must be provider/model, got {model!r}; pass --model provider/model')
+        raise ValueError(f'Pi model must be provider/model, got {model!r}; pass --model provider/model or claude:model')
 
 
 def check_provider(model):
+    if claude_model(model) is not None:
+        if not shutil.which('claude'):
+            raise ValueError('claude is not on PATH; choose another model')
+        return
     if codex():
         listing = json.loads(output('codex', 'debug', 'models', timeout=15))
         models = listing.get('models') if isinstance(listing, dict) else None
@@ -427,6 +482,8 @@ def prepare(args):
     coordinator = os.environ['HC_TERMINAL_ID']
     if any('\n' in str(v) or '\r' in str(v) for v in (tree, repo, model, coordinator, *tickets)):
         raise ValueError('multiline loop field')
+    if not args.self:
+        claude_model(model)  # Refuse a Claude Code model under a Codex coordinator.
     if not args.self and not codex():
         check_pi_model(model)
     if args.command == 'go' and not args.self:
@@ -879,6 +936,13 @@ def prepare_round(ticket, source=None, model=None):
             selected = model.removeprefix('openai-codex/') if codex() else model
             check_provider(selected)
             checked_model = selected
+            harnesses = {model_fallback.parse(name)[0] for name in (selected, fields['Model'])}
+            if selected != fields['Model'] and 'claude' in harnesses:
+                # A live round reuses its terminal, which cannot change harness or take a new Claude Code model.
+                _, live = available(fields['Build name'], fields['Tickets'].split(), Path(fields['Worktree']),
+                                    previous=fields['Terminal'].split()[0])
+                if live:
+                    raise ValueError(f'{live} still runs {fields["Model"]}; stop that terminal before a round on {selected}')
         elif not codex():
             check_pi_model(fields['Model'])
         template = TEMPLATE.read_text().split('\n\n', 1)[1]
@@ -1234,11 +1298,15 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
             agent = [Path(__file__).resolve().with_name('codex-docket'), '--model', selected,
                      '--add-dir', Path.cwd()]
         prompt = f'Read {brief} and do what it says.'
+        in_claude = claude_model(selected)
+        if in_claude is not None:
+            agent = claude_command(in_claude, '--session-id', str(uuid.uuid4()))
+        prompt_in_argv = codex() or in_claude is not None
         command = ['hc', 'run', '--bg', '--outlive-parent', '--json', '--name', name,
                    '--cwd', tree, '--label', f'ticket={ticket}', '--label', f'herdr.space={name}',
                    *(['--label', f'scope={own}'] if own else []),
                    '--', 'env', f'DEVSERVE_OWNER={name}', *agent,
-                   *([prompt] if codex() else [])]
+                   *([prompt] if prompt_in_argv else [])]
         approved = check_approval(design, tickets, launching=not resuming, records=False)
         instruct.check_stops(tickets)  # Do not change Design on a refused start.
         if restart:
@@ -1264,6 +1332,8 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
         instruct.check_stops(tickets)
         if effect == 'send':
             output('hc', 'send', live, prompt)
+        if in_claude is not None and not live:
+            trust_claude_worktree(tree)
         # A refused send is retryable; even a failed run can leave a live terminal.
         if restart:
             stamp = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -1286,7 +1356,7 @@ def start(ticket, *, restart=False, model=None, checked_model=None):
         registration.close()
         try:
             print(address, flush=True)
-            if not live and not codex():
+            if not live and not prompt_in_argv:
                 confirm(address, record, deadline, baseline, pi_model=selected, prompt=prompt)
             else:
                 confirm(address, record, deadline, baseline)

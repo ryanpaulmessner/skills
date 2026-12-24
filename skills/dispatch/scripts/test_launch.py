@@ -45,7 +45,7 @@ class LaunchTest(unittest.TestCase):
         self.git('init', '-q', '-b', 'main', self.repo, cwd=self.root)
         self.git('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
                  'commit', '-qm', 'base', '--allow-empty')
-        for name in ('hc', 'docket', 'pi', 'gh', 'codex'):
+        for name in ('hc', 'docket', 'pi', 'gh', 'codex', 'claude'):
             stub = self.root / name
             stub.write_text(f'#!{sys.executable}\n' + '''
 import json, os, sys
@@ -835,6 +835,107 @@ else:
                        '--waits-on', 'demo-1'], self.calls)
         self.assertIn('Terminal: t9', self.loop.read_text())
         self.assertIn('working', self.loop.read_text())
+
+    def claude_run(self):
+        run, = [c for c in self.calls if c[:2] == ['hc', 'run']]
+        self.assertEqual(run[run.index('--cwd') + 1], str(self.tree))
+        self.assertIn('ticket=demo-1', run)
+        self.assertIn('herdr.space=demo-build', run)
+        command = run[run.index('--') + 3:]
+        self.assertEqual(command[:6], ['claude', '--model', 'claude-sonnet-5-6', '--permission-mode', 'auto',
+                                       '--session-id'])
+        self.assertRegex(command[6], r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+        self.assertEqual(len(command), 8)
+        # No Pi screen checks, pin or second prompt.
+        self.assertFalse(any(c[:2] in (['hc', 'read'], ['hc', 'keys'], ['hc', 'send']) or c[0] == 'pi'
+                             for c in self.calls))
+        config = json.loads((self.root/'.claude.json').read_text())
+        self.assertEqual(config['projects'], {str(self.tree): {'hasTrustDialogAccepted': True}})
+        return command[7]
+
+    def test_claude_go(self):
+        self.env.pop('CLAUDE_CONFIG_DIR', None)
+        template = (SCRIPT.parents[1]/'brief-template.md').read_text()
+        source = self.root/'fills.md'
+        source.write_text(''.join(f'## {name}\n{NONE if name == "Design" else name}\n'
+                                  for name in re.findall(r'<<FILL: (.*?)>>', template)))
+        self.go('--from', source, '--model', 'claude:claude-sonnet-5-6')
+        self.assertEqual(self.claude_run(), f'Read {self.brief} and do what it says.')
+        self.assertIn('- Model: claude:claude-sonnet-5-6\n', self.loop.read_text())
+        self.assertIn(['docket', 'update', 'demo-1', '--status', 'in_progress'], self.calls)
+
+    def test_claude_go_refuses_before_prepare(self):
+        self.go('--from', self.root/'absent', '--model', 'claude:bad name', code=2)
+        self.env['COORDINATOR_HARNESS'] = 'codex'
+        self.assertIn('unset COORDINATOR_HARNESS',
+                      self.go('--from', self.root/'absent', '--model', 'claude:claude-sonnet-5-6', code=2))
+        self.assertIn('unset COORDINATOR_HARNESS', self.prepare('--model', 'claude:claude-sonnet-5-6', code=2))
+        self.assertFalse(self.loop.exists())
+        self.assertFalse(self.tree.exists())
+        self.assertFalse((self.root/'.claude.json').exists())
+
+    def test_claude_start_keeps_go_and_capacity_checks(self):
+        self.env.pop('CLAUDE_CONFIG_DIR', None)
+        self.prepare('--model', 'claude:claude-sonnet-5-6')
+        self.fill()
+        for change in (dict(READY='[{"id":"demo-1","pickup":"held"}]'), dict(READY='[]'),
+                       dict(CAPACITY='{"running":0,"next":[]}'), dict(CAPACITY='{"status":"parked"}')):
+            with self.subTest(change=change):
+                before = dict(self.env)
+                self.env.update(change)
+                self.cli('start', 'demo-1', code=2)
+                self.env = before
+        self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+        self.assertFalse((self.root/'.claude.json').exists())
+
+    def test_claude_unreadable_trust_config_stops_before_launch(self):
+        self.env.pop('CLAUDE_CONFIG_DIR', None)
+        self.prepare('--model', 'claude:claude-sonnet-5-6')
+        self.fill()
+        (self.root/'.claude.json').write_text('{broken')
+        self.assertIn('cannot read', self.cli('start', 'demo-1', code=2))
+        self.assertNotIn('- Launch: attempted', self.loop.read_text())
+        self.assertEqual((self.root/'.claude.json').read_text(), '{broken')
+        (self.root/'.claude.json').unlink()
+        self.assertEqual(self.cli('start', 'demo-1'), 't9')
+
+    def test_claude_unconfirmed_start_is_not_retried(self):
+        self.env.pop('CLAUDE_CONFIG_DIR', None)
+        self.prepare('--model', 'claude:claude-sonnet-5-6')
+        self.fill()
+        self.env['GET'] = '{"state":"finished","turn":0,"status":null}'
+        self.assertIn('startup unconfirmed', self.cli('start', 'demo-1', code=1))
+        self.assertIn('already attempted', self.cli('start', 'demo-1', code=2))
+
+    def test_claude_restart(self):
+        self.env.pop('CLAUDE_CONFIG_DIR', None)
+        self.failed_start()
+        self.assertEqual(self.cli('restart', 'demo-1', '--model', 'claude:claude-sonnet-5-6'), 't10')
+        self.assertEqual(self.claude_run(), f'Read {self.brief} and do what it says.')
+        self.assertIn('- Restart model: claude:claude-sonnet-5-6\n', self.loop.read_text())
+
+    def test_claude_round_in_new_terminal(self):
+        self.env.pop('CLAUDE_CONFIG_DIR', None)
+        self.park('--model', 'first/model')
+        self.env.update(BRIEF_SUFFIX='-r2', REPORT_SUFFIX='-r2')
+        findings = self.root/'findings.md'
+        findings.write_text('## This round\nFinish in Claude Code.')
+        self.log.write_text('')
+        self.cli('round', 'demo-1', '--from', findings, '--model', 'claude:claude-sonnet-5-6')
+        self.assertEqual(self.claude_run(), f'Read {self.docs/"brief-r2.md"} and do what it says.')
+        self.assertIn('- Model: claude:claude-sonnet-5-6\n', self.loop.read_text())
+
+    def test_claude_round_never_changes_a_live_terminal(self):
+        self.live_build('done')
+        self.env.update(BRIEF_SUFFIX='-r2', REPORT_SUFFIX='-r2')
+        findings = self.root/'findings.md'
+        findings.write_text('## This round\nFinish in Claude Code.')
+        before = self.loop.read_text()
+        self.assertIn('stop that terminal', self.cli('round', 'demo-1', '--from', findings,
+                                                      '--model', 'claude:claude-sonnet-5-6', code=2))
+        self.assertEqual(self.loop.read_text(), before)
+        self.assertFalse((self.docs/'brief-r2.md').exists())
+        self.assertFalse(any(c[:2] in (['hc', 'run'], ['hc', 'send']) for c in self.calls))
 
     def test_codex_harness_starts_codex_build(self):
         self.env['COORDINATOR_HARNESS'] = 'codex'
