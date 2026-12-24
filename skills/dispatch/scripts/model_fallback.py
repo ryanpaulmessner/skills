@@ -13,7 +13,7 @@ import tempfile
 
 
 STATE = Path(os.getenv('XDG_STATE_HOME') or Path.home()/'.local/state') / 'dispatch'
-DEFAULT_ORDER = ['openai-codex/gpt-6.3-astra', 'anthropic/claude-opus-5-5']
+DEFAULT_ORDER = ['openai-codex/gpt-6.3-astra']  # No paid model: moving to one needs the owner's answer.
 MODEL = r'[\w.-]+/[\w./:+-]+'
 AGY_MODEL = r'[\w][\w.-]*'
 CLAUDE_MODEL = r'[\w][\w.-]*'
