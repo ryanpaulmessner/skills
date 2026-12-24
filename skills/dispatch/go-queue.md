@@ -32,7 +32,7 @@ Hold for facts or tickets: `docket hold <id> --reason "<plain words>"`, not `doc
 
 ### `needs_design` by `why`
 
-- `missing` or `incomplete`: keep the `design` label and launch a design round first per `launch.md` (`Design round: mockups only`). On `[<ticket> images]` follow `closeout.md`. After retirement file the `--kind design` question with its images per `to-tickets`. Wait for Ryan’s pick before the real build.
+- `missing` or `incomplete`: keep the `design` label and launch a design round first per `launch.md` (`Design round: mockups only`). On `[<ticket> images]` follow `closeout.md` (none arrives where pictures stay local). After retirement file the `--kind design` question with its images per `to-tickets`. Wait for Ryan’s pick before the real build.
 - `not_approved`: read Ryan’s answer, revise and re-propose with `--supersedes`.
 - `pending`: wait. The question is the ask; no hold or step.
 
