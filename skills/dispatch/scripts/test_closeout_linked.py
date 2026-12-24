@@ -157,6 +157,22 @@ class LinkedRetireTest(unittest.TestCase):
         self.assertEqual(json.loads(gates.read_text())['tip'], new)
         self.assertEqual(self.git(self.origin, 'rev-parse', 'feat/x-2-next'), head)
 
+    def test_retire_never_pushes_a_replacement_to_another_address(self):
+        self.linked()
+        clone, head, _ = self.stack(file='next', start='origin/feat/x-1-demo')
+        self.git(clone, 'switch', '-q', 'feat/x-2-next')
+        self.git(clone, 'reset', '-q', '--hard', self.git(clone, 'merge-base', 'origin/main', f'{self.tip}^'))
+        (clone/'code').write_text('feature')
+        self.git(clone, 'commit', '-qam', 'older copy')
+        self.git(clone, 'cherry-pick', head)
+        head = self.git(clone, 'rev-parse', 'HEAD')
+        self.git(self.origin, 'fetch', '-q', clone, '+feat/x-2-next:feat/x-2-next')
+        self.env['STACKED_PR'] = json.dumps(dict(json.loads(self.env['STACKED_PR']), headRefOid=head))
+        self.edit_main(clone, 'edited')
+        self.env['PUSH_ORIGIN'] = 'git@github.com:parent/alpha.git'
+        self.assertIn('origin push target differs from fetch', self.cli(*base.RETIRE, code=1))
+        self.assertFalse(self.git(self.origin, 'branch', '--list', 'feat/x-2-next-rebased'))
+
     def test_retire_closes_a_stacked_pull_it_cannot_move_and_stops(self):
         self.linked()
         clone, _, _ = self.stack(file='code', start='origin/feat/x-1-demo')

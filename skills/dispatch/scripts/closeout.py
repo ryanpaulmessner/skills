@@ -43,7 +43,6 @@ LAUNCH = runpy.run_path(str(SCRIPTS / 'launch.py'))
 document = LAUNCH['document']
 clean_runtime_dirs = LAUNCH['clean_runtime_dirs']
 FOOTER = '🤖 Generated with [Claude Code](https://claude.com/claude-code)'
-TRAILER = 'Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>'
 DEFAULT_GATE_TIMEOUT = 1800
 DEFAULT_ADMISSION_TIMEOUT = 7200
 GATE_ADMISSION_FD = 'HOUSE_GATE_ADMISSION_FD'
@@ -574,7 +573,9 @@ def read_build(a):
                 'a design round never publishes; file the design question with its images')
     a.brief = fields.get('Brief')
     require(a.branch not in ('main', 'master', a.default, a.base), 'never operate on a default branch or work branch')
-    require(not a.branch.startswith(('-', 'refs/')), 'invalid branch')
+    # A leading + would turn the push into a force push.
+    require(not a.branch.startswith(('-', '+', 'refs/')), 'invalid branch')
+    require('pr-assets' not in (a.default, a.base, a.branch), 'pr-assets must be a separate evidence branch')
     git('.', 'check-ref-format', 'refs/heads/' + a.branch)
     a.pr = document(a.ticket, 'pr').relative_to(Path.cwd())
     if not coordinator or a.mockups:
@@ -1295,7 +1296,7 @@ def commit_files(a, subject, rollback=None):
         if rollback is not None:
             rollback.callback(run, 'git', '--literal-pathspecs', 'restore', '--staged', '--', *a.files, cwd=a.tree)
     if git(a.tree, 'diff', '--cached', '--name-only', '-z'):
-        run('git', 'commit', '-m', subject, '-m', TRAILER, cwd=a.tree)
+        run('git', 'commit', '-m', subject, cwd=a.tree)
     if rollback is not None:
         rollback.pop_all()
     a.head = git(a.tree, 'rev-parse', 'HEAD')
@@ -1695,6 +1696,7 @@ def submit(a, *args, cwd=None):
 
 
 def push_pictures(a, pin, files):
+    check_origin('.')
     submit(a, 'git', 'push', 'origin', f'{pin}:refs/heads/pr-assets')
     tip = assets_tip()
     for image in files:
@@ -2308,6 +2310,7 @@ def retarget_stacked(a):
             new_branch = fresh_rebased_branch(a, branch)
             require(new_branch not in (a.base, a.default),
                     'refusing to push work or default branch')
+            check_origin(CODE)
             run('git', 'push', 'origin', f'{new_head}:refs/heads/{new_branch}', cwd=CODE)
             title = pr.get('title') or f'Replace {branch}'
             note = (f'Replaces {url} after {a.branch} merged into {a.base}.\n'
