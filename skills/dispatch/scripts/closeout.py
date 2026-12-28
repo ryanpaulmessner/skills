@@ -97,6 +97,12 @@ def gate_group(pgid, signum):
         os.killpg(pgid, signum)
     except ProcessLookupError:
         return False
+    except PermissionError:
+        # macOS answers this for a group holding only exited, uncollected
+        # processes. On Linux it can mean a live process we may not signal.
+        if sys.platform != 'darwin':
+            raise
+        return False
     return True
 
 
