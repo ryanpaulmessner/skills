@@ -5429,6 +5429,137 @@ else:
         self.assertEqual(self.slot_calls(), [['redeem', 'demo-1', 'after_pick', '42', '--json']])
         self.assertIn(['docket', 'update', 'demo-1', '--status', 'in_progress'], self.calls)
 
+    def unlogged_round(self, record=False):
+        """A retired design round whose stage log never reached `design`, and an approved pick."""
+        self.retired_loop(('start', 'select'), ('select', 'prepare'))
+        if record:
+            with self.loop.open('a') as loop:
+                loop.write('- Design: Design round: mockups only\n- Retiring design tip: abc\n')
+        self.env.update(MARKED='demo-1', QUESTION=json.dumps(QUESTION),
+                        READY='[{"id":"demo-1","pickup":"granted","status":"open"}]')
+        self.slots()
+        return self.brief_source(LINE)
+
+    def redeemed(self):
+        return [c[3] for c in self.slot_calls() if c[0] == 'redeem']
+
+    def assert_started_after_pick(self):
+        self.assertEqual(self.redeemed(), ['42'])  # the one after_pick grant
+        self.assertEqual(self.stages()[-1][1], 'build')
+
+    def test_go_after_unlogged_design_round_uses_after_pick_grant(self):
+        source = self.unlogged_round()
+        self.grants(('demo-1', 'after_pick', '2099-01-01T00:00:00Z'))
+        self.go('--from', source)
+        self.assert_started_after_pick()
+
+    def test_pinned_go_after_unlogged_design_round_redeems_after_pick(self):
+        source = self.unlogged_round()
+        self.enforced_grant('after_pick')
+        self.go('--from', source)
+        self.assert_started_after_pick()
+
+    def test_split_prepare_and_start_after_unlogged_design_round(self):
+        source = self.unlogged_round()
+        self.grants(('demo-1', 'after_pick', '2099-01-01T00:00:00Z'))
+        self.prepare('--from', source)
+        self.assertEqual(self.slot_calls(), [])
+        self.cli('fill', 'demo-1', '--from', source)
+        self.cli('start', 'demo-1')
+        self.assert_started_after_pick()
+
+    def test_start_from_prepared_loop_uses_after_pick_grant_and_same_worktree(self):
+        source = self.unlogged_round()
+        self.prepare()
+        self.cli('fill', 'demo-1', '--from', source)
+        self.grants(('demo-1', 'after_pick', '2099-01-01T00:00:00Z'))
+        self.log.write_text('')
+        self.cli('start', 'demo-1')
+        self.assert_started_after_pick()
+        self.assertFalse(any(c[:2] == ['git', 'worktree'] and c[2:3] == ['add'] for c in self.calls))
+
+    def test_mixed_bundle_with_a_pick_after_unlogged_design_round_takes_after_pick(self):
+        self.unlogged_round()
+        self.env['SPECIFIED'] = 'demo-2'
+        self.grants(('demo-1', 'after_pick', '2099-01-01T00:00:00Z'))
+        self.go('--self', '--also', 'demo-2', '--design', LINE, '--design', 'specified')
+        self.assertEqual(self.redeemed(), ['42'])  # the one after_pick grant
+
+    def test_self_go_after_unlogged_design_round_takes_after_pick(self):
+        self.unlogged_round()
+        self.grants(('demo-1', 'after_pick', '2099-01-01T00:00:00Z'))
+        self.go('--self', '--design', LINE)
+        self.assertEqual(self.redeemed(), ['42'])  # the one after_pick grant
+
+    def test_live_round_after_unlogged_design_round_redeems_after_pick(self):
+        source = self.picked_live_design()
+        self.loop.write_text(''.join(line for line in self.loop.read_text().splitlines(keepends=True)
+                                     if not (line.startswith('- Stage log: ')
+                                             and json.loads(line[13:]).get('to') in ('design', 'build'))))
+        self.enforced_grant('after_pick')
+        self.cli('round', 'demo-1', '--from', source)
+        self.assertEqual(self.redeemed(), ['42'])  # the one after_pick grant
+
+    def test_recorded_design_round_without_a_grant_asks_for_after_pick(self):
+        source = self.unlogged_round(record=True)
+        self.env['READY'] = '[{"id":"demo-1","pickup":"waiting_for_slot"}]'
+        self.slots('{"state":"waiting"}')
+        self.assertIn('waiting for a slot', self.go('--from', source, code=2))
+        self.assertEqual(self.slot_calls(), [['ask', 'demo-1', 'after_pick', '--json']])
+        self.assertFalse(self.tree.exists())
+
+    def test_prepare_keeps_the_design_round_record_for_start(self):
+        source = self.unlogged_round(record=True)
+        self.prepare()
+        self.cli('fill', 'demo-1', '--from', source)
+        self.log.write_text('')
+        self.slots('{"state":"waiting"}')
+        self.assertIn('waiting for a slot', self.cli('start', 'demo-1', code=2))
+        self.assertEqual(self.slot_calls(), [['ask', 'demo-1', 'after_pick', '--json']])
+
+    def test_recorded_design_round_refuses_a_new_grant(self):
+        source = self.unlogged_round(record=True)
+        self.prepare()
+        self.cli('fill', 'demo-1', '--from', source)
+        self.grants(('demo-1', 'new', '2099-01-01T00:00:00Z'))
+        self.assertIn('granted to new, not after_pick', self.cli('start', 'demo-1', code=2))
+
+    def test_unlogged_design_round_refusals(self):
+        source = self.unlogged_round()
+        self.prepare()
+        unapproved = json.dumps(dict(QUESTION, design_approved=False))
+        later, past = '2099-01-01T00:00:00Z', '2000-01-01T00:00:00Z'
+        cases = (
+            ('no pick', NONE, 'after_pick', later, {'MARKED': ''}, 'granted to after_pick, not new'),
+            ('unapproved pick', LINE, 'after_pick', later, {'QUESTION': unapproved}, 'no matching current approval'),
+            ('design round', 'Design round: mockups only', 'after_pick', later, {},
+             'granted to after_pick, not design_round'),
+            ('lapsed', LINE, 'after_pick', past, {}, 'lapsed'),
+            ('other job', LINE, 'resume', later, {}, 'granted to resume, not new'),
+        )
+        self.cli('fill', 'demo-1', '--from', source)
+        filled = self.brief.read_text()
+        env = dict(self.env)
+        for name, design, job, expires, extra, reason in cases:
+            with self.subTest(name):
+                self.env.clear()
+                self.env.update(env, **extra)
+                self.brief.write_text(filled.replace(LINE, design))
+                self.grants(('demo-1', job, expires))
+                self.log.write_text('')
+                self.assertIn(reason, self.cli('start', 'demo-1', code=2))
+                self.assertEqual(self.slot_calls(), [])
+                self.assertFalse(any(c[:2] == ['hc', 'run'] for c in self.calls))
+
+    def test_unlogged_ticket_without_a_round_record_or_grant_keeps_new(self):
+        source = self.unlogged_round()
+        self.prepare()
+        self.cli('fill', 'demo-1', '--from', source)
+        self.grants()
+        self.log.write_text('')
+        self.assertIn('no slot granted for new', self.cli('start', 'demo-1', code=2))
+        self.assertEqual(self.slot_calls(), [])
+
     def test_split_mockup_revision_does_not_ask_for_after_pick(self):
         self.retired_loop(('start', 'select'), ('select', 'prepare'), ('prepare', 'design'))
         self.env.update(MARKED='demo-1', READY='[{"id":"demo-1","pickup":"granted"}]')
