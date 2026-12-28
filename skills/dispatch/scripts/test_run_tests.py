@@ -84,6 +84,18 @@ class RunTestsTest(unittest.TestCase):
         self.assertIn('timed out after 2s', done.stdout)
         self.assertIn('FAILED: test_hang', done.stdout)
 
+    def test_timeout_with_an_exited_module_and_a_detached_output_holder(self):
+        # The module has exited but is not collected, and a child in another
+        # session keeps its output open past the timeout.
+        start = self.folder({
+            'test_detached.py': 'import subprocess, unittest\nsubprocess.Popen(["sleep", "4"], start_new_session=True)\nclass D(unittest.TestCase):\n    def test_1(self): pass\n',
+        })
+        done = self.run_script(start, '--timeout', '2')
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertNotIn('PermissionError', done.stderr)
+        self.assertIn('timed out after 2s', done.stdout)
+        self.assertIn('FAILED: test_detached', done.stdout)
+
     def test_default_timeout_is_generous_enough_for_test_closeout(self):
         self.assertEqual(run_tests.DEFAULT_TIMEOUT, 1800)
 
