@@ -367,6 +367,8 @@ NO_DESIGN = 'None: nothing a user sees changes.'
 SPECIFIED = 'Specified: the owner described the look'
 DESIGN_ROUND = 'Design round: mockups only'
 DESIGN_FORM = 'TICKET QUESTION PROPOSAL OPTION'
+# Outlives the retired round's own Design and tip fields, which the next prepare rewrites.
+ROUND_RETIRED = 'Design round retired'
 
 
 def design_error(reason):
@@ -1131,6 +1133,8 @@ def prepare(args, project, *, after_pick_granted=False, permit=None):
             for line in design:
                 note(record, 'Design', line)
         if previous is not None:
+            if design_round_on_record(previous):
+                note(record, ROUND_RETIRED, loop_record.fields(previous).get('Branch', 'branch unrecorded'))
             # Stage history and runner receipts outlive individual builds of the ticket.
             record.write(''.join(line + '\n' for line in previous.splitlines()
                                  if line.startswith((loop_record.STAGE_LOG_PREFIX, loop_record.RUNNER_LOG_PREFIX))))
@@ -2056,15 +2060,44 @@ def release_slot(ticket):
     return result.returncode == 0
 
 
-def after_pick(ticket, loop_text=None):
-    """Does the latest design round still need its real build?"""
+def design_round_on_record(loop_text):
+    """Do the ticket's records show a design round, with or without a stage entry?"""
+    return any(line == f'- Design: {DESIGN_ROUND}'
+               or line.startswith(('- Retiring design tip: ', f'- {ROUND_RETIRED}: '))
+               for line in loop_text.splitlines())
+
+
+def granted_job(ticket, capacity):
+    """The job Docket's grant names, unchecked: require_grant still judges the grant."""
+    return next((row.get('job') for row in capacity.get('granted') or []
+                 if isinstance(row, dict) and row.get('ticket') == ticket), None)
+
+
+def after_pick(ticket, tickets, design, grant_job, loop_text=None):
+    """Does the latest design round still need its real build?
+
+    A `design` or `build` stage entry decides. With neither, the brief must name a
+    currently approved pick, and Docket's grant or the loop must show the round.
+    `design` returns the brief's Design lines and `grant_job` the granted job; both
+    are called only when the stage log does not decide.
+    """
     if loop_text is None:
         loop = document(ticket, 'loop')
-        if not loop.exists():
-            return False
-        loop_text = loop.read_text()
-    return next((entry['to'] == 'design' for entry in reversed(loop_record.parse_stage_log(loop_text))
-                 if entry.get('kind') == 'stage' and entry.get('to') in ('design', 'build')), False)
+        loop_text = loop.read_text() if loop.exists() else ''
+    latest = next((entry['to'] for entry in reversed(loop_record.parse_stage_log(loop_text))
+                   if entry.get('kind') == 'stage' and entry.get('to') in ('design', 'build')), None)
+    if latest is not None:
+        return latest == 'design'
+    if not (design_round_on_record(loop_text) or grant_job() == 'after_pick'):
+        return False
+    lines = design()
+    if lines is None or lines == [DESIGN_ROUND]:
+        return False
+    # A bundle may mix a pick with Specified or None lines; only a brief without any pick stops here.
+    if all(line in (NO_DESIGN, NO_DESIGN.rstrip('.'), SPECIFIED) for line in lines):
+        return False
+    return any(not isinstance(value, str)
+               for value in check_approval(lines, tickets, records=False).values())
 
 
 def check_round_pickup(ticket, ready, shown, stalled, live, in_next, *, ranked_slots=False):
@@ -2372,9 +2405,14 @@ def start(ticket, *, restart=False, model=None, checked_model=None, round_guard=
         approved = check_approval(design, tickets, launching=not resuming or fields['Design'] == [DESIGN_ROUND],
                                   records=False)
         # Approval maps pictured picks to records (or None), and specified looks to quotes.
+        def real_build_due():
+            return after_pick(ticket, tickets, lambda: design,
+                              lambda: permit.job if permit.identity is not None else granted_job(ticket, capacity),
+                              loop_text)
+
         picked_live_round = (effect == 'send' and design == fields['Design']
                              and any(not isinstance(value, str) for value in approved.values())
-                             and after_pick(ticket, loop_text))
+                             and real_build_due())
         live_model = None
         if effect == 'send' and switch_round_model:
             if recorded_harness != 'pi' or harness != 'pi':
@@ -2389,7 +2427,7 @@ def start(ticket, *, restart=False, model=None, checked_model=None, round_guard=
                 job = 'step_up' if fable_step or step_up else 'fix_round'
             elif restart or adopted:
                 job = 'step_up' if recovery_grant else 'resume'
-            elif not mockups and after_pick(ticket, loop_text):
+            elif not mockups and real_build_due():
                 job = 'after_pick'
             else:
                 job = 'design_round' if mockups else 'new'
@@ -3272,7 +3310,20 @@ def prepare_slot(args, permit):
     """Redeem before preparing a pinned worktree or a self start; otherwise start redeems."""
     ticket = args.ticket
     reconcile_pending(ticket)
-    pick = after_pick(ticket)
+
+    def design():
+        if args.self:
+            return [{'none': NO_DESIGN, 'specified': SPECIFIED, 'round': DESIGN_ROUND}.get(line, line)
+                    for line in args.design or []] or None
+        return brief_design(args.source.read_text()) if args.source else None
+
+    def grant_job():
+        try:
+            return granted_job(ticket, capacity_snapshot())
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None  # An unreadable grant adds no evidence; the checks below still apply.
+
+    pick = after_pick(ticket, [ticket, *args.also], design, grant_job)
     mockups = None
     if args.self:
         mockups = args.design in (['round'], [DESIGN_ROUND])
@@ -3355,7 +3406,10 @@ def repin(ticket):
             mockups = brief_design(body) == [DESIGN_ROUND] if '<<FILL: Design>>' not in body else None
             capacity = read_capacity(ticket)
             grant = grant_for(capacity, ticket)
-            job = ('design_round' if mockups else 'after_pick' if after_pick(ticket, text) else 'new')
+            picked = not mockups and after_pick(
+                ticket, tickets, lambda: brief_design(body) if mockups is not None else None,
+                lambda: granted_job(ticket, capacity), text)
+            job = 'design_round' if mockups else 'after_pick' if picked else 'new'
             if mockups is None and grant is not None and grant['job'] == 'design_round':
                 job = 'design_round'  # An unfilled brief has no design decision yet.
             require_grant(ticket, job, grant)
